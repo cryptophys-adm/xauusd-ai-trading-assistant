@@ -278,11 +278,13 @@ test("PS18 item 4: a failed read never reads as \"nothing yet\"", () => {
   assert.match(sh, /const kpi = \(n: number\) => \(known \? n : "—"\);/);
   for (const k of ["totalCandidates", "promotionReadyCount", "collectingCount", "totalBarsEvaluated"]) assert.match(sh, new RegExp(`\\{kpi\\(${k}\\)\\}`), k);
   assert.match(sh, /\{!known \? "—" : promotionReadyCount \? "p < 0\.05 \+ holdout" : "None yet"\}/);
-  const mo = src("pages/Model.tsx");
-  assert.match(mo, /failed\.baseline \? \{ state: "—", tone: "fault", error: failed\.baseline \} : \{ state: promoted \?/, "Validate: \"—\", not \"not yet\"");
-  assert.match(mo, /failed\.baseline \|\| failed\.tuning \? \{ state: "—", tone: "fault"/, "Apply: \"—\", not \"shadow only\"");
-  assert.match(mo, /\(err \? `\$\{name\} error` : model\?\.model_id \? `\$\{name\} ok` : `no \$\{name\}`\)/, "Learn: \"baseline error\", never \"baseline —\" from a failed read");
-  assert.doesNotMatch(mo, /"baseline —"/);
+  // Model Lab's learning loop (cockpit, lib/modelCockpit.ts stationsOf): a failed read is the station's ERR with "—", never its empty word.
+  const mo = src("lib/modelCockpit.ts");
+  assert.match(mo, /failed\.baseline\n\s+\? \{ key: "valid", code: "ERR", title: "Validate", value: "—", sub: "gate", tone: "fault"/, "Validate: \"—\", not \"not yet\"");
+  assert.match(mo, /failed\.baseline \|\| failed\.tuning\n\s+\? \{ key: "apply", code: "ERR", title: "Apply", value: "—", sub: "notes", tone: "fault"/, "Apply: \"—\", not \"shadow only\"");
+  assert.match(mo, /learnErr\n\s+\? \{ key: "learn", code: "ERR", title: "Learn", value: "—", sub: "models", tone: "fault", why: `Model read failed: \$\{learnErr\}` \}/, "Learn: an error, never \"no model\" from a failed read");
+  assert.match(mo, /failed\.dataset\n\s+\? \{ key: "rec", code: "ERR"/, "Record: an error, never an empty dataset");
+  assert.doesNotMatch(src("pages/Model.tsx"), /"baseline —"/);
 });
 
 test("PS19 item 5: the stale/live tag on Status, Shadow, Councils, Calendar and the War Room's tabs and decision", () => {

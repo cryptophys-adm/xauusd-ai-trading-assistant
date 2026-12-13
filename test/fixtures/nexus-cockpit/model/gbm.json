@@ -1,0 +1,336 @@
+{
+  "status": "ok",
+  "gbm": {
+    "version": "cryptophys.model-gbm.v1",
+    "model_id": "gbm@2026-12-11T04:17Z",
+    "trained_at": "2026-12-11T04:17:30Z",
+    "rows": 1799,
+    "features": 124,
+    "status": "ok",
+    "checks": {
+      "tight_long": {
+        "status": "ok",
+        "train": 1207,
+        "purged": 15,
+        "n": 524,
+        "hit_rate": 0.3111,
+        "brier": 0.2218,
+        "brier_base": 0.2225,
+        "skill": 0.0032,
+        "brier_test_base": 0.2143,
+        "skill_test_base": -0.0351,
+        "auc": 0.5887,
+        "ece": 0.0892,
+        "picked": 94,
+        "picked_mean_r": -0.2021,
+        "all_mean_r": -0.2223
+      },
+      "tight_short": {
+        "status": "ok",
+        "train": 1201,
+        "purged": 15,
+        "n": 522,
+        "hit_rate": 0.4885,
+        "brier": 0.2443,
+        "brier_base": 0.2556,
+        "skill": 0.0442,
+        "brier_test_base": 0.2499,
+        "skill_test_base": 0.0224,
+        "auc": 0.6178,
+        "ece": 0.094,
+        "picked": 207,
+        "picked_mean_r": 0.401,
+        "all_mean_r": 0.2213
+      },
+      "wide_long": {
+        "status": "ok",
+        "train": 978,
+        "purged": 43,
+        "n": 438,
+        "hit_rate": 0.2557,
+        "brier": 0.2051,
+        "brier_base": 0.208,
+        "skill": 0.0138,
+        "brier_test_base": 0.1903,
+        "skill_test_base": -0.0776,
+        "auc": 0.6206,
+        "ece": 0.1312,
+        "picked": 78,
+        "picked_mean_r": 0.0256,
+        "all_mean_r": -0.3607
+      },
+      "wide_short": {
+        "status": "ok",
+        "train": 948,
+        "purged": 43,
+        "n": 425,
+        "hit_rate": 0.5812,
+        "brier": 0.1875,
+        "brier_base": 0.2783,
+        "skill": 0.3261,
+        "brier_test_base": 0.2434,
+        "skill_test_base": 0.2296,
+        "auc": 0.798,
+        "ece": 0.0964,
+        "picked": 246,
+        "picked_mean_r": 0.9309,
+        "all_mean_r": 0.4529
+      }
+    },
+    "top_features": {
+      "tight_long": [
+        {
+          "feature": "px_move_96",
+          "gain": 352.48
+        },
+        {
+          "feature": "w_h4_lean",
+          "gain": 204.775
+        },
+        {
+          "feature": "time_hour_cos",
+          "gain": 185.481
+        },
+        {
+          "feature": "w_h1_lean",
+          "gain": 152.498
+        },
+        {
+          "feature": "quorum_long_share",
+          "gain": 119.722
+        },
+        {
+          "feature": "time_hour_sin",
+          "gain": 118.282
+        },
+        {
+          "feature": "px_move_16",
+          "gain": 109.713
+        },
+        {
+          "feature": "quorum_score",
+          "gain": 108.702
+        },
+        {
+          "feature": "quorum_short_share",
+          "gain": 101.313
+        },
+        {
+          "feature": "px_move_4",
+          "gain": 96.296
+        },
+        {
+          "feature": "atr_rel_96",
+          "gain": 93.662
+        },
+        {
+          "feature": "px_range_pos_20",
+          "gain": 83.97
+        }
+      ],
+      "tight_short": [
+        {
+          "feature": "quorum_score",
+          "gain": 295.113
+        },
+        {
+          "feature": "px_move_96",
+          "gain": 250.164
+        },
+        {
+          "feature": "w_h4_lean",
+          "gain": 197.4
+        },
+        {
+          "feature": "time_hour_sin",
+          "gain": 182.104
+        },
+        {
+          "feature": "w_h1_lean",
+          "gain": 139.734
+        },
+        {
+          "feature": "time_hour_cos",
+          "gain": 128.571
+        },
+        {
+          "feature": "w_m15_lean",
+          "gain": 118.118
+        },
+        {
+          "feature": "atr_rel_96",
+          "gain": 112.481
+        },
+        {
+          "feature": "px_move_16",
+          "gain": 106.984
+        },
+        {
+          "feature": "quorum_long_share",
+          "gain": 103.406
+        },
+        {
+          "feature": "px_move_4",
+          "gain": 90.276
+        },
+        {
+          "feature": "px_range_pos_20",
+          "gain": 89.18
+        }
+      ],
+      "wide_long": [
+        {
+          "feature": "quorum_score",
+          "gain": 713.49
+        },
+        {
+          "feature": "quorum_long_share",
+          "gain": 531.022
+        },
+        {
+          "feature": "px_move_96",
+          "gain": 433.014
+        },
+        {
+          "feature": "time_weekday",
+          "gain": 275.574
+        },
+        {
+          "feature": "time_hour_cos",
+          "gain": 273.158
+        },
+        {
+          "feature": "px_range_pos_20",
+          "gain": 182.813
+        },
+        {
+          "feature": "atr_rel_96",
+          "gain": 174.756
+        },
+        {
+          "feature": "w_trend_tf_decision",
+          "gain": 168.374
+        },
+        {
+          "feature": "quorum_short_share",
+          "gain": 148.705
+        },
+        {
+          "feature": "x_dollar_index_change_1d",
+          "gain": 145.923
+        },
+        {
+          "feature": "px_move_16",
+          "gain": 128.757
+        },
+        {
+          "feature": "g_long_quorum",
+          "gain": 121.53
+        }
+      ],
+      "wide_short": [
+        {
+          "feature": "g_short_quorum",
+          "gain": 884.706
+        },
+        {
+          "feature": "quorum_score",
+          "gain": 753.648
+        },
+        {
+          "feature": "time_weekday",
+          "gain": 559.916
+        },
+        {
+          "feature": "px_move_96",
+          "gain": 526.014
+        },
+        {
+          "feature": "quorum_long_share",
+          "gain": 451.528
+        },
+        {
+          "feature": "time_hour_sin",
+          "gain": 272.412
+        },
+        {
+          "feature": "px_move_16",
+          "gain": 174.966
+        },
+        {
+          "feature": "atr_rel_96",
+          "gain": 154.755
+        },
+        {
+          "feature": "quorum_short_share",
+          "gain": 119.944
+        },
+        {
+          "feature": "x_dollar_index_change_1d",
+          "gain": 115.857
+        },
+        {
+          "feature": "w_news_confidence",
+          "gain": 112.57
+        },
+        {
+          "feature": "g_short_structure",
+          "gain": 75.449
+        }
+      ]
+    },
+    "prospective": {
+      "tight_long": {
+        "n": 955,
+        "brier": 0.2337,
+        "brier_base": 0.2308,
+        "skill": -0.0128,
+        "p_value": 0.6918,
+        "auc": 0.6021,
+        "picked": 216,
+        "picked_mean_r": 0.1111,
+        "all_mean_r": -0.123
+      },
+      "tight_short": {
+        "n": 949,
+        "brier": 0.2451,
+        "brier_base": 0.2524,
+        "skill": 0.0289,
+        "p_value": 0.1169,
+        "auc": 0.6164,
+        "picked": 325,
+        "picked_mean_r": 0.4615,
+        "all_mean_r": 0.1486
+      },
+      "wide_long": {
+        "n": 823,
+        "brier": 0.2055,
+        "brier_base": 0.2454,
+        "skill": 0.1627,
+        "p_value": 0,
+        "auc": 0.714,
+        "picked": 198,
+        "picked_mean_r": 0.5278,
+        "all_mean_r": -0.1434
+      },
+      "wide_short": {
+        "n": 790,
+        "brier": 0.1795,
+        "brier_base": 0.272,
+        "skill": 0.3403,
+        "p_value": 0,
+        "auc": 0.8167,
+        "picked": 384,
+        "picked_mean_r": 0.8099,
+        "all_mean_r": 0.1994
+      }
+    },
+    "promotion": {
+      "status": "would_promote",
+      "set": "wide",
+      "reason": "wide: both sides beat the base rate on 300+ decisions it had not seen; MODEL_GBM_CONNECT is off (the owner's word connects it)",
+      "since": "2026-12-03T01:05:00.000Z",
+      "checked_at": "2026-12-11T13:05:00.000Z"
+    }
+  }
+}

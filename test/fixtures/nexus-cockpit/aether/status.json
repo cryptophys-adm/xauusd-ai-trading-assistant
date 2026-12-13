@@ -1,0 +1,826 @@
+{
+  "status": "ok",
+  "aether": {
+    "version": "cryptophys.aether-push.v1",
+    "binding": "present",
+    "limits": {
+      "15": 12,
+      "60": 12,
+      "240": 8,
+      "1D": 8
+    },
+    "charts": {
+      "15": {
+        "accepted": 2351,
+        "last_pushed_at": "2026-12-11T13:07:00.000Z",
+        "rejected": 1
+      },
+      "60": {
+        "accepted": 596,
+        "last_pushed_at": "2026-12-11T13:07:00.000Z",
+        "rejected": 1
+      },
+      "240": {
+        "accepted": 155,
+        "last_pushed_at": "2026-12-11T12:07:00.000Z"
+      },
+      "1D": {
+        "accepted": 32,
+        "last_pushed_at": "2026-12-11T00:07:00.000Z"
+      }
+    },
+    "last_24h": {
+      "accepted": 138,
+      "rejected": 1
+    },
+    "recent_rejections": [
+      {
+        "card_id": "d:15:1796981400000:1",
+        "errors": [
+          "card.agents[2].text: number"
+        ],
+        "pushed_at": "2026-12-11T11:07:00.000Z"
+      },
+      {
+        "card_id": "d:60:1796742000000:1",
+        "errors": [
+          "card.agents[2].text: number"
+        ],
+        "pushed_at": "2026-12-08T20:07:00.000Z"
+      }
+    ],
+    "learned_pack": {
+      "pulled": true,
+      "version": "cryptophys.learned-pack.v1",
+      "sha256": "d9175dbf1f409dc14fcba6b4ba8a1aa7577f3efc83f3dd47c25794890b5ed91b",
+      "pulled_at": "2026-12-11T13:52:00.000Z",
+      "changed_at": "2026-12-09T10:52:00.000Z",
+      "use": "shadow testing only; never a live prompt",
+      "items": [
+        {
+          "item_id": "k-param-prophet-r37-statemaxage-16",
+          "version": 1,
+          "kind": "param_candidate",
+          "audience": {
+            "agents": [
+              "moderator"
+            ],
+            "charts": [
+              "60"
+            ]
+          },
+          "text": "The Prophet structure stayed stuck in 4 separate episodes over 30 days, the longest for 31 hourly candles. Test in shadow a latch that expires after 16 hourly candles instead of 50.",
+          "params": {
+            "family": "prophet_r37",
+            "grid": "TUNING_GRID.prophet_r37.stateMaxAge",
+            "values": {
+              "stateMaxAge": 16
+            },
+            "hypothesis": "fewer and shorter stuck structure episodes without a worse decisive accuracy",
+            "metric": "paired sign test on decisive pairs, one-sided, alpha 0.05 (Holm-adjusted)"
+          }
+        },
+        {
+          "item_id": "k-caution-kinetic-engine-15-asia",
+          "version": 1,
+          "kind": "caution",
+          "audience": {
+            "agents": [
+              "kinetic_engine",
+              "moderator"
+            ],
+            "charts": [
+              "15"
+            ]
+          },
+          "text": "On the quarter-hour chart in the Asia session, the kinetic engine agent was wrong in 61% of its decisive calls over 30 days, against 44% in its other situations.",
+          "params": null
+        },
+        {
+          "item_id": "k-role-fabio-amt-natural-language",
+          "version": 1,
+          "kind": "role_reminder",
+          "audience": {
+            "agents": [
+              "fabio_amt",
+              "moderator"
+            ],
+            "charts": []
+          },
+          "text": "In the last 7 days the fabio amt agent used field names instead of plain words in 9% of the rooms it spoke in. Its role and the owner rules forbid this.",
+          "params": null
+        }
+      ],
+      "shadow_candidates": [
+        {
+          "id": "prophet_r37@latch16",
+          "item_id": "k-param-prophet-r37-statemaxage-16",
+          "review_by": "2027-01-08"
+        }
+      ],
+      "ignored": []
+    },
+    "sync": {
+      "version": "cryptophys.xauusd-aether-sync.v1",
+      "overall": "ok",
+      "checked_at": "2026-12-11T14:00:00.000Z",
+      "checks": {
+        "aether_ingest": {
+          "status": "ok",
+          "age_minutes": 53,
+          "limit_minutes": 120,
+          "last_at": "2026-12-11T13:07:04.000Z"
+        },
+        "aether_canon_index": {
+          "status": "ok",
+          "indexed": true,
+          "canon": "88edb924a771",
+          "indexed_canon": "88edb924a771"
+        },
+        "aether_embed_backlog": {
+          "status": "ok",
+          "pending": 0,
+          "oldest_minutes": 0
+        },
+        "aether_weighting_15": {
+          "status": "ok",
+          "age_minutes": 55,
+          "limit_minutes": 180,
+          "last_at": "2026-12-11T13:05:00.000Z"
+        },
+        "aether_weighting_1D": {
+          "status": "ok",
+          "age_minutes": 950,
+          "limit_minutes": 3000,
+          "last_at": "2026-12-10T22:10:00.000Z"
+        },
+        "aether_weighting_240": {
+          "status": "ok",
+          "age_minutes": 115,
+          "limit_minutes": 540,
+          "last_at": "2026-12-11T12:05:00.000Z"
+        },
+        "aether_weighting_60": {
+          "status": "ok",
+          "age_minutes": 55,
+          "limit_minutes": 180,
+          "last_at": "2026-12-11T13:05:00.000Z"
+        },
+        "aether_weighting_engine": {
+          "status": "ok",
+          "age_minutes": 54,
+          "limit_minutes": 180,
+          "last_at": "2026-12-11T13:06:00.000Z"
+        },
+        "aether_ai_usage": {
+          "status": "ok",
+          "used_today": 46,
+          "limit": null
+        },
+        "kb_match": {
+          "status": "ok",
+          "local": "991a5ab9f6b5",
+          "aether": "991a5ab9f6b5"
+        },
+        "local_push": {
+          "status": "ok",
+          "last_at": "2026-12-11T13:07:00.000Z"
+        }
+      }
+    },
+    "doctrine": {
+      "version": "aether.canon.doctrine.v2",
+      "rules": [
+        {
+          "id": "execution_boundary",
+          "class": "constitutional",
+          "rule": "No Worker places an order or reads a broker credential. Trades run only on the owner's own MetaTrader 5 terminal, at most 2% of equity per trade; a real account needs the typed LIVE arm.",
+          "canon_rule": "No Worker places an order or reads a broker credential. Trades run only on the owner's own MetaTrader 5 terminal, at most 2% of equity per trade; a real account needs the typed LIVE arm.",
+          "since": "2026-10",
+          "anchors": [
+            {
+              "fact": "omega.risk_pct_max",
+              "format": "num",
+              "value": 2
+            },
+            {
+              "fact": "omega.live_arm_required",
+              "format": "bool",
+              "value": true
+            }
+          ],
+          "amended": null
+        },
+        {
+          "id": "no_levels_to_kernel",
+          "class": "constitutional",
+          "rule": "Reports to the kernel and decision cards to Aether never carry a price level, a size or order wording.",
+          "canon_rule": "Reports to the kernel and decision cards to Aether never carry a price level, a size or order wording.",
+          "since": "2026-11-05",
+          "anchors": [],
+          "amended": null
+        },
+        {
+          "id": "kernel_rules",
+          "class": "constitutional",
+          "rule": "Kernel calls use RPC Service Bindings without shared secrets; reports are info or warning, never critical; a denial is final.",
+          "canon_rule": "Kernel calls use RPC Service Bindings without shared secrets; reports are info or warning, never critical; a denial is final.",
+          "since": "2026-11",
+          "anchors": [],
+          "amended": null
+        },
+        {
+          "id": "parity_trust_only",
+          "class": "constitutional",
+          "rule": "Local engine trust comes only from the parity registry: 24 consecutive candles that match TradingView. Nothing is marked verified by hand.",
+          "canon_rule": "Local engine trust comes only from the parity registry: 24 consecutive candles that match TradingView. Nothing is marked verified by hand.",
+          "since": "2026-10",
+          "anchors": [
+            {
+              "fact": "parity.approval_candles",
+              "format": "num",
+              "value": 24
+            },
+            {
+              "fact": "lanes.indicator_source",
+              "format": "text",
+              "value": "local"
+            }
+          ],
+          "amended": null
+        },
+        {
+          "id": "fail_closed_wait",
+          "class": "constitutional",
+          "rule": "Missing evidence means WAIT, never a guess. A failed guardrail or a closed market is always WAIT.",
+          "canon_rule": "Missing evidence means WAIT, never a guess. A failed guardrail or a closed market is always WAIT.",
+          "since": "2026-10",
+          "anchors": [],
+          "amended": null
+        },
+        {
+          "id": "learned_is_not_canon",
+          "class": "constitutional",
+          "rule": "Learned knowledge is labelled as learned, cites its evidence and never redefines a canon field or rule.",
+          "canon_rule": "Learned knowledge is labelled as learned, cites its evidence and never redefines a canon field or rule.",
+          "since": "2026-11-07",
+          "anchors": [],
+          "amended": null
+        },
+        {
+          "id": "promotion_by_owner",
+          "class": "constitutional",
+          "rule": "No engine parameter, prompt or knowledge item is promoted automatically: candidates run in shadow and the owner approves a promotion PR.",
+          "canon_rule": "No engine parameter, prompt or knowledge item is promoted automatically: candidates run in shadow and the owner approves a promotion PR.",
+          "since": "2026-11-05",
+          "anchors": [],
+          "amended": null
+        },
+        {
+          "id": "doctrine_protocol",
+          "class": "constitutional",
+          "rule": "The Knowledge Council checks every anchored fact against the running system daily; a drift measured twice goes to Cerebrum, which votes and executes.",
+          "canon_rule": "The Knowledge Council checks every anchored fact against the running system daily; a drift measured twice goes to Cerebrum, which votes and executes.",
+          "since": "2026-11-11",
+          "anchors": [],
+          "amended": null
+        },
+        {
+          "id": "decision_engine_ssot",
+          "class": "operational",
+          "rule": "The Decision Engine is the single decision: at every 15m close one council weighs the witnesses inside guardrails it cannot break. No card weighs more than 0.28.",
+          "canon_rule": "The Decision Engine is the single decision: at every 15m close one council weighs the witnesses inside guardrails it cannot break. No card weighs more than 0.28.",
+          "since": "2026-11-09",
+          "anchors": [
+            {
+              "fact": "decision.engine_enabled",
+              "format": "bool",
+              "value": true
+            },
+            {
+              "fact": "decision.cadence",
+              "format": "text",
+              "value": "15m"
+            },
+            {
+              "fact": "decision.guardrails",
+              "format": "list",
+              "value": [
+                "market_open",
+                "fresh",
+                "quorum",
+                "no_veto",
+                "levels",
+                "reward",
+                "room",
+                "confidence"
+              ]
+            }
+          ],
+          "amended": null
+        },
+        {
+          "id": "engine_thresholds",
+          "class": "operational",
+          "rule": "A BUY or SELL needs more than the mode's quorum of witness weight (intraday 50%), a plan paying at least 1.5R, room to move and a confidence of at least 0.4.",
+          "canon_rule": "A BUY or SELL needs more than the mode's quorum of witness weight (intraday 50%), a plan paying at least 1.5R, room to move and a confidence of at least 0.4.",
+          "since": "2026-11-11",
+          "anchors": [
+            {
+              "fact": "decision.quorum_min_scalp",
+              "format": "pct",
+              "value": 0.45
+            },
+            {
+              "fact": "decision.quorum_min_intraday",
+              "format": "pct",
+              "value": 0.5
+            },
+            {
+              "fact": "decision.quorum_min_swing",
+              "format": "pct",
+              "value": 0.6
+            },
+            {
+              "fact": "decision.quorum_min_range",
+              "format": "pct",
+              "value": 0.5
+            },
+            {
+              "fact": "decision.min_rrr_intraday",
+              "format": "num",
+              "value": 1.5
+            },
+            {
+              "fact": "decision.min_confidence",
+              "format": "num",
+              "value": 0.4
+            }
+          ],
+          "amended": null
+        },
+        {
+          "id": "confirmation_required",
+          "class": "operational",
+          "rule": "The rooms and the Decision Engine decide without a confirmation gate; the confirmation candle is the trigger for market orders.",
+          "canon_rule": "The rooms and the Decision Engine decide without a confirmation gate; the confirmation candle is the trigger for market orders.",
+          "since": "2026-11-11",
+          "anchors": [
+            {
+              "fact": "decision.confirmation_required",
+              "format": "bool",
+              "value": false
+            },
+            {
+              "fact": "decision.execution_trigger",
+              "format": "text",
+              "value": "prophet_candle_for_market_orders_broker_5m"
+            }
+          ],
+          "amended": null
+        },
+        {
+          "id": "h1_quorum",
+          "class": "operational",
+          "rule": "The H1 decision is the 1H room's quorum: BUY or SELL only when the moderator concluded it and more than the quorum share (default 50%) agrees.",
+          "canon_rule": "The H1 decision is the 1H room's quorum: BUY or SELL only when the moderator concluded it and more than the quorum share (default 50%) agrees.",
+          "since": "2026-11-09",
+          "anchors": [
+            {
+              "fact": "rooms.quorum_share_default",
+              "format": "pct",
+              "value": 0.5
+            }
+          ],
+          "amended": null
+        },
+        {
+          "id": "independent_rooms",
+          "class": "operational",
+          "rule": "Each timeframe's room reads only its own data; only the Decision Engine's council reads across timeframes.",
+          "canon_rule": "Each timeframe's room reads only its own data; only the Decision Engine's council reads across timeframes.",
+          "since": "2026-11-09",
+          "anchors": [],
+          "amended": null
+        },
+        {
+          "id": "bias_beside_action",
+          "class": "operational",
+          "rule": "Every opening states its action and its bias, even when the action is WAIT.",
+          "canon_rule": "Every opening states its action and its bias, even when the action is WAIT.",
+          "since": "2026-11-06",
+          "anchors": [],
+          "amended": null
+        },
+        {
+          "id": "support_rules",
+          "class": "operational",
+          "rule": "A BUY or SELL conclusion needs at least one agent holding that stance.",
+          "canon_rule": "A BUY or SELL conclusion needs at least one agent holding that stance.",
+          "since": "2026-11-06",
+          "anchors": [],
+          "amended": null
+        },
+        {
+          "id": "calibration_status_once",
+          "class": "operational",
+          "rule": "Agents never mention calibration in their text; readers see each agent's status once. Unverified 15m agents speak at confidence 0.4 or lower.",
+          "canon_rule": "Agents never mention calibration in their text; readers see each agent's status once. Unverified 15m agents speak at confidence 0.4 or lower.",
+          "since": "2026-11-05",
+          "anchors": [
+            {
+              "fact": "room.m15_unverified_confidence_cap",
+              "format": "num",
+              "value": 0.4
+            }
+          ],
+          "amended": null
+        },
+        {
+          "id": "own_data_only",
+          "class": "operational",
+          "rule": "Each HUD or indicator agent analyses only its own HUD's or indicator's data.",
+          "canon_rule": "Each HUD or indicator agent analyses only its own HUD's or indicator's data.",
+          "since": "2026-11-05",
+          "anchors": [],
+          "amended": null
+        },
+        {
+          "id": "weighting_auto",
+          "class": "operational",
+          "rule": "Each room's quorum weighting is tuned per timeframe: at most one activation every 7 days, rolled back after 100 rooms when worse.",
+          "canon_rule": "Each room's quorum weighting is tuned per timeframe: at most one activation every 7 days, rolled back after 100 rooms when worse.",
+          "since": "2026-11-09",
+          "anchors": [
+            {
+              "fact": "weighting.mode",
+              "format": "text",
+              "value": "auto"
+            },
+            {
+              "fact": "weighting.activation_min_days",
+              "format": "num",
+              "value": 7
+            },
+            {
+              "fact": "weighting.rollback_min_rooms",
+              "format": "num",
+              "value": 100
+            }
+          ],
+          "amended": null
+        },
+        {
+          "id": "event_caution",
+          "class": "operational",
+          "rule": "A high-impact USD event is a caution from 120 minutes before to 30 minutes after, never a forced WAIT; no new entry in that window.",
+          "canon_rule": "A high-impact USD event is a caution from 120 minutes before to 30 minutes after, never a forced WAIT; no new entry in that window.",
+          "since": "2026-11-08",
+          "anchors": [
+            {
+              "fact": "calendar.blackout_before_min",
+              "format": "num",
+              "value": 120
+            },
+            {
+              "fact": "calendar.blackout_after_min",
+              "format": "num",
+              "value": 30
+            }
+          ],
+          "amended": null
+        },
+        {
+          "id": "omega_execution_gates",
+          "class": "operational",
+          "rule": "Omega opens at most once per signal, within 10 minutes, outside the rollover quarantine, at a spread of at most 60 points, risking 0.5% of equity.",
+          "canon_rule": "Omega opens at most once per signal, within 10 minutes, outside the rollover quarantine, at a spread of at most 60 points, risking 0.5% of equity.",
+          "since": "2026-11-09",
+          "anchors": [
+            {
+              "fact": "omega.max_signal_age_min",
+              "format": "num",
+              "value": 10
+            },
+            {
+              "fact": "omega.rollover_quarantine_utc",
+              "format": "text",
+              "value": "21:55-22:15"
+            },
+            {
+              "fact": "omega.max_spread_points",
+              "format": "num",
+              "value": 60
+            },
+            {
+              "fact": "omega.max_positions",
+              "format": "num",
+              "value": 1
+            },
+            {
+              "fact": "omega.max_daily_loss_pct",
+              "format": "num",
+              "value": 2
+            },
+            {
+              "fact": "omega.risk_pct",
+              "format": "num",
+              "value": 0.5
+            }
+          ],
+          "amended": null
+        }
+      ],
+      "applied": [
+        {
+          "amendment_id": "cns_3f8d1w",
+          "rule": "engine_thresholds",
+          "action": "amend_doctrine",
+          "values": {
+            "decision.min_confidence": 0.4
+          },
+          "previous": {
+            "decision.min_confidence": 0.45
+          },
+          "canon": "4be1d07c93fa",
+          "session": "kc_20261126-0352",
+          "executed_by": "cerebrum",
+          "executed_at": "2026-11-26T05:02:00.000Z",
+          "applied_at": "2026-11-26T05:02:04.000Z"
+        },
+        {
+          "amendment_id": "cns_7k2m9q",
+          "rule": "omega_execution_gates",
+          "action": "amend_doctrine",
+          "values": {
+            "omega.max_signal_age_min": 10
+          },
+          "previous": {
+            "omega.max_signal_age_min": 15
+          },
+          "canon": "4be1d07c93fa",
+          "session": "kc_20261118-0352",
+          "executed_by": "cerebrum",
+          "executed_at": "2026-11-18T04:20:00.000Z",
+          "applied_at": "2026-11-18T04:20:06.000Z"
+        }
+      ],
+      "council": {
+        "agent": "knowledge-council",
+        "schedule_utc": "daily 03:52",
+        "mode": "propose",
+        "last_session": {
+          "session_id": "kc_20261211-0352",
+          "held_at": "2026-12-11T03:52:00.000Z",
+          "mode": "propose",
+          "facts_at": "2026-12-11T03:09:00.000Z",
+          "review": [
+            {
+              "rule": "execution_boundary",
+              "class": "constitutional",
+              "status": "in_sync",
+              "action": null,
+              "drifts": [],
+              "seats": null,
+              "reasons": [],
+              "unreported": []
+            },
+            {
+              "rule": "no_levels_to_kernel",
+              "class": "constitutional",
+              "status": "in_sync",
+              "action": null,
+              "drifts": [],
+              "seats": null,
+              "reasons": [],
+              "unreported": []
+            },
+            {
+              "rule": "kernel_rules",
+              "class": "constitutional",
+              "status": "in_sync",
+              "action": null,
+              "drifts": [],
+              "seats": null,
+              "reasons": [],
+              "unreported": []
+            },
+            {
+              "rule": "parity_trust_only",
+              "class": "constitutional",
+              "status": "in_sync",
+              "action": null,
+              "drifts": [],
+              "seats": null,
+              "reasons": [],
+              "unreported": []
+            },
+            {
+              "rule": "fail_closed_wait",
+              "class": "constitutional",
+              "status": "in_sync",
+              "action": null,
+              "drifts": [],
+              "seats": null,
+              "reasons": [],
+              "unreported": []
+            },
+            {
+              "rule": "learned_is_not_canon",
+              "class": "constitutional",
+              "status": "in_sync",
+              "action": null,
+              "drifts": [],
+              "seats": null,
+              "reasons": [],
+              "unreported": []
+            },
+            {
+              "rule": "promotion_by_owner",
+              "class": "constitutional",
+              "status": "in_sync",
+              "action": null,
+              "drifts": [],
+              "seats": null,
+              "reasons": [],
+              "unreported": []
+            },
+            {
+              "rule": "doctrine_protocol",
+              "class": "constitutional",
+              "status": "in_sync",
+              "action": null,
+              "drifts": [],
+              "seats": null,
+              "reasons": [],
+              "unreported": []
+            },
+            {
+              "rule": "decision_engine_ssot",
+              "class": "operational",
+              "status": "in_sync",
+              "action": null,
+              "drifts": [],
+              "seats": null,
+              "reasons": [],
+              "unreported": []
+            },
+            {
+              "rule": "engine_thresholds",
+              "class": "operational",
+              "status": "in_sync",
+              "action": null,
+              "drifts": [],
+              "seats": null,
+              "reasons": [],
+              "unreported": []
+            },
+            {
+              "rule": "confirmation_required",
+              "class": "operational",
+              "status": "in_sync",
+              "action": null,
+              "drifts": [],
+              "seats": null,
+              "reasons": [],
+              "unreported": []
+            },
+            {
+              "rule": "h1_quorum",
+              "class": "operational",
+              "status": "in_sync",
+              "action": null,
+              "drifts": [],
+              "seats": null,
+              "reasons": [],
+              "unreported": []
+            },
+            {
+              "rule": "independent_rooms",
+              "class": "operational",
+              "status": "in_sync",
+              "action": null,
+              "drifts": [],
+              "seats": null,
+              "reasons": [],
+              "unreported": []
+            },
+            {
+              "rule": "bias_beside_action",
+              "class": "operational",
+              "status": "in_sync",
+              "action": null,
+              "drifts": [],
+              "seats": null,
+              "reasons": [],
+              "unreported": []
+            },
+            {
+              "rule": "support_rules",
+              "class": "operational",
+              "status": "in_sync",
+              "action": null,
+              "drifts": [],
+              "seats": null,
+              "reasons": [],
+              "unreported": []
+            },
+            {
+              "rule": "calibration_status_once",
+              "class": "operational",
+              "status": "in_sync",
+              "action": null,
+              "drifts": [],
+              "seats": null,
+              "reasons": [],
+              "unreported": []
+            },
+            {
+              "rule": "own_data_only",
+              "class": "operational",
+              "status": "in_sync",
+              "action": null,
+              "drifts": [],
+              "seats": null,
+              "reasons": [],
+              "unreported": []
+            },
+            {
+              "rule": "weighting_auto",
+              "class": "operational",
+              "status": "in_sync",
+              "action": null,
+              "drifts": [],
+              "seats": null,
+              "reasons": [],
+              "unreported": []
+            },
+            {
+              "rule": "event_caution",
+              "class": "operational",
+              "status": "in_sync",
+              "action": null,
+              "drifts": [],
+              "seats": null,
+              "reasons": [],
+              "unreported": []
+            },
+            {
+              "rule": "omega_execution_gates",
+              "class": "operational",
+              "status": "in_sync",
+              "action": null,
+              "drifts": [],
+              "seats": null,
+              "reasons": [],
+              "unreported": []
+            }
+          ],
+          "proposals": []
+        },
+        "proposals": [
+          {
+            "session_id": "kc_20261126-0352",
+            "rule_id": "engine_thresholds",
+            "action": "amend_doctrine",
+            "proposal_id": "cns_3f8d1w",
+            "status": "executed",
+            "detail": null,
+            "created_at": "2026-11-26T03:52:20.000Z",
+            "values": {
+              "decision.min_confidence": 0.4
+            }
+          },
+          {
+            "session_id": "kc_20261118-0352",
+            "rule_id": "omega_execution_gates",
+            "action": "amend_doctrine",
+            "proposal_id": "cns_7k2m9q",
+            "status": "executed",
+            "detail": null,
+            "created_at": "2026-11-18T03:52:16.000Z",
+            "values": {
+              "omega.max_signal_age_min": 10
+            }
+          }
+        ]
+      },
+      "facts": {
+        "received_at": "2026-12-11T13:09:00.000Z",
+        "measured_at": "2026-12-11T13:08:41.000Z",
+        "seats": {
+          "nexus": {
+            "version_id": "a41c9e07-b2d5-4f61-9c3e-5d2a8f10b7e4",
+            "facts": 31
+          },
+          "omega": {
+            "version_id": "7d03f2be-96a1-4c08-8e55-1b9f4a6c2d30",
+            "facts": 12
+          }
+        }
+      },
+      "source": "aether",
+      "cached_at": "2026-12-11T14:00:00.000Z"
+    }
+  }
+}

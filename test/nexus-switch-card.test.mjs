@@ -384,7 +384,8 @@ test("SC18 Aether: its 2 rows (a small page, so a card) under the header panel, 
   assert.match(p, /const switches = <SwitchCard page="aether" id="aether-switches" title="Switches" \/>;\n  if \(!o\) return \(/);
   // The second child of the page root in the unavailable state and in the loaded one, so the first answer does not remount it.
   assert.match(p, /Aether unavailable[^\n]*\n      <\/Panel>\n      \{switches\}\n    <\/div>/);
-  assert.match(p, /updated \{ago\(o\.generated_at\)\}<\/Badge>\}>\n        \{null\}\n      <\/Panel>\n      \{switches\}\n      <div className="grid grid-cols-2/);
+  // Loaded (cockpit, 2026-12-12): the header and the cockpit are the first child, the card the second.
+  assert.match(p, /<\/Cockpit>\n      <\/div>\n      \{switches\}\n    <\/div>\n  \);/);
   assert.equal(p.match(/\{switches\}/g).length, 2);
   const keys = ["SHADOW_KNOWLEDGE_ENABLED", "KNOWLEDGE_VERDICT_POSTS"];
   assert.deepEqual(u.homeKeys("aether"), keys);
@@ -405,8 +406,8 @@ test("SC19 Strategy Agents: its 3 rows (a small page, so a card) under the regis
   const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Strategy.tsx");
   assert.match(p, /import SwitchCard from "\.\.\/components\/SwitchCard";/);
   assert.equal(p.match(/<SwitchCard /g).length, 1);
-  // In the page's one return, between the registry panel and the latest decision.
-  assert.match(p, /reload=\{\(\) => setArmTick\(\(t\) => t \+ 1\)\} \/>\}\n      <\/Panel>\n\n      <SwitchCard page="strategy" id="strategy-switches" title="Switches" \/>\n\n      <Panel title="Latest decision"/);
+  // In the page's one return, right under the registry panel (cockpit, 2026-12-12: the latest decision is a drawer chip).
+  assert.match(p, /<Panel title="Registry"[^\n]*\n[^\n]*\n      <\/Panel>\n\n      <SwitchCard page="strategy" id="strategy-switches" title="Switches" \/>\n    <\/div>\n  \);/);
   const keys = ["STRATEGY_AGENTS_LIVE", "AGENT_POLICY_MODE", "AGENT_VETO_RULE"];
   assert.deepEqual(u.homeKeys("strategy"), keys);
   assert.ok(keys.length < 8, "a card: under 8 rows and one card");
@@ -433,7 +434,7 @@ test("SC20 Model Lab: its 9 rows (a large page, so a tab) on Setup beside Models
   assert.match(p, /window\.history\.replaceState\(null, "", t === "setup" \? "#\/model\/setup" : "#\/model"\)/);
   // Setup stands alone (no model read is made there); Models carries the tabs above its panels.
   assert.match(p, /if \(tab === "setup"\) return <ModelSetup tabs=\{tabs\} \/>;\n  return <ModelPanels tabs=\{tabs\} \/>;/);
-  assert.match(p, /\{tabs\}\n      <Panel title="Learning pipeline"/);
+  assert.match(p, /\{tabs\}\n      <Cockpit id="model"/, "Models: the tabs above the cockpit (the learning loop replaced the pipeline panel, 2026-12-12)");
   const setup = p.slice(p.indexOf("export function ModelSetup("), p.indexOf("export default function Model("));
   assert.ok(!/usePoll|get\(/.test(setup), "Setup reads only the switches");
   // The router card on Status: read only, its link goes to Setup, not to Master Switch.
