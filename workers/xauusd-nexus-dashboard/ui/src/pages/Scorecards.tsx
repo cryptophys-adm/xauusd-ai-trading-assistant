@@ -151,7 +151,7 @@ export default function Scorecards() {
   return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
       <div className="flex flex-wrap items-center gap-2.5">
-        <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg"><Trophy className="h-[18px] w-[18px] text-amber-300" />Agent scorecards</h1>
+        <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg"><Trophy className="h-[18px] w-[18px] text-amber-300" />Signal Scorecards</h1>
         <Hint text={`30-day window. Each call is scored on the next ${d?.scoring?.horizon ?? 4} closed bars; accuracy sets the crowd weight${d?.reputation?.weight_range ? ` (x${d.reputation.weight_range[0]}–x${d.reputation.weight_range[1]})` : ""}. Scores come from prices only, never from model text.`} />
       </div>
       {phase === "error" ? <Panel><PollError poll={poll} /></Panel> : phase === "loading" ? <Panel><Skeleton rows={6} /></Panel> : (
@@ -163,11 +163,11 @@ export default function Scorecards() {
                 <Readout big k="AVG ACC" v={pc(sum.avg)} tone={sum.avg == null ? undefined : sum.avg >= 0.55 ? "ok" : sum.avg < 0.45 ? "fault" : undefined} why={`Mean 30-day accuracy of ${sum.scored} scored agents.`} />
                 <AccuracyStrip dials={[...h1, ...m15]} />
               </div>
-              <Readout big k="TOP WEIGHT" v={sum.top ? `x${sum.top.weight}` : "—"} tone="ok" why={sum.top ? `${sum.top.label}: crowd weight x${sum.top.weight} at ${pc(sum.top.acc)} accuracy.` : "No scored agent yet."} />
+              <Readout big k="TOP WEIGHT" v={sum.top?.weight != null ? `x${sum.top.weight.toFixed(3)}` : "—"} tone="ok" why={sum.top ? `${sum.top.label}: crowd weight x${sum.top.weight?.toFixed(3)} at ${pc(sum.top.acc)} accuracy.` : "No scored agent yet."} />
               <div className="mono -mt-3 truncate text-[11px] text-slate-400">{sum.top?.label ?? "—"}</div>
               <Readout big k="BEST BRIER" v={sum.best?.brier != null ? String(sum.best.brier) : "—"} why={sum.best ? `Best calibrated: ${sum.best.label} (Brier ${sum.best.brier}; lower is better).` : "No Brier score yet."} />
               <div className="mono -mt-3 truncate text-[11px] text-slate-400">{sum.best?.label ?? "—"}</div>
-              <Readout big k="CALLS" v={String(sum.calls)} why="Decisive calls scored in the last 30 days." />
+              <Readout big k="CALLS" v={sum.calls.toLocaleString("en-US")} why="Decisive calls scored in the last 30 days." />
             </Bezel>
           </div>
           <Rail chips={<>

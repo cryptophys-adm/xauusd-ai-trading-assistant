@@ -1625,7 +1625,14 @@ function Canvas({ g, mode, unread, sel, onSelect, ws, panelOpen, weights }: { g:
     const s = Math.max(0.2, Math.min(1.2, Math.min((avail - 48) / lay.w, (c.clientHeight - 88) / lay.h)));
     setT({ s, x: 24 + Math.max(0, (avail - 48 - lay.w * s) / 2), y: 72 });
   }, [lay.w, lay.h, panelOpen]);
-  // A node opened in the side panel comes into view at a readable zoom, beside the panel (the mockup's focus); closed, fit.
+  const readable = useCallback(() => {
+    const c = box.current;
+    if (!c) return;
+    const avail = c.clientWidth - (panelOpen && c.clientWidth > 900 ? 440 : 0);
+    const s = Math.max(0.62, Math.min(0.85, (avail - 48) / lay.w));
+    setT({ s, x: 24 + Math.max(0, (avail - 48 - lay.w * s) / 2), y: 56 });
+  }, [lay.w, panelOpen]);
+  // A node opened in the side panel comes into view at a readable zoom, beside the panel; closed, open at a legible zoom.
   const focus = useCallback((id: string) => {
     const c = box.current, q = lay.pos[id === "flag_control" || id === "flag_blackout" ? "omega" : id];
     if (!c || !q) return;
@@ -1633,8 +1640,8 @@ function Canvas({ g, mode, unread, sel, onSelect, ws, panelOpen, weights }: { g:
     const s = 0.78;
     setT({ s, x: avail / 2 - (q.x + q.w / 2) * s, y: Math.min(72, c.clientHeight / 2 - (q.y + q.h / 2) * s) });
   }, [lay.pos]);
-  useEffect(() => { if (sel) focus(sel); else fit(); }, [sel, fit, focus]);
-  useEffect(() => { const on = () => fit(); window.addEventListener("resize", on); return () => window.removeEventListener("resize", on); }, [fit]);
+  useEffect(() => { if (sel) focus(sel); else readable(); }, [sel, readable, focus]);
+  useEffect(() => { const on = () => readable(); window.addEventListener("resize", on); return () => window.removeEventListener("resize", on); }, [readable]);
   const zoom = (f: number, cx?: number, cy?: number) => setT((p) => {
     const c = box.current; const x0 = cx ?? (c ? c.clientWidth / 2 : 0), y0 = cy ?? (c ? c.clientHeight / 2 : 0);
     const s = Math.max(0.2, Math.min(2, p.s * f));
@@ -1655,7 +1662,7 @@ function Canvas({ g, mode, unread, sel, onSelect, ws, panelOpen, weights }: { g:
   const stageX: Record<StageId, number> = { witnesses: COLS.W.x, guardrails: COLS.G1.x, council: COLS.D.x, gates: COLS.X.x, result: COLS.F.x };
   return (
     <div className="relative">
-      <div className="absolute bottom-3 left-3 z-10 flex items-center gap-1.5 rounded-xl border border-white/10 bg-panel/90 p-1">
+      <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5 rounded-xl border border-white/10 bg-panel/90 p-1">
         <button type="button" aria-label="Zoom out" onClick={() => zoom(1 / 1.2)} className={clsx(BTN, "w-11 shrink-0 border-white/10 bg-white/4 px-0 text-fg sm:w-8")}><Minus className="h-3.5 w-3.5 shrink-0" /></button>
         <span className="mono w-11 text-center text-[11px] text-fg-2">{Math.round(t.s * 100)}%</span>
         <button type="button" aria-label="Zoom in" onClick={() => zoom(1.2)} className={clsx(BTN, "w-11 shrink-0 border-white/10 bg-white/4 px-0 text-fg sm:w-8")}><Plus className="h-3.5 w-3.5 shrink-0" /></button>

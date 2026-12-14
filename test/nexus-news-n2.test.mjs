@@ -100,7 +100,7 @@ test("N2-4 the views: Today's TLDR without a correction control, headlines filte
 
 test("N2-5 the moves: the route, the menu, System Health's sources link; the War Room keeps its News tab first (owner 2026-12-06)", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
-  assert.match(src("App.tsx"), /import News from "\.\/pages\/News";/);
+  assert.match(src("App.tsx"), /const News = lazy\(\(\) => import\("\.\/pages\/News"\)\);/);
   assert.match(src("App.tsx"), /\bnews: News[,}]/);
   assert.match(src("components/AppShell.tsx"), /\{ title: "Fundamental", items: \[\n\s+\{ label: "Economic Calendar", href: "\/#\/calendar", key: "calendar", icon: CalendarDays \},\n\s+\{ label: "News", href: "\/#\/news", key: "news", icon: Newspaper \},/ /* NO1 (owner 2026-12-10): the calendar first, then News */);
   // Owner 2026-12-06 ("tab news juga harus tetap ada seperti sebelumnya dengan urutan default: news, 15m, 1h, 4h, D1"):

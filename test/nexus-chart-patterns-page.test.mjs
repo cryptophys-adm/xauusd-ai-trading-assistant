@@ -57,7 +57,7 @@ test("CP1 NAV and PAGES: Chart patterns at /#/patterns, key patterns, icon Shape
   assert.match(intel, /\{ label: "Chart Patterns", href: "\/#\/patterns", key: "patterns", icon: Shapes \}/);
   assert.match(shell, /import \{[^}]*\bShapes\b[^}]*\} from "lucide-react";/);
   const app = src("App.tsx");
-  assert.match(app, /import Patterns from "\.\/pages\/Patterns";/);
+  assert.match(app, /const Patterns = lazy\(\(\) => import\("\.\/pages\/Patterns"\)\);/);
   assert.match(app, /strategy: Strategy, orb: Orb, patterns: Patterns, liquidity: Liquidity,/);
 });
 

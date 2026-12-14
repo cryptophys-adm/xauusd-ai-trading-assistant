@@ -328,7 +328,7 @@ test("SC15 Economic Calendar: its 4 rows (a small page, so a card) under the hea
   // BLACKOUT_BEFORE_MINUTES' fifteen values wrap inside the row on a phone instead of running off its edge (one row
   // component for every card and Master Switch).
   const sw = read("workers/xauusd-nexus-dashboard/ui/src/pages/Switches.tsx");
-  assert.match(sw, /<div role="group" aria-label=\{`\$\{r\.label\} \(\$\{r\.key\}\)`\} className="inline-flex min-w-0 max-w-full flex-wrap gap-0\.5 /);
+  assert.match(sw, /<div role="group" aria-label=\{`\$\{r\.label\} \(\$\{r\.key\}\)`\}\s+className=\{clsx\("inline-flex min-w-0 max-w-full flex-wrap gap-0\.5 /);
   const keys = ["CALENDAR_CONTRARIAN", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES", "EVENT_TRIGGER_MODE"];
   assert.deepEqual(u.homeKeys("calendar"), keys);
   assert.ok(keys.length < 8, "a card: under 8 rows and one card");

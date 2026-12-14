@@ -43,7 +43,7 @@ test("SP-1 NAV, PAGES and the read: Market Structure at /#/structure, in Technic
   assert.deepEqual(labels.slice(0, 3), ["Analysis", "Algo Labs", "Market Structure"]); // NO1 (owner 2026-12-10)
   assert.match(shell, /\{ label: "Market Structure", href: "\/#\/structure", key: "structure", icon: Waypoints \}/);
   const app = src("App.tsx");
-  assert.match(app, /import Structure from "\.\/pages\/Structure";/);
+  assert.match(app, /const Structure = lazy\(\(\) => import\("\.\/pages\/Structure"\)\);/);
   assert.match(app, /structure: Structure/);
   assert.match(src("lib/intel.ts"), /export const SMC_READS = \{\s*smc: \{ path: "\/api\/smc-structure", everyMs: 120_000, chart: false \}\s*\} as const;/);
   const page = src("pages/Structure.tsx");

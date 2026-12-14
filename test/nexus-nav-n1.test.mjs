@@ -183,7 +183,7 @@ test("N1-6 the Execution pages and Omega reads are owner-only in the UI: the gua
   const aside = shell.slice(shell.indexOf("<aside"), shell.indexOf("</aside>"));
   assert.doesNotMatch(aside, /AccountMenu/);
   assert.doesNotMatch(aside, /justify-between/, "the nav sits at the top, no gap for a removed footer");
-  assert.match(shell, /<div className="ml-auto hidden min-w-0 items-center gap-2\.5 sm:flex">[\s\S]*?<AccountMenu role=\{role\} variant="header" \/>/, "the header's menu hides below sm, so the phone menu keeps its own");
+  assert.match(shell, /<div className="hidden min-w-0 items-center gap-2\.5 sm:flex">[\s\S]*?<AccountMenu role=\{role\} variant="header" \/>/, "the header's menu hides below sm, so the phone menu keeps its own");
   assert.doesNotMatch(src("components/AccountMenu.tsx"), /"sidebar"/);
 });
 
@@ -217,9 +217,9 @@ test("N1-7 the widget URL as TradingView's embed script builds it: the widget ho
 
 test("N1-8 the header quote: mounted once in AppShell, an iframe only (no TradingView script), no price of ours, no caption (the widget's own TradingView logo), viewers too", () => {
   const shell = src("components/AppShell.tsx");
-  assert.equal((shell.match(/<TvQuote /g) ?? []).length, 2, "one desktop and one phone slot, both in the header");
+  assert.equal((shell.match(/<TvQuote /g) ?? []).length, 1, "one shared TradingView widget slot in the header");
   const header = shell.slice(shell.indexOf("<header"), shell.indexOf("</header>"));
-  assert.ok(header.includes("<TvQuote />") && header.includes('<TvQuote className="items-end" />'));
+  assert.match(header, /<TvQuote\b[^>]*\/>/);
   assert.doesNotMatch(shell, /ownerView\(role\)[^\n]*TvQuote|owner &&[^\n]*TvQuote/, "not gated: viewers see it");
   // The planned /api/ohlcv ticker is gone.
   for (const f of ["components/AppShell.tsx", "components/TvQuote.tsx", "lib/tvWidget.ts"]) assert.doesNotMatch(src(f), /\/api\/ohlcv|useTickerBody|PriceTicker/, f);

@@ -1,38 +1,40 @@
-import { useEffect, useState } from "react";
-import AppShell from "./components/AppShell";
+import { Suspense, lazy, useEffect, useState, type ComponentType, type LazyExoticComponent } from "react";
+import AppShell, { NAV } from "./components/AppShell";
 import WarRoom from "./pages/WarRoom";
-import Shadow from "./pages/Shadow";
-import Scorecards from "./pages/Scorecards";
-import Performance from "./pages/Performance";
-import Correlations from "./pages/Correlations";
-import Calendar from "./pages/Calendar";
-import Alerts from "./pages/Alerts";
-import Audit from "./pages/Audit";
-import Status from "./pages/Status";
-import Aether from "./pages/Aether";
-import Omega from "./pages/Omega";
-import Gating from "./pages/Gating";
-import Model from "./pages/Model";
-import Strategy from "./pages/Strategy";
-import Orb from "./pages/Orb";
-import Amd from "./pages/Amd";
-import Harmonics from "./pages/Harmonics";
-import Structure from "./pages/Structure";
-import AlgoLabs from "./pages/AlgoLabs";
-import Patterns from "./pages/Patterns";
-import Liquidity from "./pages/Liquidity";
-import Zones from "./pages/Zones";
-import Neurons from "./pages/Neurons";
-import Councils from "./pages/Councils";
-import Switches from "./pages/Switches";
-import Feeds from "./pages/Feeds";
-import News from "./pages/News";
-import FundamentalAnalysis from "./pages/FundamentalAnalysis";
-import TechnicalAnalysis from "./pages/TechnicalAnalysis";
-import TauClock from "./pages/TauClock";
 import { OwnerOnly } from "./components/OwnerOnly";
+import { Skeleton } from "./components/ui";
 import { ownerView, useRole } from "./lib/access";
 import { routeOf } from "./lib/route";
+
+const Shadow = lazy(() => import("./pages/Shadow"));
+const Scorecards = lazy(() => import("./pages/Scorecards"));
+const Performance = lazy(() => import("./pages/Performance"));
+const Correlations = lazy(() => import("./pages/Correlations"));
+const Calendar = lazy(() => import("./pages/Calendar"));
+const Alerts = lazy(() => import("./pages/Alerts"));
+const Audit = lazy(() => import("./pages/Audit"));
+const Status = lazy(() => import("./pages/Status"));
+const Aether = lazy(() => import("./pages/Aether"));
+const Omega = lazy(() => import("./pages/Omega"));
+const Gating = lazy(() => import("./pages/Gating"));
+const Model = lazy(() => import("./pages/Model"));
+const Strategy = lazy(() => import("./pages/Strategy"));
+const Orb = lazy(() => import("./pages/Orb"));
+const Amd = lazy(() => import("./pages/Amd"));
+const Harmonics = lazy(() => import("./pages/Harmonics"));
+const Structure = lazy(() => import("./pages/Structure"));
+const AlgoLabs = lazy(() => import("./pages/AlgoLabs"));
+const Patterns = lazy(() => import("./pages/Patterns"));
+const Liquidity = lazy(() => import("./pages/Liquidity"));
+const Zones = lazy(() => import("./pages/Zones"));
+const Neurons = lazy(() => import("./pages/Neurons"));
+const Councils = lazy(() => import("./pages/Councils"));
+const Switches = lazy(() => import("./pages/Switches"));
+const Feeds = lazy(() => import("./pages/Feeds"));
+const News = lazy(() => import("./pages/News"));
+const FundamentalAnalysis = lazy(() => import("./pages/FundamentalAnalysis"));
+const TechnicalAnalysis = lazy(() => import("./pages/TechnicalAnalysis"));
+const TauClock = lazy(() => import("./pages/TauClock"));
 
 /** N1-B: the owner-only pages (Execution) and their names on the Owner only page. */
 export const OWNER_PAGES: Record<string, string> = { omega: "Omega", gating: "Risk Gates" };
@@ -51,12 +53,22 @@ export default function App() {
       window.removeEventListener("popstate", on);
     };
   }, []);
-  const PAGES: Record<string, () => JSX.Element> = { shadow: Shadow, scorecards: Scorecards, performance: Performance, correlations: Correlations, calendar: Calendar, alerts: Alerts, audit: Audit, status: Status, feeds: Feeds, aether: Aether, "tau-clock": TauClock, omega: Omega, gating: Gating, model: Model, amd: Amd, harmonics: Harmonics, structure: Structure, "algo-labs": AlgoLabs, strategy: Strategy, orb: Orb, patterns: Patterns, liquidity: Liquidity, zones: Zones, neurons: Neurons, councils: Councils, switches: Switches, news: News, "fundamental-analysis": FundamentalAnalysis, "technical-analysis": TechnicalAnalysis };
+  const PAGES: Record<string, ComponentType | LazyExoticComponent<ComponentType>> = { shadow: Shadow, scorecards: Scorecards, performance: Performance, correlations: Correlations, calendar: Calendar, alerts: Alerts, audit: Audit, status: Status, feeds: Feeds, aether: Aether, "tau-clock": TauClock, omega: Omega, gating: Gating, model: Model, amd: Amd, harmonics: Harmonics, structure: Structure, "algo-labs": AlgoLabs, strategy: Strategy, orb: Orb, patterns: Patterns, liquidity: Liquidity, zones: Zones, neurons: Neurons, councils: Councils, switches: Switches, news: News, "fundamental-analysis": FundamentalAnalysis, "technical-analysis": TechnicalAnalysis };
   const current = route in PAGES ? route : "";
+  useEffect(() => {
+    const item = NAV.find((n) => n.key === current);
+    document.title = item && current ? `Nexus · ${item.label}` : "Nexus · XAUUSD War Room";
+  }, [current]);
   // N1-B: #/omega, /omega/ and #/gating render only for the confirmed owner (fail closed); otherwise OwnerOnly in their
   // place, so none of their reads is ever sent.
   const role = useRole();
   if (current in OWNER_PAGES && !ownerView(role)) return <AppShell current={current}><OwnerOnly role={role} page={OWNER_PAGES[current]} /></AppShell>;
   const Page = PAGES[current] ?? WarRoom;
-  return <AppShell current={current}><Page /></AppShell>;
+  return (
+    <AppShell current={current}>
+      <Suspense fallback={<div className="mx-auto max-w-[1680px] px-3 py-4 sm:px-6"><Skeleton rows={6} /></div>}>
+        <Page />
+      </Suspense>
+    </AppShell>
+  );
 }

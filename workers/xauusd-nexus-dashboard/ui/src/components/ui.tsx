@@ -43,9 +43,9 @@ export function Panel({ title, icon, right, hint, children, className, poll, liv
   return (
     <motion.section initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: "easeOut" }}
       className={clsx("glass p-4", className)}>
-      {(title || right || tag) && (
+      {(title || icon || hint || right || tag) && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="panel-title flex items-center gap-2">{icon}{title}{hint && <Hint text={hint} />}</h2>
+          {title || icon || hint ? <h2 className="panel-title flex items-center gap-2">{icon}{title}{hint && <Hint text={hint} />}</h2> : <span aria-hidden="true" />}
           {tag ? <div className="flex flex-wrap items-center gap-2">{tag}{right}</div> : right}
         </div>
       )}

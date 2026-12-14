@@ -11,6 +11,7 @@ const CLUSTER_HINT = "One dial per agent, banked by room, heaviest crowd weight 
 export type Bank = { key: string; title: string; dials: Dial[] };
 
 const SWEEP = (Math.PI * 4) / 3, A0 = Math.PI / 2 + Math.PI / 6; // 240° from lower-left, clockwise
+const shortDialLabel = (s: string, max: number) => (s.length <= max ? s : `${s.slice(0, max - 1).trimEnd()}…`);
 
 export function HitCluster({ banks, status, weightRange }: { banks: Bank[]; status: Status; weightRange: [number, number] }) {
   const [boxRef, width] = useWidth<HTMLDivElement>(900);
@@ -72,8 +73,8 @@ export function HitCluster({ banks, status, weightRange }: { banks: Bank[]; stat
                     {na != null ? <line x1={x} y1={cy} x2={x + (R - 9) * Math.cos(na)} y2={cy + (R - 9) * Math.sin(na)} stroke={T.fg2} strokeWidth={1.3} strokeLinecap="round" strokeOpacity={0.7} /> : null}
                     <circle cx={x} cy={cy} r={2} fill={T.fg2} />
                     <text x={x} y={cy + R - 2} textAnchor="middle" fontSize={R < 25 ? 10 : 11.5} fontWeight={600} fill={d.acc == null ? T.dim : T.fg} className="mono">{d.acc == null ? "—" : `${Math.round(d.acc * 100)}`}</text>
-                    <text x={x} y={cy + R + 14} textAnchor="middle" fontSize={9} fill={T.fg2} className="mono">{d.label.slice(0, R < 25 ? 9 : 12)}</text>
-                    <text x={x} y={cy + R + 25} textAnchor="middle" fontSize={8.5} fill={d.weight == null ? T.dim : d.weight > 1.1 ? T.ok : d.weight < 0.9 ? T.fault : T.muted} className="mono">{d.weight == null ? `${d.calls}` : `x${d.weight}`}</text>
+                    <text x={x} y={cy + R + 14} textAnchor="middle" fontSize={9} fill={T.fg2} className="mono">{shortDialLabel(d.label, R < 25 ? 10 : 13)}</text>
+                    <text x={x} y={cy + R + 25} textAnchor="middle" fontSize={8.5} fill={d.weight == null ? T.dim : d.weight > 1.1 ? T.ok : d.weight < 0.9 ? T.fault : T.muted} className="mono">{d.weight == null ? d.calls.toLocaleString("en-US") : `x${d.weight.toFixed(3)}`}</text>
                   </g>
                 );
               })}
