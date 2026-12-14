@@ -175,9 +175,7 @@ export default function AppShell({ current, children }: { current: string; child
       <header ref={head} className="sticky top-0 z-30 border-b border-white/10 bg-obsidian-panel/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-[1680px] items-center gap-3 px-3 py-3 sm:px-6 sm:py-4">
           <a href="/#/" onClick={(e) => navigate(e, "/#/")} className="flex items-center gap-3" aria-label="Nexus War Room">
-            <motion.div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-cyan-400/40 bg-cyan-400/10 sm:h-11 sm:w-11"
-              animate={{ boxShadow: ["0 0 0 rgba(34,211,238,0)", "0 0 22px rgba(34,211,238,0.35)", "0 0 0 rgba(34,211,238,0)"] }}
-              transition={{ duration: 4, repeat: Infinity }}>
+            <motion.div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-cyan-400/40 bg-cyan-400/10 sm:h-11 sm:w-11" animate={{ boxShadow: ["0 0 0 rgba(34,211,238,0)", "0 0 22px rgba(34,211,238,0.35)", "0 0 0 rgba(34,211,238,0)"] }} transition={{ duration: 4, repeat: Infinity }}>
               <Activity className="h-4 w-4 text-cyan-300 sm:h-5 sm:w-5" />
             </motion.div>
             <div className="flex items-baseline gap-2.5">
@@ -185,13 +183,12 @@ export default function AppShell({ current, children }: { current: string; child
               <span className="hidden text-[13px] text-slate-400 min-[420px]:inline">XAUUSD War Room</span>
             </div>
           </a>
-          <div className="ml-auto hidden min-w-0 items-center gap-2.5 sm:flex">
-            {/* N1-C (owner: "live aja dari TVC trading view widget, seperti di cta"): TradingView's quote, mounted once here. */}
-            <TvQuote />
+          {/* N1-C (owner: "live aja dari TVC trading view widget, seperti di cta"): TradingView's quote, mounted once here. */}
+          <TvQuote className="ml-auto min-w-0 flex-1 items-end sm:flex-none sm:items-stretch" />
+          <div className="hidden min-w-0 items-center gap-2.5 sm:flex">
             <div className="hidden xl:flex"><StatusStrip room={roomStatus} omega={omega} omegaActive={current === "omega"} navigate={navigate} /></div>
             <AccountMenu role={role} variant="header" />
           </div>
-          <div className="ml-auto min-w-0 flex-1 sm:hidden"><TvQuote className="items-end" /></div>
           <button type="button" className="flex h-[44px] w-[44px] items-center justify-center rounded-lg border border-white/10 bg-white/4 text-slate-300 hover:text-white sm:ml-0 md:hidden"
             onClick={() => setOpen((o) => !o)} aria-label="Toggle navigation" aria-expanded={open}>
             {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}

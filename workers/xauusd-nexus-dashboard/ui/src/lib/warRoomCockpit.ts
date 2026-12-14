@@ -118,6 +118,8 @@ export function dialArc(from: number, to: number, cx: number, cy: number, r: num
 
 export const GUARD_CODE: Record<string, string> = {
   market_open: "MKT", fresh: "FRS", quorum: "QRM", confirmation: "5M", no_veto: "VET", levels: "LVL", reward: "RWD", room: "ROOM", confidence: "CNF",
+  smc_confirm: "SMC", smc_confirmation: "SMC", smc_5m: "SMC", amd_guard: "AMD", amd_manipulation: "AMD",
+  zone_ahead: "ZONE", smc_zone_ahead: "SMCZ", cell_gate: "CELL", event_blackout: "EVNT", range_mode: "RNG", strategy_arm: "ARM", price_gate: "PRC",
 };
 export type GuardLamp = { id: string; code: string; pass: boolean; tone: LampTone; title: string };
 /** The lead side's checks as lamps: a hold lit amber, a pass dim cyan; the title is the check's own detail. */
@@ -125,7 +127,7 @@ export function guardLampsOf(e: any): { side: "BUY" | "SELL" | null; allowed: bo
   const lead = leadOf(e);
   const g = obj(lead === "short" ? e?.guardrails?.short : e?.guardrails?.long);
   const lamps = arr(g?.checks).filter((c) => obj(c) && str(c.id)).map((c) => ({
-    id: c.id, code: GUARD_CODE[c.id] ?? String(c.id).slice(0, 4).toUpperCase(), pass: c.pass === true,
+    id: c.id, code: GUARD_CODE[c.id] ?? String(c.id).replace(/_+$/, "").slice(0, 4).replace(/_+$/, "").toUpperCase(), pass: c.pass === true,
     tone: (c.pass === true ? "ok" : "late") as LampTone, title: `${String(c.id).replace(/_/g, " ")}: ${str(c.detail) ?? (c.pass ? "passes" : "holds")}`,
   }));
   return { side: lead === "short" ? "SELL" : lead === "long" ? "BUY" : null, allowed: typeof g?.allowed === "boolean" ? g.allowed : null, lamps };

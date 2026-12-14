@@ -57,7 +57,7 @@ test("LQ1 NAV and PAGES: Liquidity at /#/liquidity, key liquidity, icon Droplets
   assert.match(shell, /import \{[^}]*\bDroplets\b[^}]*\} from "lucide-react";/);
   assert.match(intel, /\{ label: "Opening Range \(ORB\)", href: "\/#\/orb", key: "orb", icon: Sunrise \}/, "Opening range came with its own track (C4)");
   const app = src("App.tsx");
-  assert.match(app, /import Liquidity from "\.\/pages\/Liquidity";/);
+  assert.match(app, /const Liquidity = lazy\(\(\) => import\("\.\/pages\/Liquidity"\)\);/);
   assert.match(app, /strategy: Strategy, orb: Orb, patterns: Patterns, liquidity: Liquidity,/);
 });
 

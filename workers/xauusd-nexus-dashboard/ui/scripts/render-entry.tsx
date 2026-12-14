@@ -1060,7 +1060,7 @@ export const AMD_TF_VIEWS: Entry[] = [
   { name: "AmdTf5m", View: amdTfView("5"), fixture: amdTf5m,
     shows: [TAB_ON("5"), "· 5m · Read-only", "AMD structure on 5m chart", "DISTRIBUTION", "HTF bias ▼ BEARISH", "Width (15m ATR)", "Price / ATR 5m", ...AMD_TF_COMMON], hides: [...AMD_TF_HIDES, TAB_ON("15")] },
   { name: "AmdTf1H", View: amdTfView("60"), fixture: amdTf1h,
-    shows: [TAB_ON("60"), "· 1H · Read-only", "AMD structure on 1H chart", "DISTRIBUTION", "HTF bias ▲ BULLISH", "Width (4H ATR)", "Price / ATR 1H", '<span class="block">(4H)</span><span class="block">8.00</span>', ...AMD_TF_COMMON], hides: [...AMD_TF_HIDES, TAB_ON("15")] },
+    shows: [TAB_ON("60"), "· 1H · Read-only", "AMD structure on 1H chart", "DISTRIBUTION", "HTF bias ▲ BULLISH", "Width (4H ATR)", "Price / ATR 1H", "ATR (4H) 8.00", ...AMD_TF_COMMON], hides: [...AMD_TF_HIDES, TAB_ON("15")] },
   { name: "AmdTf4H", View: amdTfView("240"), fixture: amdTf4h,
     shows: [TAB_ON("240"), "· 4H · Read-only", "AMD structure on 4H chart", "HTF bias ▼ BEARISH", "Width (1D ATR)", "Price / ATR 4H", ...AMD_TF_COMMON], hides: AMD_TF_HIDES },
   { name: "AmdTf1D", View: amdTfView("D"), fixture: amdTf1d,

@@ -62,16 +62,19 @@ function Toggle({ r, busy, onChange }: { r: SwitchRow; busy: boolean; onChange: 
 function Segmented({ r, busy, onChange }: { r: SwitchRow; busy: boolean; onChange: (c: Change) => void }) {
   // A config-only value in force (ZONE_AHEAD_MODE "record"): shown as text beside the settable values, none pressed.
   const fixed = configOnlyValue(r);
+  const opts = optionsOf(r);
+  const shortRow = opts.length <= 4;
   return (
-    // A long value list (BLACKOUT_BEFORE_MINUTES' fifteen) wraps inside the row on a phone instead of running off its edge.
-    <span className="inline-flex min-w-0 max-w-full items-center gap-2">
-      {fixed ? <span className="mono text-[11.5px] text-fg" title="Set in the config; not settable here">{fixed}</span> : null}
-      <div role="group" aria-label={`${r.label} (${r.key})`} className="inline-flex min-w-0 max-w-full flex-wrap gap-0.5 rounded-lg border border-white/10 bg-black/30 p-0.5">
-        {optionsOf(r).map((v) => {
+    // Short segmented rows (2-4 options) stay on a single line on desktop; long lists (like blackout steps) wrap.
+    <span className={clsx("inline-flex min-w-0 max-w-full items-center gap-2", shortRow && "sm:shrink-0")}>
+      {fixed ? <span className="mono whitespace-nowrap text-[11.5px] text-fg" title="Set in the config; not settable here">{fixed}</span> : null}
+      <div role="group" aria-label={`${r.label} (${r.key})`}
+        className={clsx("inline-flex min-w-0 max-w-full flex-wrap gap-0.5 rounded-lg border border-white/10 bg-black/30 p-0.5", shortRow && "sm:shrink-0 sm:flex-nowrap")}>
+        {opts.map((v) => {
           const pressed = r.value === v;
           return (
             <button key={v} type="button" aria-pressed={pressed} disabled={busy} onClick={() => { if (!pressed) onChange({ value: v }); }}
-              className={clsx("mono rounded-md border px-2.5 py-[7px] text-[11.5px] leading-4 transition disabled:cursor-wait sm:px-[9px] sm:py-[3px]", FOCUS,
+              className={clsx("mono whitespace-nowrap rounded-md border px-2.5 py-[7px] text-[11.5px] leading-4 transition disabled:cursor-wait sm:px-[9px] sm:py-[3px]", FOCUS,
                 pressed ? "border-white/30 bg-white/8 text-fg" : "border-transparent text-fg-2 hover:text-fg")}>
               {v}
             </button>
@@ -160,7 +163,7 @@ export function SwitchRowView({ r, canControl, open, status, onTip, onChange }: 
   const reset = canReset(r, canControl);
   return (
     <div className={clsx("relative grid items-center gap-x-2.5 gap-y-1.5 border-t border-white/5 py-2 first:border-t-0 sm:py-[7px]",
-      "grid-cols-[minmax(0,auto)_auto_minmax(0,1fr)_auto_auto] sm:grid-cols-[auto_auto_auto_minmax(0,1fr)_64px_24px]")} aria-busy={busy || undefined}>
+      "grid-cols-[minmax(0,auto)_auto_minmax(0,1fr)_auto_auto] sm:grid-cols-[minmax(0,1fr)_auto_auto_auto_64px_24px]")} aria-busy={busy || undefined}>
       <div className="col-start-1 row-start-1 flex min-w-0 flex-col gap-px">
         <span className="text-[13px] font-medium leading-[17px] text-fg sm:text-[12.5px] sm:leading-[15px]">{r.label}</span>
         <span className="mono hidden text-[11px] leading-[13px] text-muted sm:block">{r.key}</span>

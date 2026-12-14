@@ -60,7 +60,7 @@ test("FSU1 NAV: System › Master Switch (renamed from Feature Switches, owner 2
   const intel = nav.slice(nav.indexOf('{ title: "Intelligence"'), nav.indexOf('{ title: "System"'));
   assert.deepEqual([...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Aether", "Strategy Agents", "Activity Clock", "Model Lab", "Neuron Budget"]);
   const app = src("App.tsx");
-  assert.match(app, /import Switches from "\.\/pages\/Switches";/);
+  assert.match(app, /const Switches = lazy\(\(\) => import\("\.\/pages\/Switches"\)\);/);
   assert.match(app, /neurons: Neurons, councils: Councils, switches: Switches, news: News, "fundamental-analysis": FundamentalAnalysis, "technical-analysis": TechnicalAnalysis \};/); // N2: news; N3: the Analysis pages last
   // The Omega page is not touched by FS1's page: it neither imports it nor posts to the feature-switch route. Its own
   // Setup › Switches tab (owner 2026-12-11) holds the shared SwitchCard, whose one write lives in components/SwitchCard.tsx.
