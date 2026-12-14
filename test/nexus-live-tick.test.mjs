@@ -65,11 +65,14 @@ test("LT2 stale ticks: older than 60 s (on the server clock when the page has on
   assert.equal(u.tickAgeMs({ local: 500, replay: true }, at, 20_500, null), null);
   assert.equal(u.tickFresh(null), false);
   assert.equal(u.tickFresh(-60_001), false, "far in the future: the clocks disagree, not believed");
-  // The store: a stale or bridge snapshot is no tick.
+  // The store: a bridge snapshot never overwrites a fresh feed tick, and clearing leaves bridge snapshots unused.
   u.tickStore.set({ data: { mid: 2650, at_ms: at, source: "feed" }, seq: 1, local: 1_000, at: null, replay: false });
   assert.deepEqual(u.currentTick(1_000 + 59_000, null), { mid: 2650, at_ms: at });
   assert.equal(u.currentTick(1_000 + 61_000, null), null);
   u.tickStore.set({ data: { mid: 2650, at_ms: at, source: "bridge" }, seq: 2, local: 1_000, at: null, replay: false });
+  assert.deepEqual(u.currentTick(1_000, null), { mid: 2650, at_ms: at }, "bridge snapshot cannot clobber existing feed tick");
+  u.tickStore.set(null);
+  u.tickStore.set({ data: { mid: 2650, at_ms: at, source: "bridge" }, seq: 3, local: 1_000, at: null, replay: false });
   assert.equal(u.currentTick(1_000, null), null);
   u.tickStore.set(null);
   assert.equal(u.currentTick(1_000, null), null);

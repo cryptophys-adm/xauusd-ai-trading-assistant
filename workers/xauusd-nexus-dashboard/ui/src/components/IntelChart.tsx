@@ -112,6 +112,8 @@ export default function IntelChart({ poll, bars, zones, markers = [], fit = [], 
   okRef.current = readOk ?? pollReadOk(poll);
   const ivRef = useRef(intervalS);
   ivRef.current = intervalS;
+  const barsSigRef = useRef("");
+  const anchorKeyRef = useRef("");
 
   useEffect(() => {
     if (!el.current) return;
@@ -150,9 +152,15 @@ export default function IntelChart({ poll, bars, zones, markers = [], fit = [], 
   useEffect(() => {
     const s = series.current;
     if (!s) return;
+    const last = bars.at(-1);
+    const sig = last ? `${bars.length}:${bars[0].time}:${last.time}:${last.open}:${last.high}:${last.low}:${last.close}:${intervalS}` : "0";
+    const anchorKey = `${intervalS}:${label}`;
+    if (sig === barsSigRef.current && anchorKey === anchorKeyRef.current) return;
+    const alreadyAnchored = anchorKey === anchorKeyRef.current && barsSigRef.current !== "" && barsSigRef.current !== "0";
+    const prevRange = alreadyAnchored ? chart.current?.timeScale().getVisibleLogicalRange() : null;
+    barsSigRef.current = sig;
     s.setData(bars.map((b) => ({ time: b.time as UTCTimestamp, open: b.open, high: b.high, low: b.low, close: b.close })));
     if (lastLine.current) { s.removePriceLine(lastLine.current); lastLine.current = null; }
-    const last = bars.at(-1);
     if (last) {
       // The provisional bars still ahead of the new closed bars stay on top of them; the rest the read replaced.
       provRef.current = okRef.current ? keepAhead(provRef.current, last, intervalS) : [];
@@ -161,13 +169,20 @@ export default function IntelChart({ poll, bars, zones, markers = [], fit = [], 
       // The last close (or forming live price), as the War Room chart draws it: dashed in the candle's colour, dark text on its axis tag.
       const color = head.close >= head.open ? T.bullFill : T.bearFill;
       lastLine.current = s.createPriceLine({ price: head.close, title: "", color, lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: true, axisLabelTextColor: tagText(color) });
-      // The newest bar at 61.8% of the width (lib/chartViewport.ts); the bars keep the width the page's own density gave
-      // them across the whole plot, so 61.8% of that many bars sit left of the anchor.
-      const w = el.current?.clientWidth ?? 1000;
-      const r = anchoredRange(bars.length, visibleRef.current(w) * LAST_BAR_ANCHOR, w);
-      if (r) chart.current?.timeScale().setVisibleLogicalRange(r);
+      // The newest bar at 61.8% of the width (lib/chartViewport.ts); preserve user pan/zoom across unchanged-key updates.
+      if (prevRange) {
+        const r = prevRange;
+        chart.current?.timeScale().setVisibleLogicalRange(r);
+      } else {
+        anchorKeyRef.current = anchorKey;
+        const w = el.current?.clientWidth ?? 1000;
+        const r = anchoredRange(bars.length, visibleRef.current(w) * LAST_BAR_ANCHOR, w);
+        if (r) chart.current?.timeScale().setVisibleLogicalRange(r);
+      }
+    } else {
+      anchorKeyRef.current = "";
     }
-  }, [bars]);
+  }, [bars, intervalS, label]);
 
   // Live tick (lib/liveTick.ts): each feed tick moves the newest provisional bar (series.update; no zoom reset, no
   // overlay, no fit) and the last-price line with it; a tick that draws none (stale, too far ahead, the read in error
@@ -236,7 +251,7 @@ export default function IntelChart({ poll, bars, zones, markers = [], fit = [], 
       <div className={empty ? "hidden" : "relative pt-6"}>
         {/* The price axis' scale in every state (mockup review, rule 7), horizontally above the axis; the time axis' zone below it. */}
         <span className="mono pointer-events-none absolute right-1 top-0.5 z-10 whitespace-nowrap text-right text-[9px] leading-tight text-fg">{[caption, ...(live ? ["+ live"] : [])].join(" ")}</span>
-        <div ref={el} role="img" aria-label={label} className="h-[340px] w-full sm:h-[440px]" />
+        <div ref={el} role="img" aria-label={label} className="h-[340px] w-full sm:h-[440px] [contain:layout_paint]" />
         <span className="mono pointer-events-none absolute bottom-1 right-1 z-10 text-[9px] text-muted">GMT+7</span>
       </div>
       {!empty ? (
