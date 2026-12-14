@@ -32,16 +32,11 @@
         "id": "trade_management",
         "name": "Trade Management",
         "role": "the Trade Management HUD reading of the room's chart"
-      },
-      {
-        "id": "projection",
-        "name": "Projection Agent",
-        "role": "where a move projects on the 15m chart: Fibonacci, the probability cone, trendlines and the chart patterns, each pattern with its record on gold"
       }
     ],
     "calls": 11,
     "options": {
-      "summary": "Three seats spoke; the rest did not answer.",
+      "summary": "Two seats spoke; the rest did not answer.",
       "options": [
         {
           "option_id": "wider_stop",
@@ -68,7 +63,7 @@
         }
       ]
     },
-    "reason": "no quorum (3 of 6 spoke)",
+    "reason": "no quorum (2 of 5 spoke)",
     "pack_hash": "996d631209ed32102d8a4c98e76b3799feafcb49df1cc5de7b3f1db49a382724",
     "created_by": "owner",
     "created_ms": 1795860000000,
@@ -108,22 +103,6 @@
         "name": "15m Desk",
         "at": "2026-11-28T10:03:00.000Z",
         "ev_ref": "ev:xauusd/council_messages/33"
-      },
-      {
-        "id": 34,
-        "round": "position",
-        "seat": "technical",
-        "stance": "amend",
-        "opinion": "Only after a range night.",
-        "proposal": null,
-        "reply_to": [],
-        "refs": [
-          "ev:xauusd/signal_ledger/decision:OANDA:XAUUSD:15:1795099680000@2026-11-28T10:00:00.000Z#r_tp1"
-        ],
-        "ms": 1795860240000,
-        "name": "Technical Analyst",
-        "at": "2026-11-28T10:04:00.000Z",
-        "ev_ref": "ev:xauusd/council_messages/34"
       }
     ],
     "ev_ref": "ev:xauusd/council_sessions/cfc_mx08ocg0_aclji2"

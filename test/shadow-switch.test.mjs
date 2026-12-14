@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { shadowAllowed, setShadowMode, readShadowMode, shadowSpendToday, checkShadowBudget, gateShadowTurns, SHADOW_SWITCH_KEY, DEFAULT_SHADOW_NEURONS_PER_DAY } from "../src/shadow-switch.mjs";
+import { shadowAllowed, setShadowMode, readShadowMode, shadowSpendToday, checkShadowBudget, SHADOW_SWITCH_KEY, DEFAULT_SHADOW_NEURONS_PER_DAY } from "../src/shadow-switch.mjs";
 import { recordAiUsage, resetAiUsageSchemaCacheForTests } from "../src/ai-usage.mjs";
 import { runShadowCalls } from "../src/shadow-knowledge.mjs";
 import { callBusModel } from "../src/model-call.mjs";
@@ -34,7 +34,7 @@ test("on by default; off by the owner (a person and a reason, audited) or by the
 });
 
 // The metric arm, the news comparison and SB1's Beam counters were terminated on 2026-12-13 (owner: "yg diterminate semua
-// shadow yang menggunakan Ai Worker"); the switch still gates the notes under test and the benched agents' turns.
+// shadow yang menggunakan Ai Worker"); the switch still gates the notes under test.
 test("off, no shadow path calls a model: the notes under test, a benched agent's turn", async () => {
   const { env } = world();
   let calls = 0;
@@ -43,10 +43,9 @@ test("off, no shadow path calls a model: the notes under test, a benched agent's
   const notes = await runShadowCalls({ ...env, AI, SHADOW_KNOWLEDGE_ENABLED: "true" }, { calls: [{ subject: "x", agent: "technical", arm: "note" }], candleKey: "k", statementClose: "t", messagesFor: () => [], validate: () => ({ valid: true }) });
   assert.equal(notes.status, "shadow_off");
   assert.equal(calls, 0);
-  const split = { live: ["news", "technical"], shadow: ["risk"], benched: ["risk"] };
-  assert.deepEqual(await gateShadowTurns(env, split), { live: ["news", "technical"], shadow: [], benched: ["risk"], shadow_off: true });
+  // The benched agents' shadow turns left with the allocation's freeze (2026-12-14): nothing of theirs to gate.
   await setShadowMode(env, { mode: "on", reason: "back", actor: "owner@example.com" }, { now: NOW });
-  assert.equal(await gateShadowTurns(env, split), split);
+  assert.equal(await shadowAllowed(env), true);
 });
 
 test("shadow calls are metered apart as shadow:<schema>, and the breaker turns shadow off past the day's budget", async () => {

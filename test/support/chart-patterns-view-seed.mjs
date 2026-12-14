@@ -1,7 +1,7 @@
 // B9: one seeded AI Worker environment for GET /api/chart-patterns (src/chart-patterns-view.mjs): the feed's four charts
 // in KV (synthetic shapes the detector reads as patterns), the pattern calibration, the latest decision with a pattern
-// agent's plan, and an in-memory D1 (node:sqlite, test/support/liquidity-view-seed.mjs d1()) with engine_decisions and
-// the Projection Agent's outcome_scores. test/fixtures/nexus-intel/chart-patterns.json (the Nexus Chart patterns page's
+// agent's plan, and an in-memory D1 (node:sqlite, test/support/liquidity-view-seed.mjs d1()) with engine_decisions.
+// test/fixtures/nexus-intel/chart-patterns.json (the Nexus Chart patterns page's
 // contract) is this seed's answer with ?history=24 and STRATEGY as the memo. No network.
 import { path } from "./pattern-fixtures.mjs";
 import { d1, kv, NOW } from "./liquidity-view-seed.mjs";
@@ -9,7 +9,6 @@ import { buildKeyLevels } from "../../src/key-level-agent.mjs";
 import { atr } from "../../src/strategy-engine.mjs";
 import { DECISION_LATEST_KEY } from "../../src/decision-engine.mjs";
 import { PATTERN_CALIBRATION_KEY, PATTERN_CALIBRATION_VERSION, CALIBRATION } from "../../src/pattern-calibration.mjs";
-import { SCORING_VERSION } from "../../src/outcome-scoring.mjs";
 
 export { NOW, d1, kv };
 const M15 = 15 * 60_000, HOUR = 3_600_000;
@@ -95,19 +94,6 @@ export async function seedChartPatternsEnv({ decisionInKv = true, calibration: w
   older(1, "BUY", [{ tf: "15", id: "rectangle_top", status: "confirmed", direction: 1, upper: 4098.4, lower: 4094.4, target: 4102.4 }, { tf: "240", id: "wedge_falling", status: "forming", direction: 0, upper: 4101, lower: 4094, target: null }]);
   ins.run(latest.decision_key, latest.bar_close, iso(NOW + 40_000), "BUY", JSON.stringify(latest));
 
-  // outcome_scores: the Projection Agent's stances in the 15m, 1H and 4H rooms (none scored in D1 yet), another agent,
-  // an older scoring version and one outside the 30-day window (neither counts).
-  raw.exec("CREATE TABLE outcome_scores (id INTEGER PRIMARY KEY AUTOINCREMENT, subject TEXT NOT NULL, source TEXT NOT NULL, timeframe TEXT NOT NULL, candle_key TEXT NOT NULL, statement_close TEXT NOT NULL, stance TEXT NOT NULL, confidence REAL, result TEXT NOT NULL, direction INTEGER, entry REAL, atr REAL, threshold REAL, max_up REAL, max_down REAL, brier REAL, session TEXT, scoring_version TEXT NOT NULL, scored_at TEXT NOT NULL, UNIQUE(subject, timeframe, candle_key))");
-  const os = raw.prepare("INSERT INTO outcome_scores (subject, source, timeframe, candle_key, statement_close, stance, result, brier, scoring_version, scored_at) VALUES (?, 'room', ?, ?, ?, ?, ?, ?, ?, ?)");
-  let k = 0;
-  const score = (subject, tf, stance, result, { ageH = 5, version = SCORING_VERSION, brier = 0.2 } = {}) => { k += 1; const at = iso(NOW - ageH * HOUR - k * 60_000); os.run(subject, tf, `${tf}:${k}`, at, stance, result, brier, version, iso(NOW)); };
-  for (const r of ["hit", "hit", "hit", "miss", "neutral"]) score("agent:projection", "15", "BUY", r);
-  for (const r of ["hit", "missed_opportunity"]) score("agent:projection", "15", "WAIT", r, { brier: null });
-  for (const r of ["hit", "miss", "miss"]) score("agent:projection", "60", "SELL", r);
-  score("agent:projection", "240", "WAIT", "hit", { brier: null });
-  score("agent:technical", "15", "BUY", "miss");
-  score("agent:projection", "15", "BUY", "miss", { version: "cryptophys.outcome-scoring.v2" });
-  score("agent:projection", "15", "BUY", "miss", { ageH: 40 * 24 });
   env.DB.seen.length = 0;
   env.SIGNAL_CACHE.puts.length = 0;
   return env;

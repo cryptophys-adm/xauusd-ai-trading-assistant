@@ -1,7 +1,7 @@
 // The Intelligence pages' shared helpers (Track C2, first used by the Liquidity page; C3 and C4 add to it): the per-page
 // GET allow-list, the price and time formats with their scale and zone, the New York clock of the baseline and the
 // market hours, the feed-scale bands of lens B, the LIQUIDITY card's weight rule, (C3) the charts' keys, a close
-// time snapped to its candle, the Projection Agent's seat rules and the measured record's (the pattern agents' rules are
+// time snapped to its candle and the measured record's rules (the pattern agents' rules are
 // lib/patternRules.ts), and (C4) the Opening range page's reads. Pure: no React, no request.
 import { CHART_READ, get, type GetOptions } from "./api";
 import { T } from "./tokens";
@@ -31,13 +31,11 @@ export type LiquidityRead = keyof typeof LIQUIDITY_READS;
 /**
  * The Chart patterns page's reads (Track C3, owner ruling at the mockup's approval: the candles are the view's own 60
  * closed bars per chart and "armed" is its decision.trade_agent, so no /api/ohlcv and no /api/engine/decision read).
- * Each is polled once: the view (120 s, backend B9), the strategy agents (120 s, the pattern agents' records) and the
- * neuron allocation (300 s, the Projection Agent's seat per room).
+ * Each is polled once: the view (120 s, backend B9) and the strategy agents (120 s, the pattern agents' records).
  */
 export const CHART_PATTERNS_READS = {
   patterns: { path: "/api/chart-patterns", everyMs: 120_000, chart: false },
-  agents: { path: "/api/strategy-agents", everyMs: 120_000, chart: false },
-  seat: { path: "/api/neuron-allocation", everyMs: 300_000, chart: false }
+  agents: { path: "/api/strategy-agents", everyMs: 120_000, chart: false }
 } as const;
 export type ChartPatternsRead = keyof typeof CHART_PATTERNS_READS;
 
@@ -493,8 +491,6 @@ export const TF_KEYS = ["15", "60", "240", "D"] as const;
 export type TfKey = (typeof TF_KEYS)[number];
 /** A chart's label on the page: B9 labels the daily chart "daily"; the page shows it as 1D (owner ruling). */
 export const TF_LABEL: Record<TfKey, string> = { "15": "15m", "60": "1H", "240": "4H", D: "1D" };
-/** The room of each chart, as the Projection Agent's seat keys it (seat.rooms). */
-export const TF_ROOM: Record<TfKey, string> = { "15": "M15", "60": "H1", "240": "H4", D: "D1" };
 /** A chart key of the view, or null. */
 export const tfKey = (x: unknown): TfKey | null => (TF_KEYS as readonly unknown[]).includes(x) ? (x as TfKey) : null;
 
@@ -517,8 +513,6 @@ export function snapToCandle(at: unknown, times: number[], intervalS: number): n
 /** A price's distance from the last price in ATR(1H), or null. */
 export const atrFrom = (p: unknown, last: unknown, atr: unknown): number | null => (num(p) && num(last) && num(atr) && atr > 0 ? (p - last) / atr : null);
 
-/** The Projection Agent's seat rules (src/agent-allocation.mjs ALLOCATION_RULES): to shadow below 45% from 60 scored, back to live at 50%. */
-export const SEAT_RULES = { demote_below: 0.45, promote_at: 0.5, min_scored: 60 } as const;
 /** The measured record's follow-up (src/pattern-calibration.mjs CALIBRATION): 30 to 120 bars, active from 20 breakouts. */
 export const RECORD_RULES = { horizon: 30, horizon_max: 120, min_sample: 20 } as const;
 /** A pattern held back once its own record is negative over this many setups (src/strategy-agents.mjs PATTERN_BREAKER). */

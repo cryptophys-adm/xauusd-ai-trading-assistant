@@ -35,7 +35,7 @@
           "step": "aborted",
           "positions": {
             "done": 0,
-            "expected": 6
+            "expected": 5
           },
           "rebuttals": 0,
           "answers": 0,
@@ -120,7 +120,7 @@
           "step": "closed",
           "positions": {
             "done": 0,
-            "expected": 6
+            "expected": 5
           },
           "rebuttals": 0,
           "answers": 0,

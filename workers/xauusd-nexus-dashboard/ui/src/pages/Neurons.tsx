@@ -198,9 +198,18 @@ function ShadowArms({ v }: { v: any }) {
   );
 }
 
+/** The panel's hint: the freeze (src/agent-allocation.mjs ALLOCATION_RULES.frozen, owner 2026-12-14) when the rules say so, else the live rules. */
+export function changesHint(rules: any): string {
+  if (rules?.frozen === true) {
+    const since = typeof rules?.frozen_since === "string" && rules.frozen_since ? rules.frozen_since : "2026-12-14";
+    return `The allocation is frozen since ${since}: no agent is demoted or promoted; benched agents stay benched and no longer answer in shadow. The changes below are those up to the freeze.`;
+  }
+  return `Per room, on the directional calls of the last 30 days: below ${Math.round((rules?.demote_below ?? 0.45) * 100)}% over at least ${rules?.min_scored ?? 60} decided calls the agent goes to shadow (it leaves the room's quorum); back at ${Math.round((rules?.promote_at ?? 0.5) * 100)}% it is live again. The moderator is exempt; a room keeps at least ${rules?.min_live ?? 4} live agents with a record.`;
+}
+
 function Changes({ v }: { v: any }) {
   return (
-      <Panel title="Allocation changes" hint={`Per room, on the directional calls of the last 30 days: below ${Math.round((v?.rules?.demote_below ?? 0.45) * 100)}% over at least ${v?.rules?.min_scored ?? 60} decided calls the agent goes to shadow (it leaves the room's quorum and answers every ${v?.rules?.shadow_every ?? 4}th bar in shadow); back at ${Math.round((v?.rules?.promote_at ?? 0.5) * 100)}% it is live again. The moderator is exempt; a room keeps at least ${v?.rules?.min_live ?? 4} live agents with a record.`}>
+      <Panel title="Allocation changes" hint={changesHint(v?.rules)}>
         {!(v?.changes ?? []).length ? <Empty>No allocation change yet: every agent runs live as before.</Empty> : (
           <ul className="space-y-1 text-[12px]">
             {v.changes.map((c: any, i: number) => <li key={i}><span className="mono text-slate-500">{String(c.at).slice(0, 16).replace("T", " ")} UTC</span> · <span className="mono">{c.agent}</span> in {c.room} · <Badge tone={c.to === "live" ? "ok" : "shadow"}>{c.to}</Badge> {c.reason}</li>)}

@@ -45,7 +45,7 @@ test("CS1. off until CFC_MODE is on AND the owner's switch is on; free text open
   assert.deepEqual(queue, [{ kind: "council_step", session_id: r.session_id, step: "positions" }]);
   const s = await readSession(env, r.session_id);
   assert.deepEqual([s.topic_key, s.topic_text, s.question, s.state], ["free:key-level-entry-sl-sl", "Key Level entry SL / SL+", "Key Level entry SL / SL+", "positions"]);
-  assert.equal(s.participants.length, 6);
+  assert.equal(s.participants.length, 5, "five seats since the Projection Agent left the rooms (2026-12-14)");
 });
 
 test("CS2. a full session: opinions in each seat's voice, rebuttals by the dissent and the Risk Manager, options with no_change, the owner answered; 16 calls at most; options to the platform", async () => {
@@ -56,13 +56,13 @@ test("CS2. a full session: opinions in each seat's voice, rebuttals by the disse
   const m = model(), published = [];
   const publish = async (_e, agent, report) => { published.push({ agent, report }); return { outcome: "success" }; };
   const step = async (name) => runSessionStep(env, { session_id, step: name }, { call: m.call, publish, enqueue });
-  assert.equal((await step("positions")).spoke, 6);
+  assert.equal((await step("positions")).spoke, 5);
   assert.equal((await step("rebuttals")).status, "rebuttals");
   const syn = await step("synthesis");
   assert.equal(syn.status, "awaiting_owner");
   const s = await readSession(env, session_id);
   const pos = s.messages.filter((x) => x.round === "position");
-  assert.equal(pos.length, 6);
+  assert.equal(pos.length, 5);
   assert.match(pos[0].opinion, /^I think/);
   assert.ok(pos.every((x) => x.refs.length === 0), "a ref the pack does not hold is dropped");
   const reb = s.messages.filter((x) => x.round === "rebuttal").map((x) => x.seat);
@@ -131,11 +131,11 @@ test("CS7. the owner's Close and Re-open; an answer that fails leaves a visible 
   // A message must address a seat.
   assert.match((await ownerMessage(env, { session_id, text: "which strategy earns the most?", to: [], enqueue })).error, /pick 1 or 2 agents/);
   // The addressed seat's reply is cut off (2026-11-17): a notice, never silence.
-  assert.equal((await ownerMessage(env, { session_id, text: "which strategy earns the most?", to: ["projection"], enqueue })).ok, true);
+  assert.equal((await ownerMessage(env, { session_id, text: "which strategy earns the most?", to: ["technical"], enqueue })).ok, true);
   await step("answer", async () => ({ status: "failed" }));
   const s = await readSession(env, session_id);
   const notice = s.messages.find((x) => x.round === "notice");
-  assert.ok(notice && notice.seat === "projection", "a visible notice for the seat that could not answer");
+  assert.ok(notice && notice.seat === "technical", "a visible notice for the seat that could not answer");
   assert.match(notice.opinion, /could not answer: its reply was cut off or the model call failed/);
   assert.equal(s.terminal, false); assert.equal(s.pack_stale, false);
   // Re-open: a new session on the same topic and seats, the old one closed.
@@ -168,7 +168,7 @@ test("CS8. a message to a session that ran on no evidence is refused with the of
   await setSessionsSwitch(env, { on: true });
   const { session_id } = await startSession(env, { text: "Evaluasi Strategy", enqueue });
   await env.DB.prepare("UPDATE council_sessions SET pack_json = ? WHERE id = ?").bind(JSON.stringify({ refs: [], sections: {} }), session_id).run();
-  const r = await ownerMessage(env, { session_id, text: "strategy apa yang paling menguntungkan ?", to: ["projection"], enqueue });
+  const r = await ownerMessage(env, { session_id, text: "strategy apa yang paling menguntungkan ?", to: ["technical"], enqueue });
   assert.equal(r.ok, false); assert.equal(r.reopen, true); assert.match(r.error, /no evidence/);
   const s = await readSession(env, session_id);
   assert.equal(s.pack_stale, true); assert.equal(s.pack_refs, 0);

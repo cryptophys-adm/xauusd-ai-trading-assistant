@@ -64,11 +64,11 @@ test("the inventory reads each agent's last message; the matrix sums live and sh
   const env = { DB: db, WAR_ROOM_ENABLED: "true", TF_THREADS_ENABLED: "true", MACRO_ROOM_ENABLED: "true", NEWS_THREADS_ENABLED: "true", NEWS_DAILY_ENABLED: "true" };
   const inv = await agentInventory(env, { now });
   assert.equal(inv.schema, INVENTORY_SCHEMA);
-  assert.equal(inv.count, 28);
+  assert.equal(inv.count, 27, "27 since the Projection Agent left the rooms (2026-12-14)");
   assert.equal(inv.layers.room_seats.count, inv.agents.length);
   assert.equal(inv.layers.manifests.count, MANIFESTS.length);
-  assert.equal(inv.layers.manifests.dismantled, 5);
-  assert.equal(inv.layers.manifests.active, MANIFESTS.length - 5);
+  assert.equal(inv.layers.manifests.dismantled, 6, "the Projection Agent the sixth (2026-12-14)");
+  assert.equal(inv.layers.manifests.active, MANIFESTS.length - 6);
   for (const id of ["htf", "r37_funnel", "gabfx_price_action", "playbook_execution", "grid_bot_protocol"]) {
     assert.equal(inv.layers.manifests.items.find((x) => x.id === id)?.status, "dismantled", id);
   }

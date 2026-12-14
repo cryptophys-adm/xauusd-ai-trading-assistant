@@ -13,7 +13,7 @@ import { FEATURE_SWITCH_OVERRIDE_KEY, switchByKey, readSwitch } from "../src/fea
 import { zoneAheadMode, keyLevelZoneTypesMode, zoneAimTpMode } from "../src/zone-types.mjs";
 import { zoneReadingsMode } from "../src/zone-readings.mjs";
 import { entryZoneMode, tp1KeyZoneMode } from "../src/strategy-engine.mjs";
-import { chartPatternsMode } from "../src/projection-agent.mjs";
+import { chartPatternsMode } from "../src/chart-patterns.mjs";
 import { amdGuardScope } from "../src/amd-guard.mjs";
 import { agentPolicyMode, strategyExecutionEnabled } from "../src/strategy-agents.mjs";
 import { modeShadowEvidence } from "../src/mode-shadow.mjs";

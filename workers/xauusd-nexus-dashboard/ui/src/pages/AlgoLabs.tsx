@@ -1069,6 +1069,18 @@ export default function AlgoLabs() {
   // Live tick (owner 2026-12-13): the algo-tick topic rides the page's one socket (lib/warroom.tsx), feed ticks only:
   // a bridge tick is broker scale, the chart and the paper trade feed scale (lib/liveTick.ts useFeedTickData).
   const tick = useFeedTickData<AlgoTick>();
+  // When a live tick moves past the next 5m close (+8 s settle buffer), refresh /api/algo-labs once (throttled
+  // to 15 s) so the newly closed bar arrives without waiting up to 60 s or hitting the k = 2 forming-bar dead-zone.
+  const lastRolloverRefreshRef = useRef(0);
+  useEffect(() => {
+    const lastCloseS = num(poll.data?.last_close_s) ? poll.data.last_close_s : null;
+    if (!tick || lastCloseS == null || poll.loading) return;
+    if (Math.floor(tick.at_ms / 1000) < lastCloseS + 308) return;
+    const nowMs = Date.now();
+    if (nowMs - lastRolloverRefreshRef.current < 15_000) return;
+    lastRolloverRefreshRef.current = nowMs;
+    poll.refresh();
+  }, [tick, poll.data?.last_close_s, poll.loading, poll.refresh]);
   // The tab follows the hash: #/algo-labs the cockpit, #/algo-labs/records and #/algo-labs/pm-shadow the records (a
   // link inside the page moves the hash; a tab click rewrites it without a new history entry).
   const [tab, setTab] = useState<AlgoTab>(() => tabOfHash(window.location.hash));

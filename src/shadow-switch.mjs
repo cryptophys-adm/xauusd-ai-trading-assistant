@@ -1,11 +1,10 @@
 // The shadow kill switch (owner 2026-11-14: "berikan kill switch untuk mode shadow jika ternyata biaya
 // membengkak"). One switch for every shadow path that calls a model:
 //   - the learned notes under test (src/shadow-knowledge.mjs: the 15m War Room, the 1H room, the council),
-//   - a benched agent's answer beside its room on every fourth bar (src/agent-allocation.mjs),
 //   (the model arena's challenger was removed on 2026-12-12; the metric-format arm, the news comparison and SB1's Beam
-//   counters on 2026-12-14, owner 2026-12-13: "yg diterminate semua shadow yang menggunakan Ai Worker").
-// Off, none of them calls a model; the live rooms and the decision are untouched. A benched agent then stays
-// benched and its record stops moving until the switch is on again.
+//   counters on 2026-12-14, owner 2026-12-13: "yg diterminate semua shadow yang menggunakan Ai Worker"; the benched
+//   agents' shadow turns went with the allocation's freeze, src/agent-allocation.mjs).
+// Off, none of them calls a model; the live rooms and the decision are untouched.
 //
 // Two ways to turn it off:
 //   - the owner, through Omega (Cloudflare Access, a person and a reason), audited in D1 shadow_switch_events
@@ -44,12 +43,6 @@ async function readSwitch(env) {
 export async function shadowAllowed(env) {
   if (envOff(env)) return false;
   return (await readSwitch(env))?.mode !== "off";
-}
-
-/** A room's roster split (src/agent-allocation.mjs rosterSplit) with no shadow turn while shadow is off. */
-export async function gateShadowTurns(env, allocation) {
-  if (!allocation?.shadow?.length || (await shadowAllowed(env))) return allocation;
-  return { ...allocation, shadow: [], shadow_off: true };
 }
 
 /**
@@ -123,7 +116,7 @@ export async function setShadowMode(env, { mode, reason = "", actor = "" } = {},
 export function shadowModeMessage(result, { reason = "", spend = null, budget = null } = {}) {
   const on = result.mode === "on";
   if (!on && spend != null) return `XAUUSD SYSTEM · Shadow mode switched OFF by the cost breaker: today's shadow calls reached ${Math.round(spend).toLocaleString("en-US")} neurons (budget ${Math.round(budget).toLocaleString("en-US")}). Live rooms and decisions go on; no shadow call runs until you switch it on again (Nexus, Neuron allocation).`;
-  return `XAUUSD SYSTEM · Shadow mode switched ${on ? "ON" : "OFF"} by the owner (${String(reason).slice(0, 160)}). ${on ? "The shadow arms (metric format, notes under test, benched agents) call their models again." : "No shadow call runs; live rooms and decisions go on, and benched agents stay benched with their record paused."}`;
+  return `XAUUSD SYSTEM · Shadow mode switched ${on ? "ON" : "OFF"} by the owner (${String(reason).slice(0, 160)}). ${on ? "The shadow arm (the learned notes under test) calls its model again." : "No shadow call runs; live rooms and decisions go on."}`;
 }
 
 /** Hourly in the sweep: turns shadow off once today's shadow neurons pass the budget. Never throws. */

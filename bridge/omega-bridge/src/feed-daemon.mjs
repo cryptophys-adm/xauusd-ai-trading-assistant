@@ -44,6 +44,7 @@ import { BRIDGE_VERSION, DEFAULT_OMEGA_URL, DEFAULT_TERMINAL_INI, DEFAULT_TERMIN
 
 export const FEED_ID_RE = /^[a-z0-9-]{1,24}$/;
 export const DEFAULT_FEED_SYNC_MS = 15_000;
+export const DEFAULT_FEED_STREAM_MIN_MS = 500;
 export const DEFAULT_FEED_EXPERT = "OmegaFeed";
 const MAX_BODY_BYTES = 65_536;
 
@@ -52,6 +53,7 @@ export function resolveFeedConfig(options = {}) {
   const env = options.env || process.env;
   const bridgeId = String(options.bridgeId ?? env.OMEGA_FEED_ID ?? "").trim().toLowerCase();
   const syncRaw = Number(options.syncMs ?? env.OMEGA_SYNC_MS ?? DEFAULT_FEED_SYNC_MS);
+  const streamMinRaw = Number(options.streamMinMs ?? env.OMEGA_FEED_STREAM_MIN_MS ?? DEFAULT_FEED_STREAM_MIN_MS);
   const mt5FilesDir = String(options.mt5FilesDir ?? env.MT5_FILES_DIR ?? "");
   return {
     role: "feed",
@@ -68,7 +70,8 @@ export function resolveFeedConfig(options = {}) {
     // The gold symbol's name on the feed's server (OANDA: "XAUUSD.sml"); the EA's chart symbol.
     symbol: String(options.symbol ?? env.OMEGA_SYMBOL ?? "XAUUSD"),
     expert: String(options.expert ?? env.OMEGA_FEED_EXPERT ?? DEFAULT_FEED_EXPERT),
-    syncMs: Number.isFinite(syncRaw) && syncRaw >= 1000 ? syncRaw : DEFAULT_FEED_SYNC_MS
+    syncMs: Number.isFinite(syncRaw) && syncRaw >= 1000 ? syncRaw : DEFAULT_FEED_SYNC_MS,
+    streamMinMs: Number.isFinite(streamMinRaw) && streamMinRaw >= 200 ? streamMinRaw : DEFAULT_FEED_STREAM_MIN_MS
   };
 }
 
@@ -96,18 +99,47 @@ export function feedConfigProblem(c) {
   return null;
 }
 
+function sanitizeFeedState(state) {
+  const s = state && typeof state === "object" ? state : null;
+  if (!s) return null;
+  const sym = s.symbol && typeof s.symbol === "object" ? s.symbol : {};
+  return {
+    connected: s.connected === true,
+    server: s.server ?? null,
+    terminal_error: s.terminal_error ?? null,
+    symbol: {
+      name: sym.name ?? null,
+      bid: sym.bid ?? null,
+      ask: sym.ask ?? null,
+      digits: sym.digits ?? null,
+      contract_size: sym.contract_size ?? null,
+      currency_profit: sym.currency_profit ?? null
+    }
+  };
+}
+
+/**
+ * Pure: lightweight tick-only feed body (zero corpus, zero account data, `tick_only: true`), used when Nexus has
+ * active `algo-tick` stream subscribers so live forming bars update without extra D1 writes.
+ */
+export function buildFeedTickBody({ bridgeId, kid, publicKeyBase64, state }) {
+  return JSON.stringify({
+    bridge_id: bridgeId,
+    bridge_version: BRIDGE_VERSION,
+    kid,
+    public_key: publicKeyBase64,
+    state: sanitizeFeedState(state),
+    tick_only: true
+  });
+}
+
 /**
  * Pure: the feed-sync body (bridge id, key, a state without any account data, the gold bars, the macro bars), bounded
  * in size: the macro bars are halved first (each series keeps its oldest bars, so the server's cursors move forward and
  * the rest follows), then dropped, and only then the gold bars halved.
  */
 export function buildFeedBody({ bridgeId, kid, publicKeyBase64, state, corpus, corpusMacro = null }) {
-  const s = state && typeof state === "object" ? state : null;
-  const sym = s?.symbol && typeof s.symbol === "object" ? s.symbol : {};
-  const lean = s ? {
-    connected: s.connected === true, server: s.server ?? null, terminal_error: s.terminal_error ?? null,
-    symbol: { name: sym.name ?? null, bid: sym.bid ?? null, ask: sym.ask ?? null, digits: sym.digits ?? null, contract_size: sym.contract_size ?? null, currency_profit: sym.currency_profit ?? null }
-  } : null;
+  const lean = sanitizeFeedState(state);
   let bars = corpus?.bars ?? null;
   let series = Array.isArray(corpusMacro?.series) && corpusMacro.series.length ? corpusMacro.series : null;
   const make = () => JSON.stringify({ bridge_id: bridgeId, bridge_version: BRIDGE_VERSION, kid, public_key: publicKeyBase64, state: lean,
@@ -205,6 +237,12 @@ export function createFeedDaemon(options = {}) {
   let stopped = false;
   let keptLoggedVersion = null; // 1.8.5: feed_login_kept once per applied version
   let keys = null;
+  let liveStream = false;
+  let lastTickSentMs = 0;
+  let lastSentQuote = null;
+  let tickInFlight = false;
+  let tickTimer = null;
+  let stateWatcher = null;
   const appliedPath = () => path.join(config.stateDir, "feed-applied.json");
 
   async function restartTerminal() { await execFn("systemctl", ["restart", config.terminalService]); }
@@ -285,6 +323,7 @@ export function createFeedDaemon(options = {}) {
     if (!res.ok) { log({ level: "warn", event: "feed_sync_http", status: res.status }); return { ok: false, status: res.status }; }
     let payload;
     try { payload = await res.json(); } catch { log({ level: "warn", event: "feed_sync_invalid_json" }); return { ok: false }; }
+    liveStream = payload?.live_stream === true;
     if (Number.isFinite(payload?.corpus_cursor_ms)) corpusCursorMs = payload.corpus_cursor_ms;
     backfillFromMs = Number.isFinite(payload?.corpus_backfill_from_ms) ? payload.corpus_backfill_from_ms : null;
     if (payload?.corpus_error) log({ level: "info", event: "feed_corpus_refused", reason: String(payload.corpus_error).slice(0, 60) });
@@ -338,14 +377,66 @@ export function createFeedDaemon(options = {}) {
     return { ok: true };
   }
 
+  /**
+   * Sends a price-only quote update (`tick_only: true`) while Nexus has active `algo-tick` subscribers,
+   * throttled to `config.streamMinMs` and deduplicated on bid/ask so no extra D1 writes happen.
+   */
+  async function sendTickOnce() {
+    if (!liveStream || stopped || tickInFlight) return { ok: false, skipped: stopped ? "stopped" : tickInFlight ? "in_flight" : "idle" };
+    const state = readState(config.omegaFilesDir, { fs });
+    const bid = state?.symbol?.bid;
+    const ask = state?.symbol?.ask;
+    if (!Number.isFinite(bid) || !Number.isFinite(ask) || bid <= 0 || ask <= 0 || ask < bid) return { ok: false, skipped: "no_quote" };
+    if (lastSentQuote && lastSentQuote.bid === bid && lastSentQuote.ask === ask) return { ok: true, skipped: "same_quote" };
+    const wait = lastTickSentMs + config.streamMinMs - now();
+    if (wait > 0) {
+      if (!tickTimer) tickTimer = setTimeout(() => { tickTimer = null; void sendTickOnce(); }, wait);
+      return { ok: true, deferred: wait };
+    }
+    if (!keys) keys = loadOrCreateKeyPair(config.stateDir, { fs });
+    tickInFlight = true;
+    lastTickSentMs = now();
+    lastSentQuote = { bid, ask };
+    try {
+      const body = buildFeedTickBody({ bridgeId: config.bridgeId, kid: keys.kid, publicKeyBase64: keys.publicKeyBase64, state });
+      const res = await fetchImpl(`${config.omegaUrl}/api/bridge/feed-sync`, {
+        method: "POST", body,
+        headers: { "content-type": "application/json", "CF-Access-Client-Id": config.cfAccessClientId, "CF-Access-Client-Secret": config.cfAccessClientSecret }
+      });
+      if (!res.ok) return { ok: false, status: res.status };
+      const payload = await res.json().catch(() => null);
+      if (typeof payload?.live_stream === "boolean") liveStream = payload.live_stream;
+      return { ok: true, live_stream: liveStream };
+    } catch {
+      return { ok: false };
+    } finally {
+      tickInFlight = false;
+    }
+  }
+
+  function clearWatchers() {
+    if (tickTimer) { clearTimeout(tickTimer); tickTimer = null; }
+    if (stateWatcher) { try { stateWatcher.close(); } catch { /* already closed */ } stateWatcher = null; }
+  }
+
   async function start() {
     const problem = feedConfigProblem(config);
     if (problem) throw new Error(problem);
     log({ level: "info", event: "feed_started", bridge_id: config.bridgeId, version: BRIDGE_VERSION, service: config.terminalService });
-    while (!stopped) {
-      try { await syncOnce(); } catch (err) { log({ level: "error", event: "feed_loop_error", error: err instanceof Error ? err.message.slice(0, 120) : "error" }); }
-      await new Promise((r) => setTimeout(r, config.syncMs));
+    if (typeof fs.watch === "function") {
+      try {
+        stateWatcher = fs.watch(config.omegaFilesDir, (_ev, filename) => {
+          if (liveStream && (!filename || filename === "state.json")) void sendTickOnce();
+        });
+        stateWatcher.on?.("error", () => {});
+      } catch { stateWatcher = null; }
     }
+    try {
+      while (!stopped) {
+        try { await syncOnce(); } catch (err) { log({ level: "error", event: "feed_loop_error", error: err instanceof Error ? err.message.slice(0, 120) : "error" }); }
+        await new Promise((r) => setTimeout(r, config.syncMs));
+      }
+    } finally { clearWatchers(); }
   }
-  return { config, syncOnce, start, stop: () => { stopped = true; } };
+  return { config, syncOnce, sendTickOnce, start, stop: () => { stopped = true; clearWatchers(); } };
 }

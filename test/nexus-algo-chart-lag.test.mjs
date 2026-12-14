@@ -79,3 +79,14 @@ test("ACL-3 AlgoLabs avoids full-panel backdrop-blur and isolates tick/clock re-
     assert.match(src, /private measure\(ctx: CanvasRenderingContext2D, text: string\): number/);
   }
 });
+
+test("ACL-4 feedSync tick_only bypasses D1 and AlgoLabs refreshes on 5m rollover past last_close_s + 308", () => {
+  const indexTs = read("src/index.ts");
+  const feedSyncBody = indexTs.slice(indexTs.indexOf("async feedSync("), indexTs.indexOf("async setFeedConnection("));
+  assert.match(feedSyncBody, /if \(input\?\.tickOnly === true\) \{[\s\S]*?const hasSubs = \(await hubSubscribers\(this\.env, "algo-tick"\)\) > 0;[\s\S]*?return \{ ok: true, role: "feed", tick_only: true, live_stream: hasSubs \}/);
+  assert.match(feedSyncBody, /return \{ \.\.\.result, live_stream: liveStream \}/);
+
+  const al = uiSrc("pages/AlgoLabs.tsx");
+  assert.match(al, /Math\.floor\(tick\.at_ms \/ 1000\) < lastCloseS \+ 308/);
+  assert.match(al, /poll\.refresh\(\);/);
+});

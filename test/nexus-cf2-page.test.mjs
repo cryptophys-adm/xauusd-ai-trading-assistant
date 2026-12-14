@@ -53,7 +53,7 @@ test("CF2-1 the fixtures are the seed's answers over #677's real code, byte for 
   assert.deepEqual(new Set(SES.sessions.map((s) => s.state)), new Set(["rebuttals", "awaiting_owner", "decided", "aborted", "closed"]));
   assert.deepEqual([SUG.mode, fixture("suggestions-auto.json").mode, fixture("sessions-auto.json").mode], ["on", "auto", "auto"], "production's on, and auto");
   assert.deepEqual([PICK.session.state, PICK.session.reason], ["awaiting_owner", null], "CFC_MODE on: a quorum, the owner picks");
-  assert.deepEqual([NOQ.session.state, NOQ.session.reason], ["awaiting_owner", "no quorum (3 of 6 spoke)"], "auto without a quorum: the owner picks");
+  assert.deepEqual([NOQ.session.state, NOQ.session.reason], ["awaiting_owner", "no quorum (2 of 5 spoke)"], "auto without a quorum: the owner picks");
   const veto = ARC.items.find((c) => c.status === "veto_window");
   assert.deepEqual([veto.next_actor, veto.proposal.decided_by, veto.proposal.council_decision.option_id, veto.session.id], ["owner", "council", "task", VETO.session.id]);
   assert.ok(ARC.items.some((c) => c.status === "vetoed" && c.next_actor === "none"), "a vetoed one");
@@ -118,7 +118,7 @@ test("CF2-4 the adapter: suggestions soonest expiry first, the countdown late un
   assert.equal(d.options[0].knob, "decision.min_rrr.intraday: 1.5 → 1.7 R");
   assert.deepEqual(d.seats.map((x) => [x.id, x.stance]).slice(0, 2), [["risk", "oppose"], ["technical", "support"]]);
   const run = u.detailOf(RUN.session);
-  assert.deepEqual([run.step, run.seats.filter((x) => x.opinion).length, run.seats.filter((x) => x.response).length], ["responses", 5, 2]);
+  assert.deepEqual([run.step, run.seats.filter((x) => x.opinion).length, run.seats.filter((x) => x.response).length], ["responses", 4, 2], "five seats since the Projection Agent left the rooms (2026-12-14)");
   assert.equal(u.detailOf(REOPEN.session).reason, `reopened as ${REOPEN.session.reason.split(" ")[2]} by owner`);
   assert.equal(u.tallyText(u.tallyOf({ support: 4, oppose: 1, amend: 1, abstain: 0 })), "4 agree · 1 change · 1 disagree · 0 abstain");
   assert.equal(u.tallyOf({}), null, "no tally: no line (there is no per-option tally yet, PR2)");
