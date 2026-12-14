@@ -581,6 +581,38 @@ async function sendPmLine(env, row, outcome) {
 /** Pure: plain text made safe for Telegram's HTML mode. */
 export const escHtml = (t) => String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+// The close-race fix (owner 2026-12-14, "Izinkan, file itu saja"; the 11:23Z alert): one pass planned a close and a
+// delegated stop on the same position, the close ran first, and the stop came back position_not_found as a rejection.
+/** The intent kinds that take a position (or part of it) off the book. */
+export const CLOSING_KINDS = Object.freeze(["close", "partial_close", "close_all"]);
+/** How close in time a done close must be to a stop's position_not_found for the stop to count as superseded. */
+export const SUPERSEDED_BY_CLOSE_MS = 60_000;
+
+/** Pure: the tickets a plan closes (all of them, "*", when it closes all). */
+export function closingTickets(intents = []) {
+  const out = new Set();
+  for (const it of Array.isArray(intents) ? intents : []) {
+    if (!CLOSING_KINDS.includes(it?.kind)) continue;
+    if (it.kind === "close_all") out.add("*");
+    else if (Number.isFinite(Number(it.ticket))) out.add(Number(it.ticket));
+  }
+  return out;
+}
+
+/**
+ * Pure: the delegated stops a plan takes: not one sent recently, not on a ticket the plan already moves the stop of, and
+ * not on a ticket the plan closes (or on any ticket when it closes all).
+ */
+export function delegatedStopsToAdd(stops = [], intents = [], recentIds = new Set()) {
+  const closing = closingTickets(intents);
+  return (Array.isArray(stops) ? stops : []).filter((s) => !recentIds.has(s.id) && !intents.some((x) => x.ticket === s.ticket && x.kind === "modify_sl") && !closing.has("*") && !closing.has(Number(s.ticket)));
+}
+
+/** Pure: a modify_sl answered position_not_found within SUPERSEDED_BY_CLOSE_MS of a done close on its ticket. */
+export function supersededByClose({ kind, error, at, closeAt }) {
+  return kind === "modify_sl" && error === "position_not_found" && Number.isFinite(at) && Number.isFinite(closeAt) && Math.abs(at - closeAt) <= SUPERSEDED_BY_CLOSE_MS;
+}
+
 export async function sendOmegaTelegram(env, message) {
   if (!env?.TELEGRAM_BOT_TOKEN || !env?.TELEGRAM_CHAT_ID) return;
   try {
@@ -1356,6 +1388,26 @@ export async function bridgeSync(env, { state, results, publicKey, kid, bridgeVe
           await sendOmegaTelegram(env, limitLine("moved", { label, ticket: p.ticket, from: p.from_price, price: p.volume, sl: p.sl, tp: p.tp, reason: p.reason }));
         }
       } else if (result.error) {
+        // A stop on a position a close took off the book a moment before: superseded, not refused (no alert).
+        if (p?.kind === "modify_sl" && result.error === "position_not_found" && Number.isFinite(Number(p.ticket))) {
+          const at = result.executed_ms ?? now;
+          let closeAt = null;
+          try {
+            const closes = (await db.prepare("SELECT id, status, result, updated_ms FROM omega_intents WHERE kind IN ('close', 'partial_close', 'close_all') AND (json_extract(payload, '$.ticket') = ? OR kind = 'close_all') AND created_ms >= ?")
+              .bind(Number(p.ticket), at - 10 * SUPERSEDED_BY_CLOSE_MS).all()).results || [];
+            for (const c of closes) {
+              const inBatch = (Array.isArray(results) ? results : []).find((x) => x?.id === c.id && x.ok === true);
+              if (c.status !== "done" && !inBatch) continue;
+              const t = Number(inBatch?.executed_ms ?? parse(c.result, {})?.executed_ms ?? c.updated_ms);
+              if (Number.isFinite(t) && (closeAt == null || Math.abs(at - t) < Math.abs(at - closeAt))) closeAt = t;
+            }
+          } catch { closeAt = null; }
+          if (supersededByClose({ kind: p.kind, error: result.error, at, closeAt })) {
+            await db.prepare("UPDATE omega_intents SET result = ?, updated_ms = ? WHERE id = ?").bind(JSON.stringify({ ...result, superseded_by_close: true }), now, r.id).run();
+            await event(db, now, "engine", "superseded_by_close", { intent_id: r.id, ticket: Number(p.ticket), kind: p.kind, reason: p.reason ?? null, close_gap_ms: Math.round(Math.abs(at - closeAt)) });
+            continue;
+          }
+        }
         await sendOmegaTelegram(env, `⚠️ <b>Omega Intent Rejected · ${label}</b>\nTicket: <code>#${result.ticket || p?.ticket || "—"}</code>\nKind: <code>${p?.kind || "—"}</code>\nError: <code>${result.error}</code>`);
       }
     }
@@ -1567,7 +1619,8 @@ export async function bridgeSync(env, { state, results, publicKey, kid, bridgeVe
   if (delegateOk) {
     // A delegated position without a stop gets the plan's stop (once), then its intents carry the "d:" id.
     const recentIds = new Set(plannerIds((recent.results ?? []).map((r) => r.id)));
-    for (const s of delegatedStopIntents({ positions: dlg.executor.positions, sym: dlg.executor.symbol, signal })) if (!recentIds.has(s.id) && !plan.intents.some((x) => x.ticket === s.ticket && x.kind === "modify_sl")) plan.intents.push(s);
+    // Never on a position this same plan closes (the 2026-12-14 race: the close ran first and the stop was rejected).
+    plan.intents.push(...delegatedStopsToAdd(delegatedStopIntents({ positions: dlg.executor.positions, sym: dlg.executor.symbol, signal }), plan.intents, recentIds));
     plan.intents = markDelegatedIntents(plan.intents, delegated);
   }
   for (const planned of plan.intents) {

@@ -63,6 +63,9 @@ export const NOT_A_CHANGE = Object.freeze([
   "mode_selector_run",
   // RT1 (src/pm-refusal-throttle.mjs): a refused modify held back or that "on" would have held, a reading of the sync; no setting changes.
   "pm_refusal_throttle",
+  // The close race (2026-12-14, src/omega-broker.mjs): a stop the terminal could not apply because a close took the
+  // position off the book a moment before; a reading of the sync, no setting changes.
+  "superseded_by_close",
   // Recovery backoff (src/recovery-hold.mjs): a healthy state after a recovery, which re-arms the watchdog.
   "recovery_rearmed",
   // Wrong server name, the latch (src/server-check.mjs): logged in on the stored server once per connection version.
