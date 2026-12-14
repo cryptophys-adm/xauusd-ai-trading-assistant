@@ -480,4 +480,9 @@ test("F1: the feed sync takes only the feed's own service token, never the execu
   const ok = await feed({ common_name: FEED_ID }, env);
   assert.equal(ok.status, 200);
   assert.deepEqual(calls.at(-1), { bridgeId: "oanda", state: { connected: true }, publicKey: "AAAA", kid: "0123456789abcdef", bridgeVersion: "1.8.0", corpus: null, corpusMacro: null }, "only these fields are forwarded (no intents, no results)");
+  const tickRes = await handle(new Request("https://omega.cryptophys.work/api/bridge/feed-sync", {
+    method: "POST", body: JSON.stringify({ ...body, tick_only: true }), headers: { "cf-access-jwt-assertion": await jwt({ common_name: FEED_ID }), "content-type": "application/json" }
+  }), env, opts);
+  assert.equal(tickRes.status, 200);
+  assert.equal(calls.at(-1).tickOnly, true, "tick_only requests pass tickOnly: true for the zero-D1 tick lane");
 });

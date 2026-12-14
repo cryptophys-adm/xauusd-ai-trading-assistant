@@ -34,7 +34,7 @@ test("OF-3. it writes the state and the gold M1 corpus in the executor's formats
 
 test("OF-4. 1.01 macro export: an explicit BASE=SYMBOL map, the executor's corpus_macro format, data only", async () => {
   const { CORPUS_MACRO_BASES, readCorpusMacro } = await import("../bridge/omega-bridge/src/files.mjs");
-  assert.ok(["1.01", "1.02", "1.03"].includes(src.match(/#property version\s+"([\d.]+)"/)?.[1]), "1.01 or later");
+  assert.ok(["1.01", "1.02", "1.03", "1.04"].includes(src.match(/#property version\s+"([\d.]+)"/)?.[1]), "1.01 or later");
   assert.match(code, /"omega\/corpus_macro\.json"/);
   assert.match(code, /input bool\s+MacroEnabled = true;/);
   const map = code.match(/input string MacroSymbols = "([^"]+)";/)?.[1];
@@ -58,7 +58,7 @@ test("OF-4. 1.01 macro export: an explicit BASE=SYMBOL map, the executor's corpu
 
 test("OF-5. 1.02 backfill (BF1 c): reads the bridge's corpus_from.json, writes at most 600 closed bars from there and echoes the start; still data only", async () => {
   const { readCorpus, writeBackfillRequest, BACKFILL_MAX_BARS } = await import("../bridge/omega-bridge/src/files.mjs");
-  assert.ok(["1.02", "1.03"].includes(src.match(/#property version\s+"([\d.]+)"/)?.[1]), "1.02 or later");
+  assert.ok(["1.02", "1.03", "1.04"].includes(src.match(/#property version\s+"([\d.]+)"/)?.[1]), "1.02 or later");
   assert.match(code, /CORPUS_FROM_JSON_PATH\s*= "omega\/corpus_from\.json"/);
   assert.match(code, /FileOpen\(CORPUS_FROM_JSON_PATH, FILE_READ \| FILE_TXT \| FILE_ANSI\)/, "read only");
   assert.doesNotMatch(code, /FileOpen\(CORPUS_FROM_JSON_PATH, FILE_WRITE/, "the EA never writes the request");
@@ -82,7 +82,7 @@ test("OF-5. 1.02 backfill (BF1 c): reads the bridge's corpus_from.json, writes a
 });
 
 test("OF-6. 1.03 time base (feed incident 2026-11-28 10:25:58Z): the corpus files only while connected, on an offset read the same on two ticks", () => {
-  assert.equal(src.match(/#property version\s+"([\d.]+)"/)?.[1], "1.03");
+  assert.ok(["1.03", "1.04"].includes(src.match(/#property version\s+"([\d.]+)"/)?.[1]), "1.03 or later");
   const fn = (name) => code.slice(code.indexOf(`void ${name}()`), code.indexOf("\n  }\n", code.indexOf(`void ${name}()`)));
   const base = fn("UpdateTimeBase");
   assert.match(code, /const int\s+TIME_BASE_STABLE_TICKS = 60;/, "60 ticks (seconds) of one offset");
@@ -108,4 +108,16 @@ test("OF-6. 1.03 time base (feed incident 2026-11-28 10:25:58Z): the corpus file
     assert.doesNotMatch(f, /ServerUtcOffsetSeconds\(\)/);
   }
   assert.doesNotMatch(state, /g_timeBaseReady/, "state.json is written as before (it carries connected)");
+});
+
+test("OF-7. 1.04 live tick: OnTick refreshes state.json throttled by TickMinMs when bid or ask moves, still data only", () => {
+  assert.equal(src.match(/#property version\s+"([\d.]+)"/)?.[1], "1.04");
+  assert.match(code, /input int\s+TickMinMs\s*= 500;/);
+  const onTick = code.slice(code.indexOf("void OnTick()"), code.indexOf("\nvoid OnTimer()", code.indexOf("void OnTick()")));
+  assert.match(onTick, /if\(TickMinMs <= 0\) return;/);
+  assert.match(onTick, /GetTickCount64\(\)/);
+  assert.match(onTick, /nowMs - g_lastTickWriteMs < \(ulong\)TickMinMs/);
+  assert.match(onTick, /\(bid == g_lastBid && ask == g_lastAsk\)/);
+  assert.match(onTick, /WriteStateJson\(\);/);
+  assert.doesNotMatch(onTick, /Order|Position|History|intents|corpus/);
 });

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createFeedDaemon, feedConfigProblem, resolveFeedConfig, buildFeedBody } from "../src/feed-daemon.mjs";
+import { createFeedDaemon, feedConfigProblem, resolveFeedConfig, buildFeedBody, buildFeedTickBody, DEFAULT_FEED_STREAM_MIN_MS } from "../src/feed-daemon.mjs";
 import { applyFeedCredentials, ensureFeedSettings, clearCredentials, clearFeedCredentials, feedStartupIni, feedIniSafeToWrite, iniValue } from "../src/ini.mjs";
 import { loadOrCreateKeyPair } from "../src/keys.mjs";
 import { buildEnvelope } from "../../../workers/xauusd-omega/public/omega-crypto.js";
@@ -450,4 +450,56 @@ test("FD-19 (1.8.5). the owner's disconnect empties the feed's login (KeepPrivat
   payload = { ok: true, connection: { version: 5, server: "OANDA-Demo-1", envelope: env2 }, connection_version: 5, connection_status: "stored" };
   await d.syncOnce();
   assert.equal(iniValue(fs.readFileSync(s.terminalIni, "utf8"), "Common", "Login"), "1002");
+});
+
+test("FD-20. on-demand live tick stream: quiet when no subscribers, pushes throttled tick_only updates on bid/ask change while live_stream=true", async () => {
+  const s = setup();
+  let t = 1_000_000;
+  const bodies = [];
+  let reply = { ok: true, connection: null, live_stream: false };
+  const writeState = (bid, ask) => fs.writeFileSync(path.join(s.omega, "state.json"), JSON.stringify({
+    connected: true, server: "OANDA-Demo-1", account: { balance: 999 }, symbol: { name: "XAUUSD.sml", bid, ask, digits: 2 }
+  }));
+  writeState(3700.10, 3700.40);
+  const d = createFeedDaemon({
+    env: s.env,
+    now: () => t,
+    fetch: async (_url, init) => { bodies.push(JSON.parse(init.body)); return okJson(reply); },
+    execFile: async () => "",
+    log: () => {}
+  });
+  assert.equal(d.config.streamMinMs, DEFAULT_FEED_STREAM_MIN_MS);
+  const pureTick = JSON.parse(buildFeedTickBody({ bridgeId: "oanda", kid: "0123456789abcdef", publicKeyBase64: "AAAA", state: { connected: true, server: "S", account: { balance: 1 }, symbol: { bid: 10, ask: 11 } } }));
+  assert.equal(pureTick.tick_only, true);
+  assert.equal("corpus" in pureTick, false);
+  assert.equal(JSON.stringify(pureTick).includes("balance"), false);
+
+  // Sync with live_stream=false: sendTickOnce stays idle.
+  await d.syncOnce();
+  writeState(3700.50, 3700.80);
+  assert.deepEqual(await d.sendTickOnce(), { ok: false, skipped: "idle" });
+  assert.equal(bodies.length, 1);
+
+  // Sync turns on live_stream=true -> bid/ask change triggers tick_only POST, duplicate quote skips.
+  reply = { ok: true, connection: null, live_stream: true };
+  await d.syncOnce();
+  writeState(3701.10, 3701.40);
+  t += 600;
+  const r1 = await d.sendTickOnce();
+  assert.equal(r1.ok, true);
+  const last = bodies.at(-1);
+  assert.equal(last.tick_only, true);
+  assert.equal(last.state.symbol.bid, 3701.10);
+  assert.equal(JSON.stringify(last).includes("balance"), false);
+  assert.deepEqual(await d.sendTickOnce(), { ok: true, skipped: "same_quote" });
+
+  // Server signals live_stream=false (last viewer left) -> subsequent quotes stay quiet.
+  reply = { ok: true, tick_only: true, live_stream: false };
+  t += 600;
+  writeState(3701.50, 3701.80);
+  await d.sendTickOnce();
+  t += 600;
+  writeState(3701.90, 3702.20);
+  assert.deepEqual(await d.sendTickOnce(), { ok: false, skipped: "idle" });
+  d.stop();
 });

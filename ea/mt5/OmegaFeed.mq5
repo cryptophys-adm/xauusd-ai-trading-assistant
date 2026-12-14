@@ -27,16 +27,19 @@
 //|     server time can sit stale for a while). Any change of the    |
 //|     offset or a disconnect starts the count again. state.json as |
 //|     before.                                                      |
+//|   - 1.04 (live tick): OnTick() refreshes omega/state.json when   |
+//|     bid/ask changes (throttled by TickMinMs, still data-only).   |
 //| The gold symbol is the input FeedSymbol, else the chart's symbol |
 //| (OANDA: "XAUUSD.sml"). Its contract is recorded, never checked.  |
 //+------------------------------------------------------------------+
 #property copyright "Cryptophys"
-#property version   "1.03"
+#property version   "1.04"
 #property strict
 
 input string FeedSymbol   = "";   // the gold symbol on this server (empty: the chart's symbol)
 input int    CorpusBars   = 120;  // closed M1 bars kept in corpus.json (10 to 240)
 input int    StateSeconds = 5;    // how often state.json is refreshed (seconds)
+input int    TickMinMs    = 500;  // minimum ms between OnTick state.json refreshes (0 = timer only)
 // Macro export (1.01): BASE=SYMBOL pairs, comma separated. The bases are the server's (silver, WTI oil, the dollar
 // index's pairs); the symbols are this server's exact names (OANDA: the ".sml" suffix where it has one). USDSEK is
 // not offered by OANDA's feed, so it is not listed; Brent has no reader.
@@ -44,7 +47,7 @@ input bool   MacroEnabled = true;
 input string MacroSymbols = "XAGUSD=XAGUSD,USOIL=USOIL.sml,EURUSD=EURUSD.sml,GBPUSD=GBPUSD.sml,USDJPY=USDJPY.sml,USDCAD=USDCAD,USDCHF=USDCHF";
 input int    MacroBars    = 240;  // closed M1 bars per macro symbol (10 to 240)
 
-const string OMEGA_FEED_VERSION = "1.03"; // keep equal to #property version
+const string OMEGA_FEED_VERSION = "1.04"; // keep equal to #property version
 const string STATE_JSON_PATH  = "omega/state.json";
 const string STATE_TMP_PATH   = "omega/state.tmp";
 const string CORPUS_JSON_PATH = "omega/corpus.json";
@@ -59,6 +62,9 @@ datetime g_lastCorpusBar = 0;
 datetime g_lastMacroBar  = 0;
 long     g_lastFromMs    = -1;   // 1.02: the backfill start the last corpus.json answered (0: none)
 long     g_lastStateMs   = 0;
+ulong    g_lastTickWriteMs = 0;
+double   g_lastBid       = 0;
+double   g_lastAsk       = 0;
 // 1.03: the time base. Ready only while connected and after TIME_BASE_STABLE_TICKS ticks of one unchanged offset.
 bool     g_timeBaseReady  = false;
 int      g_offsetStableTicks = 0;
@@ -263,6 +269,22 @@ int OnInit()
   }
 
 void OnDeinit(const int reason) { EventKillTimer(); }
+
+void OnTick()
+  {
+   if(TickMinMs <= 0) return;
+   ulong nowMs = GetTickCount64();
+   if(g_lastTickWriteMs != 0 && nowMs - g_lastTickWriteMs < (ulong)TickMinMs) return;
+   string sym = FeedGoldSymbol();
+   double bid = SymbolInfoDouble(sym, SYMBOL_BID);
+   double ask = SymbolInfoDouble(sym, SYMBOL_ASK);
+   if(bid <= 0 || ask <= 0 || (bid == g_lastBid && ask == g_lastAsk)) return;
+   g_lastBid = bid;
+   g_lastAsk = ask;
+   g_lastTickWriteMs = nowMs;
+   g_lastStateMs = NowUtcMs();
+   WriteStateJson();
+  }
 
 void OnTimer()
   {
