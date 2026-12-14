@@ -216,8 +216,9 @@ export default function Audit() {
           ))}
         </div>
       </Panel>
-      {/* The page's own switches (owner 2026-12-11: every switch on its page's card): OWNER_CORRECTIONS and METRIC_REBUTTAL,
-          the same row, confirm and single write as System › Master Switch had, all inside components/SwitchCard.tsx. */}
+      {/* The page's own switch (owner 2026-12-11: every switch on its page's card): OWNER_CORRECTIONS (METRIC_REBUTTAL left
+          with the metric shadow arm, owner 2026-12-13), the same row, confirm and single write as System › Master Switch
+          had, all inside components/SwitchCard.tsx. */}
       <SwitchCard page="audit" id="journal-switches" title="Switches" />
       {/* PR-RFC2b: the latest decision's harmonic PRZ record (lib/harmonicPrz.ts; no price). */}
       <HarmonicPrzPanel />

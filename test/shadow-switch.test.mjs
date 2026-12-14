@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { shadowAllowed, setShadowMode, readShadowMode, shadowSpendToday, checkShadowBudget, gateShadowTurns, SHADOW_SWITCH_KEY, DEFAULT_SHADOW_NEURONS_PER_DAY } from "../src/shadow-switch.mjs";
 import { recordAiUsage, resetAiUsageSchemaCacheForTests } from "../src/ai-usage.mjs";
-import { runMetricShadow, resetMetricShadowSchemaCacheForTests } from "../src/metric-shadow.mjs";
 import { runShadowCalls } from "../src/shadow-knowledge.mjs";
 import { callBusModel } from "../src/model-call.mjs";
 
@@ -34,14 +33,13 @@ test("on by default; off by the owner (a person and a reason, audited) or by the
   assert.equal((await readShadowMode({ ...env, SHADOW_MODE: "off" }, { now: NOW })).held_off_by_variable, true);
 });
 
-test("off, no shadow path calls a model: the metric arm, the notes under test, a benched agent's turn", async () => {
+// The metric arm, the news comparison and SB1's Beam counters were terminated on 2026-12-13 (owner: "yg diterminate semua
+// shadow yang menggunakan Ai Worker"); the switch still gates the notes under test and the benched agents' turns.
+test("off, no shadow path calls a model: the notes under test, a benched agent's turn", async () => {
   const { env } = world();
   let calls = 0;
   const AI = { async run() { calls += 1; return { response: "{}" }; } };
   await setShadowMode(env, { mode: "off", reason: "cost", actor: "owner@example.com" }, { now: NOW });
-  resetMetricShadowSchemaCacheForTests();
-  const metric = await runMetricShadow({ ...env, AI }, { barTime: "2026-11-16T10:15:00.000Z", agents: [{ agent: "technical", stance: "BUY" }], dataFor: () => ({}), roleFor: () => "role" });
-  assert.equal(metric.status, "shadow_off");
   const notes = await runShadowCalls({ ...env, AI, SHADOW_KNOWLEDGE_ENABLED: "true" }, { calls: [{ subject: "x", agent: "technical", arm: "note" }], candleKey: "k", statementClose: "t", messagesFor: () => [], validate: () => ({ valid: true }) });
   assert.equal(notes.status, "shadow_off");
   assert.equal(calls, 0);
@@ -55,9 +53,9 @@ test("shadow calls are metered apart as shadow:<schema>, and the breaker turns s
   const { env } = world();
   // A shadow call through the bus lands on its own meter row.
   const AI = { async run() { return { response: JSON.stringify({ ok: 1 }), usage: { prompt_tokens: 1000, completion_tokens: 100 } }; } };
-  await callBusModel({ ...env, AI }, { messages: [{ role: "user", content: "x" }], schemaName: "metric_opening", schema: { type: "object" }, maxTokens: 100, effort: "low", deadline: Date.now() + 30_000, clock: Date.now, meterSource: "shadow:metric_opening" });
+  await callBusModel({ ...env, AI }, { messages: [{ role: "user", content: "x" }], schemaName: "war_room_opening", schema: { type: "object" }, maxTokens: 100, effort: "low", deadline: Date.now() + 30_000, clock: Date.now, meterSource: "shadow:war_room_opening" });
   const sources = (await env.DB.prepare("SELECT source FROM ai_usage_daily").all()).results.map((r) => r.source);
-  assert.deepEqual(sources, ["shadow:metric_opening"]);
+  assert.deepEqual(sources, ["shadow:war_room_opening"]);
   // That call is metered on the real clock's day; on 2026-11-16 (NOW's day) it fell into the sums below and the
   // test failed by its 12 neurons. The budget sums below count only the rows this test records on NOW.
   await env.DB.prepare("DELETE FROM ai_usage_daily").run();
@@ -69,7 +67,7 @@ test("shadow calls are metered apart as shadow:<schema>, and the breaker turns s
   assert.equal(spend.neurons, 9091 + 2727);
   assert.ok(!("war_room_opening" in spend.by_source));
   assert.deepEqual(await checkShadowBudget(env, { now: day }), { status: "within_budget", neurons: 11818, budget: DEFAULT_SHADOW_NEURONS_PER_DAY });
-  await recordAiUsage(env.DB, { source: "shadow:metric_opening", model: "@cf/google/gemma-4-26b-a4b-it", prompt: 2_000_000, completion: 0, now: day });
+  await recordAiUsage(env.DB, { source: "shadow:tf_room_opening", model: "@cf/google/gemma-4-26b-a4b-it", prompt: 2_000_000, completion: 0, now: day });
   const sent = [];
   const trip = await checkShadowBudget(env, { now: day, send: async (t) => sent.push(t) });
   assert.equal(trip.status, "tripped");
@@ -81,6 +79,15 @@ test("shadow calls are metered apart as shadow:<schema>, and the breaker turns s
   assert.equal(sent.length, 1);
   // A smaller budget by variable.
   const { env: e2 } = world();
-  await recordAiUsage(e2.DB, { source: "shadow:metric_opening", model: "@cf/google/gemma-4-26b-a4b-it", prompt: 1_000_000, completion: 0, now: day });
+  await recordAiUsage(e2.DB, { source: "shadow:tf_room_opening", model: "@cf/google/gemma-4-26b-a4b-it", prompt: 1_000_000, completion: 0, now: day });
   assert.equal((await checkShadowBudget({ ...e2, SHADOW_NEURONS_PER_DAY_MAX: "5000" }, { now: day })).status, "tripped");
+});
+
+test("SB1's Beam counters left: today's spend has no beam key and takes no router model; a non-neuron model is unpriced", async () => {
+  const { env } = world();
+  await recordAiUsage(env.DB, { source: "shadow:war_room_opening", model: "Beam-1.0-501B-A23B", prompt: 900, completion: 400, now: NOW });
+  const spend = await shadowSpendToday(env.DB, { now: NOW, routerModel: "Beam-1.0-501B-A23B" });
+  assert.equal("beam" in spend, false);
+  assert.deepEqual([spend.calls, spend.neurons, spend.unpriced_tokens], [1, 0, 1300]);
+  assert.equal("beam" in (await checkShadowBudget(env, { now: NOW })), false);
 });

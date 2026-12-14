@@ -84,7 +84,6 @@ export async function seedFs1() {
     omega_saved: await set({ key: "pm_fast_1m", value: "off" }, at + 3_000),
     unknown_key: await set({ key: "NOT_A_SWITCH", value: "on" }, at),
     invalid_value: await set({ key: "ENTRY_ZONE_MODE", value: "maybe" }, at),
-    read_only: await set({ key: "METRIC_REBUTTAL", value: "on" }, at),
     owner_only: await set({ key: "ZONE_PRIORITY", value: "off" }, at, "someone-else")
   };
   return { owner, viewer, revert, record, hold, replies: JSON.parse(JSON.stringify(replies)) };

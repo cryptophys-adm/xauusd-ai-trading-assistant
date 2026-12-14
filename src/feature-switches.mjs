@@ -643,11 +643,6 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "off"], default_value: "off", config_value: "on", read: (raw) => (s(isSet(raw) ? raw : "off") === "on" ? "on" : "off")
   }),
   entry({
-    key: "METRIC_REBUTTAL", label: "Metric rebuttals", group: "knowledge", read_only: true,
-    description: "The metric rebuttal shadow arm: anything but off counts as on, and it also needs METRIC_SHADOW. Retired by the owner on 2026-11-19 (every arm stopped), so shown here for information only.",
-    values: ["on", "off"], default_value: "on", config_value: "off", read: onUnlessOff
-  }),
-  entry({
     key: "OWNER_CORRECTIONS", label: "Owner corrections to the platform (H3f)", group: "knowledge",
     description: "HAIC H3f: the owner's ratings and corrections of Nexus outputs (POST /omega/api/correction) stored here with prices masked and sent to the platform as nexus-teacher; off records and sends nothing. Never changes a parameter, a weight or a gate.",
     values: ["on", "off"], default_value: "off", config_value: null, read: offUnlessOn
@@ -665,11 +660,6 @@ export const FEATURE_SWITCHES = Object.freeze([
   entry({
     key: "ROUTER_TEXT", label: "Model router: news and text roles (CL1 PR2)", group: "knowledge", emergency_stop: true,
     description: "CL1 PR2: the News Daily TLDR and the plain-language rewrite of a decision ask Beam first, then the text role's Workers AI model (the Claude Haiku step was removed on 2026-12-14), with the same caps, fallbacks and rollback as ROUTER_DECISION. off: Workers AI only, as before.",
-    values: ["on", "off"], default_value: "off", config_value: null, read: offUnlessOn
-  }),
-  entry({
-    key: "SHADOW_MODEL_ROUTER", label: "Shadow model router: news comparison on Beam (SB1)", group: "knowledge",
-    description: "SB1: the news shadow comparison's two daily readings asked of Reflection's Beam (free Beta, its own caps: 100k input and 20k output tokens, 20 requests a day, 2 a minute) instead of the Workers AI agent model; no other call routes. Any limit, error, timeout, paid sign, missing retention terms, invalid answer or a platform router status other than on falls back to Workers AI for that call. off: as before.",
     values: ["on", "off"], default_value: "off", config_value: null, read: offUnlessOn
   }),
   entry({

@@ -41,9 +41,9 @@ test("SW3C-3 wrangler: every consumer at record through SW3_CONSUMERS, none of t
   const v = vars();
   for (const [key, f] of Object.entries(MODES)) { assert.equal(key in v, false, key); assert.equal(f(v), "record", key); }
   // TP_PARTIAL_1R_MODE (owner 2026-12-12: wrangler "record") was the 87th after the #1005 cleanup (86); MODEL_ARENA left with
-  // its code (owner 2026-12-12, "Setuju semua", #1008); QUORUM_DISCOUNT_MODE (owner 2026-12-12, record) is the 87th again:
-  // 87 vars + 2 deploy --var + 12 secrets = 101 of Cloudflare's 128 (test/text-binding-budget.test.mjs TB-1 and TB-3 keep the
-  // hard limit).
-  // OUTCOME_SCORING_V4_MODE (owner 2026-12-13, record) is the 88th: 102 of 128.
-  assert.ok(Object.keys(v).length <= 88, `vars ${Object.keys(v).length}`);
+  // its code (owner 2026-12-12, "Setuju semua", #1008); QUORUM_DISCOUNT_MODE (owner 2026-12-12, record) is the 87th again;
+  // METRIC_SHADOW and METRIC_REBUTTAL left with the metric shadow arm (owner 2026-12-13): 85 vars + 2 deploy --var + 12
+  // secrets = 99 of Cloudflare's 128 (test/text-binding-budget.test.mjs TB-1 and TB-3 keep the hard limit);
+  // OUTCOME_SCORING_V4_MODE (owner 2026-12-13, record) is the 86th: 100 of 128.
+  assert.ok(Object.keys(v).length <= 86, `vars ${Object.keys(v).length}`);
 });

@@ -69,19 +69,21 @@ test("SC3 Councils: the CFC_MODE card under the header; CFC_MODE left Master Swi
   assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === "CFC_MODE"));
 });
 
-test("SC4 Decision Journal: OWNER_CORRECTIONS and METRIC_REBUTTAL on the journal's card under its header; both left Master Switch", { skip: NO_UI_DEPS }, async () => {
+// METRIC_REBUTTAL left with the metric shadow arm (owner 2026-12-13): the journal's card holds OWNER_CORRECTIONS alone.
+test("SC4 Decision Journal: OWNER_CORRECTIONS on the journal's card under its header; it left Master Switch", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Audit.tsx");
   assert.match(p, /<\/Panel>\n(?:\s+\{\/\*[^]*?\*\/\}\n)?\s+<SwitchCard page="audit" id="journal-switches" title="Switches" \/>/);
-  assert.deepEqual(u.homeKeys("audit"), ["OWNER_CORRECTIONS", "METRIC_REBUTTAL"]);
-  for (const k of ["OWNER_CORRECTIONS", "METRIC_REBUTTAL"]) {
+  assert.deepEqual(u.homeKeys("audit"), ["OWNER_CORRECTIONS"]);
+  for (const k of ["OWNER_CORRECTIONS"]) {
     assert.equal(u.onMaster(k), false, k);
     assert.ok(!u.masterPayload(FS1).switches.some((r) => r.key === k), k);
   }
-  // A read-only row on the card shows its value and no control (the store decides read_only, as on Master Switch).
-  const ro = FS1.switches.filter((r) => ["OWNER_CORRECTIONS", "METRIC_REBUTTAL"].includes(r.key) && r.read_only).map((r) => r.key);
-  const h = await html({ d: FS1, keys: ["OWNER_CORRECTIONS", "METRIC_REBUTTAL"] });
-  for (const k of ro) assert.doesNotMatch(h, new RegExp(`aria-label="[^"]*\\(${k}\\)"`), `${k} is read only: no control`);
+  // A read-only row on the card shows its value and no control (the store decides read_only, as on Master Switch); no
+  // registry row is read-only now, so the store's flag is set on the fixture's row here.
+  const roFs = { ...FS1, switches: FS1.switches.map((r) => (r.key === "OWNER_CORRECTIONS" ? { ...r, read_only: true } : r)) };
+  assert.match(await html({ d: FS1, keys: ["OWNER_CORRECTIONS"] }), /aria-label="[^"]*\(OWNER_CORRECTIONS\)"/, "writable: its control");
+  assert.doesNotMatch(await html({ d: roFs, keys: ["OWNER_CORRECTIONS"] }), /aria-label="[^"]*\(OWNER_CORRECTIONS\)"/, "read only: no control");
 });
 
 test("SC5 Omega: its two cards (Entry orders, Position Manager) sit on a Setup tab of their own, off the terminal view; all 13 rows left Master Switch", { skip: NO_UI_DEPS }, async () => {
@@ -422,7 +424,7 @@ test("SC19 Strategy Agents: its 3 rows (a small page, so a card) under the regis
   assert.ok(!viewer.includes('role="switch"') && !viewer.includes('role="group"'), "a viewer gets no control");
 });
 
-test("SC20 Model Lab: its 8 rows (a large page, so a tab) on Setup beside Models; #/model/setup opens it; the router card links there; all left Master Switch, the last", { skip: NO_UI_DEPS }, async () => {
+test("SC20 Model Lab: its 7 rows (a large page, so a tab) on Setup beside Models; #/model/setup opens it; the router card links there; all left Master Switch, the last", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Model.tsx");
   assert.match(p, /import SwitchCard from "\.\.\/components\/SwitchCard";/);
@@ -442,9 +444,11 @@ test("SC20 Model Lab: its 8 rows (a large page, so a tab) on Setup beside Models
   assert.doesNotMatch(rc, /href="\/#\/switches"/);
   assert.match(rc, /<a href="\/#\/model\/setup"[^>]*>Model Lab › Setup /);
   assert.match(rc, /Read-only here\. Change them on Model Lab's Setup tab\./);
-  const keys = ["SHADOW_MODEL_ROUTER", "ROUTER_DECISION", "ROUTER_TEXT", "CONFIDENCE_CALIBRATION_MODE", "MODEL_GBM_CONNECT", "RSI_MODE", "RSI_META_MODE", "OUTCOME_SCORING_V4_MODE"];
+  // Seven rows: the two Anthropic shadow switches left (2026-12-14) and SB1's SHADOW_MODEL_ROUTER with the news shadow
+  // comparison (owner 2026-12-13); OUTCOME_SCORING_V4_MODE joined (2026-12-13). The tab was made for nine and stays.
+  const keys = ["ROUTER_DECISION", "ROUTER_TEXT", "CONFIDENCE_CALIBRATION_MODE", "MODEL_GBM_CONNECT", "RSI_MODE", "RSI_META_MODE", "OUTCOME_SCORING_V4_MODE"];
   assert.deepEqual(u.homeKeys("model"), keys);
-  assert.equal(keys.length, 8, "the page's eight model rows");
+  assert.equal(keys.length, 7, "the page's seven model rows");
   assert.equal(u.homeOf("ROUTER_DECISION").href, "/#/model/setup");
   for (const k of keys) {
     assert.equal(u.onMaster(k), false, k);

@@ -54,15 +54,13 @@ export interface Env {
   CMC_USDT_SHADOW?: string;
   RANGE_SHADOW_MODE?: string;
   CONFLUENCE_HANDOFF_SECRET?: string;
-  // SB1 model router (src/model-router.mjs): the Worker secret the owner sets through the platform; MODEL_BASE_URL and
-  // MODEL_ID default to Reflection's endpoint and Beam. SHADOW_MODEL_ROUTER is the FS1 switch (off by default).
+  // Beam (src/model-router.mjs, used by the live provider router): the Worker secret the owner sets through the platform;
+  // MODEL_BASE_URL and MODEL_ID default to Reflection's endpoint and Beam.
   REFLECTION_API_KEY?: string;
   MODEL_BASE_URL?: string;
   MODEL_ID?: string;
-  SHADOW_MODEL_ROUTER?: string;
   NEWS_INGESTION?: {
     pull(options?: { forceRefresh?: boolean; origin?: string }): Promise<Record<string, unknown>>;
-    shadowItems?(options?: { hours?: number }): Promise<{ shadow: unknown[]; tv: unknown[] }>;
   };
   // Cryptophys Platform AI Kernel (RFC_INDICATOR_AGENT_PLATFORM P4). Production only; the
   // caller identity is pinned in the binding props, there is no secret.
@@ -274,7 +272,6 @@ import { buildEvidencePack, parseTopicKey, topicCatalog } from "./cfc-pack.mjs";
 import { runCfcTriggers, readSuggestions } from "./cfc-triggers.mjs";
 import { archiveBusMessages } from "./bus-archive.mjs";
 import { syncAgentAllocation } from "./agent-allocation.mjs";
-import { scoreMetricShadow, readMetricShadow } from "./metric-shadow.mjs";
 import { pruneModeShadowPlans } from "./mode-shadow.mjs";
 import { readPublicProjection, recapsLimit } from "./public-projection.mjs";
 import { publicAnalysis } from "./public-analysis.mjs";
@@ -365,7 +362,6 @@ import {
   h1BarTimes, finalizeDue, consensusInput, quorumDecisionInput, quorumOf, applyQuorum, emptyConsensusDecision, H1_DECISION_MODEL, consensusSummary
 } from "./h1-consensus.mjs";
 import { runNewsDaily, readNewsDaily, newsDailyEnabled } from "./news-daily.mjs";
-import { runNewsShadowCompare, readNewsShadowCompare } from "./news-shadow-compare.mjs";
 import { runPositionManager, runPositionReport, readPositionManager } from "./position-manager.mjs";
 import { pmLineBreakerTick, setPmLine } from "./pm-line-breaker.mjs";
 import { runLimitCouncil } from "./limit-council.mjs";
@@ -2295,9 +2291,9 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
     return dashboardJson({ status: "ok", count: items.length, items });
   }
   // Exact routes under a prefix route are excluded here, or the prefix route would answer them
-  // as an id (production 2026-11-06: /api/news/daily and /api/threads/timeframe read as ids; N2 2026-12-05:
-  // /api/news/shadow-compare too).
-  if (url.pathname.startsWith("/api/news/") && url.pathname !== "/api/news/daily" && url.pathname !== "/api/news/shadow-compare") {
+  // as an id (production 2026-11-06: /api/news/daily and /api/threads/timeframe read as ids; N2's
+  // /api/news/shadow-compare left with the news shadow comparison on 2026-12-13).
+  if (url.pathname.startsWith("/api/news/") && url.pathname !== "/api/news/daily") {
     const key = decodeURIComponent(url.pathname.slice("/api/news/".length));
     const row = await env.DB.prepare("SELECT analysis_key, fetched_at, analyzed_at, article_count, evidence_json, analyst_output, counselor_output, reasoner_output, recommendation_json FROM news_analyses WHERE analysis_key = ? LIMIT 1").bind(key).first<JsonObject>();
     if (!row) return dashboardJson({ status: "not_found" }, 404);
@@ -2378,10 +2374,6 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
   if (url.pathname === "/api/omega/position-manager") {
     // The Position Manager's recent actions, its mode and today's council spend against the cap: read-only.
     return dashboardJson({ status: "ok", ...(await readPositionManager(env, { limit: Number(url.searchParams.get("limit") || 50) })) });
-  }
-  if (url.pathname === "/api/news/shadow-compare") {
-    // The news shadow's daily readings beside TradingView's (measurement phase B, 2026-11-17): read-only.
-    return dashboardJson({ status: "ok", ...(await readNewsShadowCompare(env, { days: Number(url.searchParams.get("days") || 14) })) });
   }
   if (url.pathname === "/api/news/daily") {
     // The News tab: the last 24 hours of news, each headline with its gold bias, and the TLDR.
@@ -2798,15 +2790,6 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
     } catch (error) {
       console.error("confidence_calibration_read_failed", error instanceof Error ? error.message : String(error));
       return dashboardJson({ status: "error", error: "confidence_calibration_unavailable" }, 500);
-    }
-  }
-  if (url.pathname === "/api/metric-shadow") {
-    // Metric interpretations, not prose: the shadow arm's comparison per agent (src/metric-shadow.mjs); read-only.
-    try {
-      return dashboardJson({ status: "ok", ...(await readMetricShadow(env, { days: Math.min(30, Math.max(1, Number(url.searchParams.get("days") || "7") || 7)) })) });
-    } catch (error) {
-      console.error("metric_shadow_read_failed", error instanceof Error ? error.message : String(error));
-      return dashboardJson({ status: "error", error: "metric_shadow_unavailable" }, 500);
     }
   }
   if (url.pathname === "/api/agents/inventory" || url.pathname === "/api/ai/logic") {
@@ -3936,9 +3919,6 @@ export default {
           const official = releases.official;
           const officialNews = Boolean(official && (Number(official.checked) || Number(official.waiting) || !["ok", "off"].includes(String(official.status))));
           if (releases.live || releases.backfill || releases.reactions || releases.status !== "ok" || officialNews) console.log("econ_releases", JSON.stringify(releases));
-          // The metric-format shadow arm (src/metric-shadow.mjs): its stances and their live controls, scored.
-          const metricScored = await scoreMetricShadow(env);
-          if (Number(metricScored.scored)) console.log("metric_shadow_scored", JSON.stringify(metricScored));
           // Aether A7: score the shadow note answers and their controls; drop those older than 60 days.
           const shadowScored = await scoreShadowKnowledge(env);
           if (Number(shadowScored.scored)) console.log("shadow_knowledge_scored", JSON.stringify(shadowScored));
@@ -3982,12 +3962,6 @@ export default {
             const lr = await pushLensReport(env);
             if (lr.status !== "disabled" && lr.status !== "sent_today") console.log("lens_report", JSON.stringify(lr));
           } catch (e) { console.error("lens_report_failed", e instanceof Error ? e.message : String(e)); }
-          // The news shadow's daily comparison (measurement phase B, owner 2026-11-17 "A dan B"): once a day after
-          // 21:00 UTC, two shadow-metered analyst readings; it feeds nothing.
-          try {
-            const cmp = await runNewsShadowCompare(env);
-            if (!["waiting", "done", "off"].includes(String(cmp.status))) console.log("news_shadow_compare", JSON.stringify(cmp));
-          } catch (e) { console.error("news_shadow_compare_failed", e instanceof Error ? e.message : String(e)); }
           // Sync live effective doctrine from Aether into KV cache for agent consumption
           try {
             const doc = await fetchEffectiveDoctrine(env, { force: true });

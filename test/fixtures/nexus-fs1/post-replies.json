@@ -112,10 +112,6 @@
     "ok": false,
     "error": "invalid_value"
   },
-  "read_only": {
-    "ok": false,
-    "error": "read_only"
-  },
   "owner_only": {
     "ok": false,
     "error": "owner_only"

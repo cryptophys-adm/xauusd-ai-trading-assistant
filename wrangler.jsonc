@@ -392,10 +392,8 @@
     // shadow-knowledge, for Aether's curator (src/knowledge-verdicts.mjs). Code default "off"; it also needs
     // SHADOW_KNOWLEDGE_ENABLED. Until the platform registers the agent, each hourly run stops at the first refusal.
     "KNOWLEDGE_VERDICT_POSTS": "on",
-    // AU1 (e) shadow arms: the metric opening arm already beat its control (sign test 238 vs 170, Holm p 0.003);
-    // stopping it saves ~4,034 calls (~38k neurons) per 7d with zero live impact. Remove or set "on" to restore.
-    "METRIC_SHADOW": "off",
-    "METRIC_REBUTTAL": "off",
+    // METRIC_SHADOW / METRIC_REBUTTAL: removed with the metric shadow arm's code (owner 2026-12-13, "yg diterminate semua shadow
+    // yang menggunakan Ai Worker"; both were "off").
     // MODEL_ARENA: removed with the model arena's code (owner 2026-12-12, "Setuju semua"; it was "off").
     "LEARNED_KNOWLEDGE_ENABLED": "true"
   },
