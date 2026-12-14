@@ -118,7 +118,7 @@ test("CF2-4 the adapter: suggestions soonest expiry first, the countdown late un
   assert.equal(d.options[0].knob, "decision.min_rrr.intraday: 1.5 → 1.7 R");
   assert.deepEqual(d.seats.map((x) => [x.id, x.stance]).slice(0, 2), [["risk", "oppose"], ["technical", "support"]]);
   const run = u.detailOf(RUN.session);
-  assert.deepEqual([run.step, run.seats.filter((x) => x.opinion).length, run.seats.filter((x) => x.response).length], ["responses", 5, 2]);
+  assert.deepEqual([run.step, run.seats.filter((x) => x.opinion).length, run.seats.filter((x) => x.response).length], ["responses", 4, 2], "five seats since the Projection Agent left the rooms (2026-12-14)");
   assert.equal(u.detailOf(REOPEN.session).reason, `reopened as ${REOPEN.session.reason.split(" ")[2]} by owner`);
   assert.equal(u.tallyText(u.tallyOf({ support: 4, oppose: 1, amend: 1, abstain: 0 })), "4 agree · 1 change · 1 disagree · 0 abstain");
   assert.equal(u.tallyOf({}), null, "no tally: no line (there is no per-option tally yet, PR2)");
