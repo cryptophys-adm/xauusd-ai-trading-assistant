@@ -51,7 +51,7 @@ export function healthItems(status: any, lane: any, now = Date.now()): HealthIte
     // TV6b removes the retired TradingView budget row; series id OANDA:XAUUSD|1m stays as the canonical key.
     const m1 = (lane.series ?? []).find((s: any) => s.series === "OANDA:XAUUSD|1m");
     const a = age(m1?.latest_close_time);
-    items.push({ key: "bars", label: "OANDA:XAUUSD bars", worker: WORKERS.pull.name, tone: closed ? "off" : a != null && a <= 15 * 60_000 ? "ok" : a != null && a <= 60 * 60_000 ? "late" : "fault", detail: closed ? "market closed" : `last 1m close ${mins(a)}` });
+    items.push({ key: "bars", label: "XAUUSD bars", worker: WORKERS.pull.name, tone: closed ? "off" : a != null && a <= 15 * 60_000 ? "ok" : a != null && a <= 60 * 60_000 ? "late" : "fault", detail: closed ? "market closed" : `last 1m close ${mins(a)}` });
   }
   return items;
 }

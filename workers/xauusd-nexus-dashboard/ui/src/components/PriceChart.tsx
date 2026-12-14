@@ -13,6 +13,7 @@ import { LinesPrimitive } from "../lib/lines-primitive";
 import { SMC_READS, intelGet } from "../lib/intel";
 import { warRoomStructure } from "../lib/smc";
 import { usePoll } from "../lib/usePoll";
+import { keepAhead, tickBars, useLiveTick, type TickBar } from "../lib/liveTick";
 import { bandSeries, type Bar } from "../lib/indicators";
 import { CHART_FEED_LABEL, chartFeedCaption } from "../lib/chartFeed";
 import { CANDLE, KWW, T, rgba, tagText, volumeColor } from "../lib/tokens";
@@ -28,6 +29,10 @@ const fmt = (z: any) => (z.low === z.high ? z.low.toFixed(2) : `${z.low.toFixed(
 
 const TFS = [["M5", "5m"], ["M15", "15m"], ["H1", "1H"], ["H4", "4H"], ["D1", "1D"]] as const;
 /** The HUD snapshot whose chart plane serves each chart (no 5m snapshot: the 5m chart reads the 15m plane). */
+/** Each timeframe's bar interval (s), for the live forming bar (lib/liveTick.ts). */
+const TF_INTERVAL_S: Record<string, number> = { M5: 300, M15: 900, H1: 3_600, H4: 14_400, D1: 86_400 };
+/** The candle read is every 60 s while the tab is visible: older than two of them, no forming bar. */
+const CANDLE_READ_STALE_MS = 120_000;
 const PLANE_TF: Record<string, string> = { M5: "15", M15: "15", H1: "60", H4: "240", D1: "1D" };
 const PLANE_LABEL: Record<string, string> = { "15": "15m", "60": "1H", "240": "4H", "1D": "D1" };
 /** The strategy states in which the Fibonacci layer shows by itself (owner decision 2026-11-08). */
@@ -87,6 +92,12 @@ export default function PriceChart() {
   const layerLines = useRef<IPriceLine[]>([]);
   const lastLine = useRef<IPriceLine | null>(null);
   const [bars, setBars] = useState<Bar[]>([]);
+  // Live tick (owner 2026-12-13, lib/liveTick.ts): the read's closed bars, the provisional bars after them, the last
+  // good candle read (localNow; null after a failed one) and the interval, for the tick listener (outside render).
+  const closedRef = useRef<Bar[]>([]);
+  const provRef = useRef<TickBar[]>([]);
+  const readOkAt = useRef<number | null>(null);
+  const ivRef = useRef(TF_INTERVAL_S.H1);
   const [plane, setPlane] = useState<any>(null);
   const [showZones, setShowZones] = useState<boolean>(() => { try { return localStorage.getItem("nexus.chartZones") !== "off"; } catch { return true; } });
   const [showPlan, setShowPlan] = useState<boolean>(() => { try { return localStorage.getItem("nexus.chartPlan") !== "off"; } catch { return true; } });
@@ -280,8 +291,18 @@ export default function PriceChart() {
     entryRef.current?.setZones(ez ? [{ low: ez.low, high: ez.high, color: T.okFill, alpha: mark.dim ? 0.08 : 0.16, text: mark.dim ? rgba(T.ok, 0.6) : T.ok, label: narrow ? "Entry zone · feed" : `Entry zone ${zoneText(ez)} · feed scale` }] : []);
   }, [strategy, engine, setups, showPlan, mark.show, mark.dim]);
 
+  /** The last-price line at the newest bar on the chart (closed or provisional): dashed in its colour, dark axis text. */
+  const headLine = (series: ISeriesApi<"Candlestick">, b: { open: number; close: number }) => {
+    const color = b.close >= b.open ? T.bullFill : T.bearFill;
+    if (lastLine.current) lastLine.current.applyOptions({ price: b.close, color, axisLabelTextColor: tagText(color) });
+    else lastLine.current = series.createPriceLine({ price: b.close, title: "", color, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, axisLabelTextColor: tagText(color) });
+  };
+
   useEffect(() => {
     let fit = true;
+    provRef.current = [];
+    readOkAt.current = null;
+    ivRef.current = TF_INTERVAL_S[tf] ?? 0;
     const load = async () => {
       try {
         const d = await get<{ candles: Bar[]; timeframe: string; basis: string; sources?: { mt5?: number; tradingview?: number }; latest_close_time: string }>(`/api/ohlcv?timeframe=${tf}&limit=400`, CHART_READ);
@@ -289,6 +310,8 @@ export default function PriceChart() {
         candles.current?.setData(cs.map((x) => ({ time: x.time as UTCTimestamp, open: x.open, high: x.high, low: x.low, close: x.close })));
         volume.current?.setData(cs.filter((x) => x.volume != null).map((x) => ({ time: x.time as UTCTimestamp, value: x.volume as number, color: volumeColor(x.close >= x.open) })));
         setBars(cs);
+        closedRef.current = cs;
+        readOkAt.current = localNow();
         if (fit && cs.length > 0) {
           // The newest bar at 61.8% of the width (lib/chartViewport.ts), the bars as wide as before (75 bars and a
           // 5-bar margin across the plot), so 61.8% of those 80 slots sit left of the anchor.
@@ -299,17 +322,45 @@ export default function PriceChart() {
         const last = cs.at(-1), prev = cs.at(-2);
         const series = candles.current;
         if (series && lastLine.current) { series.removePriceLine(lastLine.current); lastLine.current = null; }
-        if (series && last) {
-          const color = last.close >= last.open ? T.bullFill : T.bearFill;
-          lastLine.current = series.createPriceLine({ price: last.close, title: "", color, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, axisLabelTextColor: tagText(color) });
-        }
+        // The provisional bars still ahead of the new closed bars stay on top of them; the rest the read replaced.
+        provRef.current = keepAhead(provRef.current, last, ivRef.current);
+        if (series) for (const f of provRef.current) series.update({ time: f.time as UTCTimestamp, open: f.open, high: f.high, low: f.low, close: f.close });
+        const headBar = provRef.current.at(-1) ?? last;
+        if (series && headBar) headLine(series, headBar);
         setHead({ last: last?.close, change: last && prev ? last.close - prev.close : undefined, pct: last && prev ? ((last.close - prev.close) / prev.close) * 100 : undefined, basis: chartFeedCaption(d), closed: d.latest_close_time });
-      } catch (e) { setHead({ error: e instanceof Error ? e.message : String(e) }); }
+      } catch (e) { readOkAt.current = null; setHead({ error: e instanceof Error ? e.message : String(e) }); }
     };
     void load();
     const t = window.setInterval(() => { if (document.visibilityState === "visible") void load(); }, 60_000);
     return () => window.clearInterval(t);
   }, [tf]);
+
+  // Live tick (lib/liveTick.ts): each feed tick moves the newest provisional bar on the last closed bar's grid
+  // (series.update: no zoom reset, no overlay, no fit, no read) and the last-price line with it; a tick that draws
+  // none (stale, too far ahead, the candle read failed or older than CANDLE_READ_STALE_MS) takes the provisional
+  // bars off, back to the read's closed bars, the view kept.
+  const live = useLiveTick((t) => {
+    const s = candles.current, cs = closedRef.current, last = cs.at(-1);
+    if (!s || !last) return false;
+    const ok = readOkAt.current != null && localNow() - readOkAt.current <= CANDLE_READ_STALE_MS;
+    const next = t && ok ? tickBars(provRef.current, last, t, ivRef.current) : [];
+    if (next === null) return provRef.current.length > 0;
+    if (!next.length) {
+      if (provRef.current.length) {
+        provRef.current = [];
+        const r = chart.current?.timeScale().getVisibleLogicalRange();
+        s.setData(cs.map((x) => ({ time: x.time as UTCTimestamp, open: x.open, high: x.high, low: x.low, close: x.close })));
+        if (r) chart.current?.timeScale().setVisibleLogicalRange(r);
+        headLine(s, last);
+      }
+      return false;
+    }
+    provRef.current = next;
+    const f = next[next.length - 1];
+    s.update({ time: f.time as UTCTimestamp, open: f.open, high: f.high, low: f.low, close: f.close });
+    headLine(s, f);
+    return true;
+  });
 
   // The chart plane of the chart's HUD snapshot (the levels GMI draws), refreshed every minute.
   const planeTf = PLANE_TF[tf] ?? "60";
@@ -470,7 +521,7 @@ export default function PriceChart() {
         {planHidden ? <div className="mono pointer-events-none absolute left-2 top-2 z-10 rounded-md border border-late-fill/35 bg-late-fill/10 px-2 py-0.5 text-[11px] text-late" title={staleTitle}>{mark.note}</div> : null}
       </div>
       <div className="mt-2 flex flex-wrap justify-between gap-2 text-[11px] text-muted">
-        <span>{head.error ? <span className="text-fault">Chart data unavailable: {head.error}</span> : `${head.basis ?? `${CHART_FEED_LABEL} · …`} · feed scale`}</span>
+        <span>{head.error ? <span className="text-fault">Chart data unavailable: {head.error}</span> : `${head.basis ?? `${CHART_FEED_LABEL} · …`} · feed scale`}{!head.error && live ? " + live" : null}</span>
         <span className="normal-case tracking-normal">{plane ? `GMI levels from the ${PLANE_LABEL[planeTf]} snapshot` : "GMI levels: waiting for the chart plane"}</span>
         {head.closed && <span className="mono normal-case tracking-normal">last closed bar {new Date(head.closed).toISOString().replace("T", " ").slice(0, 16)} UTC · {gmt7ClockOf(Date.parse(head.closed))} GMT+7</span>}
         <ChartCredit />

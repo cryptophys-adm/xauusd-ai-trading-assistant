@@ -4,7 +4,7 @@ import PriorityQueue from "../components/PriorityQueue";
 import { Badge, Dot, Hint, Panel, PollError, Skeleton, phaseOf } from "../components/ui";
 import { useSystemHealth, marketClosed, type HealthItem } from "../lib/health";
 import { overviewBadge } from "../lib/healthBadge";
-import { ago } from "../lib/format";
+import { ago, noVenue } from "../lib/format";
 import { get } from "../lib/api";
 import { usePoll } from "../lib/usePoll";
 import { WORKERS } from "../lib/names";
@@ -73,7 +73,7 @@ export const US10Y_TV_SERIES = "TVC:US10Y|4h";
 // TV6b (#758): TV-exit #7 (#714) retired every TradingView pull (market-data-ingestion/src/tradingview-source.mjs
 // refreshCycle only derives series), so under US10Y_SOURCE "tradingview" no source writes the 10-year yield: the 4h row
 // is history that no longer grows, and `US10Y|1D` is kept but not updated, with no live TradingView source.
-export const US10Y_TV_HINT = "TradingView's older 4h bars of TVC:US10Y, kept as history: US10Y_SOURCE is tradingview, but its TradingView pull is retired, so no new bars arrive. Set US10Y_SOURCE to fred for the daily yield.";
+export const US10Y_TV_HINT = "TradingView's older 4h bars of US10Y, kept as history: US10Y_SOURCE is tradingview, but its TradingView pull is retired, so no new bars arrive. Set US10Y_SOURCE to fred for the daily yield.";
 export const US10Y_HISTORY_HINT = "TradingView's older 4h bars, kept as history. The 10-year yield is daily from FRED (DGS10) and the US Treasury par curve (US10Y_SOURCE fred).";
 export const US10Y_PAUSED_HINT = "Kept, not updated: US10Y_SOURCE is tradingview, so this daily series is not written. Its TradingView 4h series gets no new bars either.";
 /** Pure: the 10-year yield's mode from a GET /api/correlations body, or null when it does not say. */
@@ -118,8 +118,8 @@ export function PullAdapterView({ lane, poll, us10y = null }: { lane: any; poll?
           <tbody>
             {(Array.isArray(lane.series) ? lane.series : []).map((s: any, k: number) => (
               <tr key={s?.series ?? k}>
-                <td className="mono">{s?.series}</td><td className="text-slate-400">{s?.role}</td>
-                <td className="text-slate-400">{s?.series === USDT_SERIES ? sourceCell("from CoinMarketCap", USDT_SOURCE_HINT) : us10yCell(s?.series, us10y) ?? (s?.derived_from ? `built from ${s?.derived_from}` : s?.cadence_seconds ? `every ${s?.cadence_seconds / 60} min` : "each new bar")}</td>
+                <td className="mono">{noVenue(s?.series)}</td><td className="text-slate-400">{s?.role}</td>
+                <td className="text-slate-400">{s?.series === USDT_SERIES ? sourceCell("from CoinMarketCap", USDT_SOURCE_HINT) : us10yCell(s?.series, us10y) ?? (s?.derived_from ? `built from ${noVenue(s?.derived_from)}` : s?.cadence_seconds ? `every ${s?.cadence_seconds / 60} min` : "each new bar")}</td>
                 <td className="mono">{when(s?.latest_close_time)} <span className="text-slate-500">{ago(s?.latest_close_time)}</span></td>
                 <td className="mono">{s?.candle_count}</td>
               </tr>

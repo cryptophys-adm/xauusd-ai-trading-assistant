@@ -580,7 +580,7 @@ export const H3F_VIEWS: Entry[] = [
     shows: [k === "deduplicated" ? "Already recorded" : "Sent to the platform&#x27;s teaching record", ...(k === "price" || k === "secret_price" ? ["prices masked"] : []), ...(k === "secret" || k === "secret_price" ? ["secret removed"] : []), `title="${H3F_REPLIES[k].body.correction_id}"`],
     hides: [...(k === "deduplicated" ? ["Sent to the platform"] : ["Already recorded"]), ...(k === "rated" || k === "deduplicated" ? ["prices masked", "secret removed"] : [])]
   })),
-  { name: "H3fPanelRate", View: panelOf(emptyDraft("rate"), "idle"), fixture: H3F_ENGINE, shows: ["Rate or correct this output", "nexus_engine", "ev:xauusd/engine_decisions/OANDA:XAUUSD:15:1795096800000", "agent:council", "2026-11-19 14:00 UTC · 21:00 GMT+7", "Category, optional", "Send rating", 'disabled=""'], hides: ["What was wrong", 'role="alert"'] },
+  { name: "H3fPanelRate", View: panelOf(emptyDraft("rate"), "idle"), fixture: H3F_ENGINE, shows: ["Rate or correct this output", "nexus_engine", "ev:xauusd/engine_decisions/XAUUSD:15:1795096800000", "agent:council", "2026-11-19 14:00 UTC · 21:00 GMT+7", "Category, optional", "Send rating", 'disabled=""'], hides: ["What was wrong", 'role="alert"'] },
   { name: "H3fPanelRateUp", View: panelOf(RATED, "idle"), fixture: H3F_ENGINE, shows: ['aria-pressed="true"', "border-ok-fill/50 bg-ok-fill/14 text-ok", "Send rating"], hides: ["bull", "green"] },
   { name: "H3fPanelRateDown", View: panelOf({ ...RATED, rating: "down" }, "idle"), fixture: H3F_ENGINE, shows: ["border-off-fill/55 bg-off-fill/16"], hides: ["bear", "red-"] },
   { name: "H3fPanelCorrect", View: panelOf(CORRECTING, "idle"), fixture: H3F_ENGINE, shows: ["What was wrong", "Prices are masked as [level].", "62/500", "Rating, optional", "Send correction", "Describe the level, do not type it", "Invalidation too tight"], hides: ["Over 500 characters"] },
@@ -923,7 +923,7 @@ export const TV6A_VIEWS: Entry[] = [
     shows: [">News sources<", esc(NEWS_SOURCES_HINT), "<b class=\"text-slate-200\">5</b> headlines about gold, oil or the dollar", "today 1 runs, 5 headlines", "7 / 8 working, 1 externally limited", "external rate limit (HTTP 429)", "HTTP 503"],
     hides: ["TradingView", "(shadow)", "the same story", "headlines here", "shared"] },
   { name: "Tv6aPullAdapter", View: ({ d }) => <PullAdapterView lane={d} />, fixture: TV6B_LANE,
-    shows: ["CRYPTOCAP:USDT|4h", "from CoinMarketCap", esc(USDT_SOURCE_HINT), "US10Y|1D", "from FRED / Treasury", esc(US10Y_SOURCE_HINT)], hides: ["TradingView"] },
+    shows: ["<td class=\"mono\">USDT|4h</td>", "from CoinMarketCap", esc(USDT_SOURCE_HINT), "US10Y|1D", "from FRED / Treasury", esc(US10Y_SOURCE_HINT)], hides: ["TradingView"] },
   { name: "Tv6aCalendar", View: ({ d }) => <CalendarView v={d} poll={tv6aPoll(d)} now={TV6A_NOW} />, fixture: tv6aCalendar,
     shows: [">mt5<", esc(MT5_ACTUAL_HINT), esc(NO_VALUE_HINT), "Core PCE Price Index m/m", "ISM Manufacturing PMI", "JOLTS Job Openings", "Personal Income m/m", "actual 0.3"],
     hides: ["TradingView"] },
@@ -983,9 +983,9 @@ export const VAL1_VIEWS: Entry[] = [
   { name: "Val1FeedTradingview", View: val1Feed, fixture: val1FeedTv, shows: ['data-feed-mode="legacy"', "Broker MT5 bars since 17:01 UTC", "Why: the TradingView quota is used up · primary expected back 00:00 UTC", "Why the fallback runs"],
     hides: [esc(MT5_PRIMARY_HINT), "executor"] },
   { name: "Val1PullAdapterFred", View: val1Lane(val1CorrFred), fixture: VAL1_LANE,
-    shows: [laneRow("US10Y|1D", "from FRED / Treasury"), esc(US10Y_SOURCE_HINT), laneRow("TVC:US10Y|4h", "history, no new bars"), esc(US10Y_HISTORY_HINT)], hides: ["from TradingView", "not updated"] },
+    shows: [laneRow("US10Y|1D", "from FRED / Treasury"), esc(US10Y_SOURCE_HINT), laneRow("US10Y|4h", "history, no new bars"), esc(US10Y_HISTORY_HINT)], hides: ["from TradingView", "not updated"] },
   { name: "Val1PullAdapterTradingview", View: val1Lane(val1CorrTv), fixture: VAL1_LANE,
-    shows: [laneRow("TVC:US10Y|4h", "no new bars"), esc(US10Y_TV_HINT), laneRow("US10Y|1D", "not updated"), esc(US10Y_PAUSED_HINT)], hides: ["FRED", "Treasury", "history, no new bars", "from TradingView"] },
+    shows: [laneRow("US10Y|4h", "no new bars"), esc(US10Y_TV_HINT), laneRow("US10Y|1D", "not updated"), esc(US10Y_PAUSED_HINT)], hides: ["FRED", "Treasury", "history, no new bars", "from TradingView"] },
   { name: "Val1PullAdapterNoMode", View: val1Lane(null), fixture: VAL1_LANE, shows: [laneRow("US10Y|1D", "from FRED / Treasury")], hides: ["from TradingView", "history, no new bars", "not updated"] },
   { name: "Val1ArchiveRefs", View: cf2Active(), fixture: cf2ArchiveActive,
     shows: ['data-refs="platform"', "assignee xauusd-worker · expires 4 Dec 07:42 UTC · 14:42 GMT+7", esc(PLATFORM_REFS_HINT), "in_progress"], hides: ["example.com"] },
@@ -1112,7 +1112,7 @@ const obShows = (tf: "5" | "15" | "60" | "240" | "D") => {
 };
 const SMC_VIEWS: Entry[] = [
   { name: "StructureRecord15", View: ({ d }) => <StructureView d={d} />, fixture: smcRecord,
-    shows: ["Market structure", "SMC_STRUCTURE_MODE · record", "Read-only · never read by the Decision Engine or Omega", "feed scale · OANDA:XAUUSD", "Structure chart · 15m", "Detail · 15m", "Swing trend", "Order block", "% vol", ...SMC_CHIPS, ...obShows("15"), "all with MT5 volume"],
+    shows: ["Market structure", "SMC_STRUCTURE_MODE · record", "Read-only · never read by the Decision Engine or Omega", "feed scale · XAUUSD", "Structure chart · 15m", "Detail · 15m", "Swing trend", "Order block", "% vol", ...SMC_CHIPS, ...obShows("15"), "all with MT5 volume"],
     hides: ["ICT setup ·", ">0% vol", "mixed source", "no volume", ">0%<", "Vol share · partial"] },
   { name: "StructureRecord5m", View: ({ d }) => <StructureView d={d} tf0="5" />, fixture: smcRecord, shows: ["Structure chart · 5m", "Detail · 5m", "% vol", 'data-tf="5" class="mono rounded-md border px-2.5 py-1 text-[11px] transition border-cyan-400/50', ...obShows("5"), " · B "], hides: [">0%<"] },
   ...PED_VIEWS,
@@ -1989,7 +1989,7 @@ export const VIEWS: Entry[] = [
   { name: "OrbViewIntelOff", View: orbView(), fixture: NOT_FOUND, shows: ["intel_views_off", "The Intelligence views are off on the AI Worker."] },
   { name: "OrbUnread500", View: ({ d }) => <OrbUnread poll={orbUnread(`/api/orb 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { status: "error", error: "orb_unavailable" }, shows: ["/api/orb 500 orb_unavailable", "Retry now"] },
   { name: "OrbUnread404", View: ({ d }) => <OrbUnread poll={orbUnread(`/api/orb 404 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { error: "Not found" }, shows: ["/api/orb 404 Not found"] },
-  { name: "AmdView", View: amdView(), fixture: amdFixture, shows: ["AMD structure", "DISTRIBUTION", "BULLISH", "amd_distribution", "feed scale · OANDA:XAUUSD", "Shadow strategy (amd_distribution)", "Recent shadow setups"], hides: ["undefined", "NaN"], missing: [NOT_FOUND] },
+  { name: "AmdView", View: amdView(), fixture: amdFixture, shows: ["AMD structure", "DISTRIBUTION", "BULLISH", "amd_distribution", "feed scale · XAUUSD", "Shadow strategy (amd_distribution)", "Recent shadow setups"], hides: ["undefined", "NaN"], missing: [NOT_FOUND] },
   { name: "AmdViewModeOff", View: amdView(), fixture: AMD_OFF, shows: ["AMD off", "AMD structure off", "Switched off by the owner: AMD_MODE is off on the AI Worker."] },
   // AMD Cycle's switch card (owner 2026-12-11: 4 rows, so a card) under the heading, so with AMD off the owner turns it
   // back on from the page that says it is off; a viewer sees the values.
@@ -1999,7 +1999,7 @@ export const VIEWS: Entry[] = [
   { name: "AmdUnreadSwitchesViewer", View: ({ d }) => <AmdUnread poll={orbUnread("/api/amd 500 amd_unavailable")} switches={<SwitchCard page="amd" id="amd-switches" title="Switches" fs={d} />} />, fixture: fs1Viewer,
     shows: ["/api/amd 500 amd_unavailable", 'id="amd-switches-title"', ">AMD_MODE<", "read only"], hides: ['role="switch"', 'role="group"'] },
   { name: "AmdViewIntelOff", View: amdView(), fixture: NOT_FOUND, shows: ["intel_views_off", "The Intelligence views are off on the AI Worker."] },
-  { name: "HarmonicsView", View: HarmonicsView, fixture: harmonicsRecord, shows: ["Harmonics", "HARMONIC_PATTERNS_MODE · record", "12 active patterns", "1m (3)", "Live (", "Target reached (", "Invalidated / expired (", "5m (unread)", "feed scale · OANDA:XAUUSD", "Gartley", "AB / XA", "BC / AB", "AD / XA", "CD / BC", "0.618", "A close below X − 0.10 ATR"], hides: ["XC / XA", "Separated D projections"], missing: [harmonicsIntelOff] },
+  { name: "HarmonicsView", View: HarmonicsView, fixture: harmonicsRecord, shows: ["Harmonics", "HARMONIC_PATTERNS_MODE · record", "12 active patterns", "1m (3)", "Live (", "Target reached (", "Invalidated / expired (", "5m (unread)", "feed scale · XAUUSD", "Gartley", "AB / XA", "BC / AB", "AD / XA", "CD / BC", "0.618", "A close below X − 0.10 ATR"], hides: ["XC / XA", "Separated D projections"], missing: [harmonicsIntelOff] },
   { name: "HarmonicsViewCypher", View: HarmonicsView, fixture: HARMONICS_1H, shows: ["Cypher", "XC / XA", "CD / XC", "1.271", "1.272", "0.795", "0.786", "Range only", "CD / BC", "Disjoint projections: fewer than two of the BC and ABCD projections of D fall within tolerance (the larger of 0.5 ATR and 5% of XA) of the CD/XC band, or one of them lies beyond X."], hides: ["AD / XA"] },
   { name: "HarmonicsViewDBeyondX", View: ({ d }) => <HarmonicsView d={d} initialBucket="reached" />, fixture: HARMONICS_4H, shows: ["Butterfly", "A close below the PRZ low − 0.25 ATR (D beyond X allowed)", "of the AD/XA band."], hides: ["XC / XA"] },
   // 1m and 5m (owner 2026-12-02): the 1m chart's own 240-bar window, and the 5m chart unread (stale) with its reason.

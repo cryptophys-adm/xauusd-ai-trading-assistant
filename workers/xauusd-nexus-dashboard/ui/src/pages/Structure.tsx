@@ -2,10 +2,12 @@
 // read, GET /api/smc-structure (SMC_READS): the newest 160 closed feed bars of 5m, 15m, 1H, 4H and 1D (the analysis reads
 // up to 500 with the Toolkit profile, owner 2026-12-02; the chip and its ⓘ say so), and their SMC structure (BOS / CHoCH / CHoCH+, equal highs and lows, premium / equilibrium / discount, order blocks and breakers with
 // their volume share, fair value gaps, sweeps). Read-only: no order line, no execution. The model is lib/smc.ts.
+import { noVenue } from "../lib/format";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BarChart3, CandlestickChart, Crosshair, Info, ShieldAlert, Table2, Waypoints } from "lucide-react";
 import { Badge, Empty, Panel, PollBody } from "../components/ui";
 import IntelChart, { barsOf, closeText } from "../components/IntelChart";
+import { pollReadOk } from "../lib/liveTick";
 import TfTabs from "../components/TfTabs";
 import { usePoll, type Poll } from "../lib/usePoll";
 import { CHIP } from "../lib/tokens";
@@ -252,7 +254,7 @@ export function StructureView({ d, poll, tf0, switches }: { d: any; poll?: Poll;
 
   const mode = smcMode(d);
   const scale = str(d?.scale?.prices) ?? "feed";
-  const sym = str(d?.symbol) ?? "OANDA:XAUUSD";
+  const sym = noVenue(str(d?.symbol) ?? "XAUUSD");
   const confirm = confirmChip(d);
   const chips = (
     <>
@@ -331,6 +333,7 @@ export function StructureView({ d, poll, tf0, switches }: { d: any; poll?: Poll;
             visible={() => Math.min(160, Math.max(80, bars.length))}
             timeVisible={activeTf !== "D"}
             intervalS={intervalS}
+            readOk={pollReadOk(poll)}
             lastClose={lastCloseSec(ch)}
             gutterPx={layers.includes("ob") ? gutter : 0}
             label={`Market structure chart (${CHART_TF_LABEL[activeTf]})`}

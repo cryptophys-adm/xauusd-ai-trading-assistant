@@ -1,3 +1,4 @@
+import { noVenue } from "../lib/format";
 import OmegaWhy from "./OmegaWhy";
 import { ZoneSwatch } from "./PlanLadder";
 import { basisText, intentPlacement, intentZoneOf, isNum, knownFeedBasis, signalZoneOf, utcAndGmt7, utcClockOf, gmt7ClockOf, zoneText } from "../lib/entryZone";
@@ -34,7 +35,7 @@ export function SignalRows({ s }: { s: any }) {
       <dt className="text-slate-500">Expires</dt><dd className="mono text-slate-300">{utcAndGmt7(sig.expires_ms)}</dd>
       <dt className="text-slate-500">Feed price</dt><dd className="mono text-slate-300">{isNum(sig.market_price) && sig.market_price ? <>{sig.market_price.toFixed(3)}{isNum(sig.market_ms) && sig.market_ms > 0 ? ` · ${utcClockOf(sig.market_ms)} UTC` : ""}<span className="text-fg-2"> · feed</span></> : "—"}</dd>
       <dt className="text-slate-500">Blackout</dt><dd className={`mono ${sig.blackout ? "text-amber-200" : "text-slate-300"}`}>{sig.blackout ? (typeof sig.blackout_reason === "string" && sig.blackout_reason) || "yes" : "no"}</dd>
-      <dt className="text-slate-500">Signal id</dt><dd className="mono truncate text-slate-400">{typeof sig.signal_id === "string" && sig.signal_id ? sig.signal_id : "—"}</dd>
+      <dt className="text-slate-500">Signal id</dt><dd className="mono truncate text-slate-400">{typeof sig.signal_id === "string" && sig.signal_id ? noVenue(sig.signal_id) : "—"}</dd>
     </dl>
   );
 }
