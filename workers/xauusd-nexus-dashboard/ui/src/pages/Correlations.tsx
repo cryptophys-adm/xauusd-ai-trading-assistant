@@ -1,3 +1,4 @@
+import { noVenue } from "../lib/format";
 import { GitCompareArrows, Globe2 } from "lucide-react";
 import { Stance, stanceColor } from "../components/Stance";
 import { Badge, Empty, Hint, Panel, PollError, Skeleton, phaseOf } from "../components/ui";
@@ -142,7 +143,7 @@ export function CorrelationsView({ v, poll }: { v: any; poll?: Parameters<typeof
           <thead><tr><th>Market</th><th>Last</th><th>4h</th><th>1D</th><th>5D</th><th>Corr 1W</th><th>Corr 1M</th></tr></thead>
           <tbody>
             <tr>
-              <td>{v.gold.name} <span className="mono text-slate-500">{v.gold.symbol}</span></td>
+              <td>{v.gold.name} <span className="mono text-slate-500">{noVenue(v.gold.symbol)}</span></td>
               <td className="mono">{v.gold.last?.toFixed?.(2) ?? "n/a"} <span className="text-slate-500">{when(v.gold.last_close_time)}</span></td>
               {["4h", "1d", "5d"].map((k) => <td key={k} className={"mono " + tone(v.gold.change?.[k])}>{chg(v.gold.change?.[k], "pct")}</td>)}
               <td className="text-slate-500">—</td><td className="text-slate-500">—</td>
@@ -152,7 +153,7 @@ export function CorrelationsView({ v, poll }: { v: any; poll?: Parameters<typeof
               const n = (x: unknown) => `${typeof x === "number" ? x : 0} ${cad ? cad.unit : "bars"}`;
               return (
                 <tr key={a?.id ?? i} data-cadence={cad ? "daily" : undefined}>
-                  <td>{a?.name} <span className="mono text-slate-500">{a?.symbol}</span>
+                  <td>{a?.name} <span className="mono text-slate-500">{noVenue(a?.symbol)}</span>
                     {cad ? <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-400">{cad.words}<Hint text={cad.hint} />{cad.stale ? <Badge tone="late">stale</Badge> : null}</span> : null}
                   </td>
                   {!a?.available ? <td colSpan={6} className="whitespace-normal text-slate-500">No bars yet.</td> : <>

@@ -444,11 +444,11 @@ test("SC20 Model Lab: its 7 rows (a large page, so a tab) on Setup beside Models
   assert.doesNotMatch(rc, /href="\/#\/switches"/);
   assert.match(rc, /<a href="\/#\/model\/setup"[^>]*>Model Lab › Setup /);
   assert.match(rc, /Read-only here\. Change them on Model Lab's Setup tab\./);
-  // Six rows since the two Anthropic shadow switches left (2026-12-14) and SB1's SHADOW_MODEL_ROUTER with the news shadow
-  // comparison (owner 2026-12-13); the tab was made for nine (8 or more) and stays.
-  const keys = ["ROUTER_DECISION", "ROUTER_TEXT", "CONFIDENCE_CALIBRATION_MODE", "MODEL_GBM_CONNECT", "RSI_MODE", "RSI_META_MODE"];
+  // Seven rows: the two Anthropic shadow switches left (2026-12-14) and SB1's SHADOW_MODEL_ROUTER with the news shadow
+  // comparison (owner 2026-12-13); OUTCOME_SCORING_V4_MODE joined (2026-12-13). The tab was made for nine and stays.
+  const keys = ["ROUTER_DECISION", "ROUTER_TEXT", "CONFIDENCE_CALIBRATION_MODE", "MODEL_GBM_CONNECT", "RSI_MODE", "RSI_META_MODE", "OUTCOME_SCORING_V4_MODE"];
   assert.deepEqual(u.homeKeys("model"), keys);
-  assert.equal(keys.length, 6, "the page's six model rows");
+  assert.equal(keys.length, 7, "the page's seven model rows");
   assert.equal(u.homeOf("ROUTER_DECISION").href, "/#/model/setup");
   for (const k of keys) {
     assert.equal(u.onMaster(k), false, k);

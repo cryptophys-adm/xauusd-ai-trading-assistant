@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { get, type Dated } from "./api";
 import { readDated, usePoll, useWakeAt, type Poll } from "./usePoll";
-import { usePush } from "./push";
+import { usePushMany, type Snapshot } from "./push";
+import { tickStore, usePageVisible, useTickWanted } from "./liveTick";
 import { checkingUntil, checkingWithin, isStale, localNow, pageServer, shownFacts, shownSide, takePush, turnedLive, type PushSlots, type ReadSide } from "./pollState";
 
 export type Room = any;
@@ -22,6 +23,13 @@ export const WAR_ROOM_PATH = "/api/war-room/latest";
 const POLL_LIVE_MS = 300_000;
 const POLL_MS = 10_000;
 
+/** The algo-tick snapshots go to the tick store (lib/liveTick.ts), never to React state. */
+const tickSink = (topic: string, s: Snapshot): boolean => {
+  if (topic !== "algo-tick") return false;
+  tickStore.set(s);
+  return true;
+};
+
 /** No push applied yet. */
 const noPush: PushSlots = { pushed: null, push: null, pushAt: null };
 
@@ -31,7 +39,16 @@ const noPush: PushSlots = { pushed: null, push: null, pushAt: null };
  * every 5 minutes as a fallback. Which of the read and the push is shown: shownSide (below).
  */
 export function WarRoomProvider({ children }: { children: ReactNode }) {
-  const push = usePush<any>("war-room");
+  // Live tick (owner 2026-12-13): the page's one socket also carries algo-tick while a chart wants it and the tab is
+  // visible (lib/liveTick.ts); the ticks go to the tick store, never to this provider's state, and `live` is the
+  // room's alone. The hub takes its topics at connect, so a change of the list reconnects this socket once (the room
+  // replays; a read only when the room's read is in error, as on any replay).
+  const tickWanted = useTickWanted();
+  const visible = usePageVisible();
+  const tickOn = tickWanted && visible;
+  const many = usePushMany(tickOn ? ["war-room", "algo-tick"] : ["war-room"], "/api/stream", { liveTopics: ["war-room"], sink: tickSink });
+  useEffect(() => { if (!tickOn) tickStore.set(null); }, [tickOn]);
+  const push = { snap: (many.snap["war-room"] ?? null) as Snapshot<any> | null, live: many.live };
   // The read is dated (fourth review of #520): no-store, same-origin, its Date noted into the page's server clock.
   // Fifth review of #520: while the read's last try failed it stays on the fast 10 s cadence even with the push live
   // (errorMs), and the schedule keeps its phase across the cadence changes (usePoll, dueReads).

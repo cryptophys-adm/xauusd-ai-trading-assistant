@@ -1,3 +1,4 @@
+import { noVenue } from "../lib/format";
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import clsx from "clsx";
@@ -143,7 +144,7 @@ export function CorrectionPanel({ target, draft, phase, error = null, sheet = fa
       </div>
       <div aria-label="What is rated" className={clsx("mono flex flex-col gap-[2px] rounded-[8px] border bg-black/25 px-[10px] py-[8px] text-[10.5px] leading-[1.55]", field === "target" ? "border-fault-fill/60" : "border-white/6")}>
         <div className="flex gap-[8px]"><span className="w-[52px] shrink-0 text-muted">source</span><span className="text-fg">{target.source}</span></div>
-        <div className="flex gap-[8px]"><span className="w-[52px] shrink-0 text-muted">ref</span><span className="min-w-0 break-all text-fg-2">{target.ref}</span></div>
+        <div className="flex gap-[8px]"><span className="w-[52px] shrink-0 text-muted">ref</span><span className="min-w-0 break-all text-fg-2">{noVenue(target.ref)}</span></div>
         <div className="flex gap-[8px]"><span className="w-[52px] shrink-0 text-muted">subject</span><span className="min-w-0 break-all text-fg">{target.subject}</span></div>
         <div className="flex gap-[8px]"><span className="w-[52px] shrink-0 text-muted">as of</span><span className="text-fg-2">{asOfText(target)}</span></div>
       </div>

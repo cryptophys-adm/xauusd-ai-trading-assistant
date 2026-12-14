@@ -439,7 +439,7 @@ test("AL1-5: OB origin_time_s snaps to drawn chart bars and AlgoLabs uses fullZo
     }
   }
   const algoTsx = fs.readFileSync(path.resolve("workers/xauusd-nexus-dashboard/ui/src/pages/AlgoLabs.tsx"), "utf8");
-  assert.ok(algoTsx.includes('usePush<AlgoTick>("algo-tick")'), "AlgoLabs subscribes to algo-tick stream");
+  assert.ok(algoTsx.includes("useFeedTickData<AlgoTick>()"), "AlgoLabs takes the algo-tick stream from the page's one socket (feed ticks only)");
   assert.ok(algoTsx.includes("fullZone: true"), "AlgoLabs enables opt-in full-zone OB volume bar");
   assert.ok(algoTsx.includes("harmonics_draw"), "AlgoLabs draws real harmonic pattern geometry");
   assert.ok(algoTsx.includes("chart_patterns_draw"), "AlgoLabs draws real chart pattern geometry");

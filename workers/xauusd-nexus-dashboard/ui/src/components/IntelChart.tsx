@@ -9,6 +9,7 @@ import { LinesPrimitive, type ChartLine } from "../lib/lines-primitive";
 import { BoxesPrimitive, type ChartBox } from "../lib/boxes-primitive";
 import { num, price, utcDayTime } from "../lib/intel";
 import { gmt7ClockOf, gmt7Crosshair, gmt7Tick } from "../lib/entryZone";
+import { keepAhead, pollReadOk, tickBars, useLiveTick, type TickBar } from "../lib/liveTick";
 
 // The Intelligence pages' chart (Track C2; C3 adds segments and markers, C4 boxes): the feed's closed candles with
 // bands behind them (lib/zones-primitive.ts in its "anchored" label mode: each label next to its own band, inside the
@@ -47,7 +48,7 @@ export function closeText(openSec: number, intervalS: number): string {
 }
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-export default function IntelChart({ poll, bars, zones, markers = [], fit = [], caption = "feed scale", label, lines = NO_LINES, plan = NO_LINES, boxes = NO_BOXES, visible = visibleBars, timeVisible = true, intervalS = 900, lastClose, gutterPx = 0, liveTick = null, emptyTitle = "No 15m candles yet", emptyWhen = "The feed's closed 15m candles load every minute." }: {
+export default function IntelChart({ poll, bars, zones, markers = [], fit = [], caption = "feed scale", label, lines = NO_LINES, plan = NO_LINES, boxes = NO_BOXES, visible = visibleBars, timeVisible = true, intervalS = 900, lastClose, gutterPx = 0, readOk, emptyTitle = "No 15m candles yet", emptyWhen = "The feed's closed 15m candles load every minute." }: {
   /** The candles' poll: its skeleton, its error box, or its empty state while there is no candle. */
   poll?: Poll;
   bars: IntelBar[];
@@ -80,8 +81,13 @@ export default function IntelChart({ poll, bars, zones, markers = [], fit = [], 
    * opening view is not changed for it.
    */
   gutterPx?: number;
-  /** Opt-in (Algo Labs): live price tick driving a forming candle on the right edge via series.update (no zoom reset). */
-  liveTick?: { mid: number; at_ms: number } | null;
+  /**
+   * Live tick (owner 2026-12-13, lib/liveTick.ts): whether the chart's candle read lets a forming bar show (read, no
+   * error, not stale). Default: the `poll`'s (pollReadOk); without a poll, none. The page's feed ticks then move the
+   * forming bar on the last closed bar's grid (series.update only: no zoom reset, no overlay, no fit), and the caption
+   * says "+ live" while one is drawn.
+   */
+  readOk?: boolean;
   /** The empty state while there is no candle. */
   emptyTitle?: string;
   emptyWhen?: string;
@@ -99,7 +105,13 @@ export default function IntelChart({ poll, bars, zones, markers = [], fit = [], 
   fitRef.current = fit;
   const barsRef = useRef<IntelBar[]>(bars);
   barsRef.current = bars;
-  const formingRef = useRef<IntelBar | null>(null);
+  // The provisional bars after the last closed bar (lib/liveTick.ts tickBars), the read gate and the interval, for the
+  // tick listener (useLiveTick), which runs outside render.
+  const provRef = useRef<TickBar[]>([]);
+  const okRef = useRef(false);
+  okRef.current = readOk ?? pollReadOk(poll);
+  const ivRef = useRef(intervalS);
+  ivRef.current = intervalS;
 
   useEffect(() => {
     if (!el.current) return;
@@ -142,14 +154,10 @@ export default function IntelChart({ poll, bars, zones, markers = [], fit = [], 
     if (lastLine.current) { s.removePriceLine(lastLine.current); lastLine.current = null; }
     const last = bars.at(-1);
     if (last) {
-      // If a forming bar is still ahead of the latest closed bar, preserve it visually on top of setData.
-      if (formingRef.current && formingRef.current.time > last.time) {
-        const f = formingRef.current;
-        s.update({ time: f.time as UTCTimestamp, open: f.open, high: f.high, low: f.low, close: f.close });
-      } else {
-        formingRef.current = null;
-      }
-      const head = formingRef.current ?? last;
+      // The provisional bars still ahead of the new closed bars stay on top of them; the rest the read replaced.
+      provRef.current = okRef.current ? keepAhead(provRef.current, last, intervalS) : [];
+      for (const f of provRef.current) s.update({ time: f.time as UTCTimestamp, open: f.open, high: f.high, low: f.low, close: f.close });
+      const head = provRef.current.at(-1) ?? last;
       // The last close (or forming live price), as the War Room chart draws it: dashed in the candle's colour, dark text on its axis tag.
       const color = head.close >= head.open ? T.bullFill : T.bearFill;
       lastLine.current = s.createPriceLine({ price: head.close, title: "", color, lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: true, axisLabelTextColor: tagText(color) });
@@ -161,33 +169,38 @@ export default function IntelChart({ poll, bars, zones, markers = [], fit = [], 
     }
   }, [bars]);
 
-  // Opt-in live tick forming candle: updates the right-edge bar via series.update without resetting pan/zoom.
-  useEffect(() => {
-    const s = series.current;
-    const last = barsRef.current.at(-1);
-    if (!s || !last || !liveTick || !num(liveTick.mid) || !num(liveTick.at_ms) || !(intervalS > 0)) return;
-    const bucket = Math.floor(liveTick.at_ms / (intervalS * 1000)) * intervalS;
-    if (bucket < last.time) return;
-    const cur = formingRef.current;
-    let next: IntelBar;
-    if (bucket === last.time) {
-      const base = cur && cur.time === bucket ? cur : last;
-      next = { time: bucket, open: base.open, high: Math.max(base.high, liveTick.mid), low: Math.min(base.low, liveTick.mid), close: liveTick.mid };
-    } else if (cur && cur.time === bucket) {
-      next = { time: bucket, open: cur.open, high: Math.max(cur.high, liveTick.mid), low: Math.min(cur.low, liveTick.mid), close: liveTick.mid };
-    } else {
-      const open = cur ? cur.close : last.close;
-      next = { time: bucket, open, high: Math.max(open, liveTick.mid), low: Math.min(open, liveTick.mid), close: liveTick.mid };
-    }
-    formingRef.current = next;
-    s.update({ time: next.time as UTCTimestamp, open: next.open, high: next.high, low: next.low, close: next.close });
-    const color = next.close >= next.open ? T.bullFill : T.bearFill;
+  // Live tick (lib/liveTick.ts): each feed tick moves the newest provisional bar (series.update; no zoom reset, no
+  // overlay, no fit) and the last-price line with it; a tick that draws none (stale, too far ahead, the read in error
+  // or stale) takes the provisional bars off, back to the read's closed bars, the view kept.
+  const headLine = (s: ISeriesApi<"Candlestick">, head: TickBar) => {
+    const color = head.close >= head.open ? T.bullFill : T.bearFill;
     if (lastLine.current) {
-      lastLine.current.applyOptions({ price: next.close, color, axisLabelTextColor: tagText(color) });
+      lastLine.current.applyOptions({ price: head.close, color, axisLabelTextColor: tagText(color) });
     } else {
-      lastLine.current = s.createPriceLine({ price: next.close, title: "", color, lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: true, axisLabelTextColor: tagText(color) });
+      lastLine.current = s.createPriceLine({ price: head.close, title: "", color, lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: true, axisLabelTextColor: tagText(color) });
     }
-  }, [liveTick, intervalS]);
+  };
+  const live = useLiveTick((t) => {
+    const s = series.current, last = barsRef.current.at(-1);
+    if (!s || !last) return false;
+    const next = t && okRef.current ? tickBars(provRef.current, last, t, ivRef.current) : [];
+    if (next === null) return provRef.current.length > 0;
+    if (!next.length) {
+      if (provRef.current.length) {
+        provRef.current = [];
+        const r = chart.current?.timeScale().getVisibleLogicalRange();
+        s.setData(barsRef.current.map((b) => ({ time: b.time as UTCTimestamp, open: b.open, high: b.high, low: b.low, close: b.close })));
+        if (r) chart.current?.timeScale().setVisibleLogicalRange(r);
+        headLine(s, last);
+      }
+      return false;
+    }
+    provRef.current = next;
+    const f = next[next.length - 1];
+    s.update({ time: f.time as UTCTimestamp, open: f.open, high: f.high, low: f.low, close: f.close });
+    headLine(s, f);
+    return true;
+  });
 
   useEffect(() => { prim.current?.setZones(zones); chart.current?.priceScale("right").applyOptions({}); }, [zones]);
 
@@ -222,7 +235,7 @@ export default function IntelChart({ poll, bars, zones, markers = [], fit = [], 
       ) : null}
       <div className={empty ? "hidden" : "relative pt-6"}>
         {/* The price axis' scale in every state (mockup review, rule 7), over the axis; the time axis' zone below it. */}
-        <span className="mono pointer-events-none absolute right-1 top-0 z-10 text-left text-[9px] leading-tight text-fg">{caption.split(" ").map((w) => <span key={w} className="block">{w}</span>)}</span>
+        <span className="mono pointer-events-none absolute right-1 top-0 z-10 text-left text-[9px] leading-tight text-fg">{[...caption.split(" "), ...(live ? ["+ live"] : [])].map((w, i) => <span key={i} className="block">{w}</span>)}</span>
         <div ref={el} role="img" aria-label={label} className="h-[340px] w-full sm:h-[440px]" />
         <span className="mono pointer-events-none absolute bottom-1 right-1 z-10 text-[9px] text-muted">GMT+7</span>
       </div>

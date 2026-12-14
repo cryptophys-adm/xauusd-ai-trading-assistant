@@ -682,6 +682,13 @@ export const FEATURE_SWITCHES = Object.freeze([
     description: "record stamps each 15m decision with the feed's activity clock (the bar's clock rate against its seasonal expectation, tau since the day roll, and each witness's age in minutes and in tau) and fills GET /api/tau-clock. Price-free and record-only: no decision, guardrail, council, Omega or EA path reads it. off computes and reads nothing.",
     values: ["record", "off"], default_value: "off", config_value: "record", read: (raw) => (s(raw) === "record" ? "record" : "off")
   }),
+  // Outcome scoring v4 (src/outcome-scoring-v4.mjs, owner 2026-12-13): the rule is outcomeScoringV4Mode's; test SV4-8 pins
+  // the two equal. Not an era switch and no mode-evidence restart: it only records, beside v3. There is no "on".
+  entry({
+    key: "OUTCOME_SCORING_V4_MODE", label: "Outcome scoring v4 (R, calibration)", group: "knowledge",
+    description: "record scores the calls v3 scored again, on the same feed bars: in R against a fixed ladder (stop 1 x ATR, targets 1R and 2R, 8 bars) and the plan's own geometry where the call has a plan, with the Brier score and reliability buckets of the stated confidence, Wilson 95% intervals on hit rates, a bootstrap 95% CI on the mean R, and splits by regime and session (its own table, GET /api/scorecards/v4). Price-free and record-only: allocation, reputation, the quorum and every decision keep reading v3. off computes and writes nothing.",
+    values: ["record", "off"], default_value: "off", config_value: "record", read: (raw) => (s(raw) === "record" ? "record" : "off")
+  }),
   entry({
     key: "RSI_META_MODE", label: "Meta-evaluator (RSI-1 L2)", group: "knowledge",
     description: "RSI-1 P2: record computes, for each self-improvement loop, its realised value, hit rate, regret and oscillation from the improvement ledger, the L2 actions (step size, window, freeze, order) and the holdout score, and stores them (GET /api/rsi/report). Never applied: no loop, decision or timing changes. off computes nothing.",

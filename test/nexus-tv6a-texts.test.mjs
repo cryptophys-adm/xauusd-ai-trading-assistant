@@ -174,8 +174,8 @@ test("TV6A-6 the USDT series is labelled CoinMarketCap and US10Y|1D FRED / Treas
   const lane = { ...F.lane, series: [...F.lane.series, { series: "US10Y|1D", role: "external", latest_close_time: "2026-12-01T00:00:00Z", candle_count: 30 }] };
   const h = render(({ d }) => PullAdapterView({ lane: d }), lane);
   clean(h);
-  const row = [...h.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) => m[1]).find((r) => r.includes("CRYPTOCAP:USDT|4h"));
-  assert.match(text(row), /^CRYPTOCAP:USDT\|4h external from CoinMarketCap i /);
+  const row = [...h.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) => m[1]).find((r) => r.includes(">USDT|4h<"));
+  assert.match(text(row), /^USDT\|4h external from CoinMarketCap i /);
   assert.ok(row.includes(`title="${USDT_SOURCE_HINT}"`));
   assert.doesNotMatch(h, /TradingView/);
   const us10y = [...h.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) => m[1]).find((r) => r.includes("US10Y|1D"));

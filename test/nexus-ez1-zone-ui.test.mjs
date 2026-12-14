@@ -207,7 +207,7 @@ test("EZ1-7 the Omega Signal card and intents: every price with its scale, entry
   const u = await ui();
   const rows = (s) => textOf(u.render(({ d }) => u.SignalRows({ s: d }), s));
   const t = rows(OVERVIEW.signal);
-  for (const s of ["Entry 2684.900 · feed", "Entry zone 2684.200–2685.600 · feed", "Near edge on · EZ1b · entry_zone_edge", "Stop 2680.400 · feed", "Target 2691.600 · feed", "Basis +0.420 · broker − feed", "Issued 14:00:00 UTC · 21:00 GMT+7", "Expires 14:15:00 UTC · 21:15 GMT+7", "Feed price 2684.350 · 14:07 UTC · feed", "Blackout no", "Signal id OANDA:XAUUSD:15:"]) assert.ok(t.includes(s), `${s} in ${t}`);
+  for (const s of ["Entry 2684.900 · feed", "Entry zone 2684.200–2685.600 · feed", "Near edge on · EZ1b · entry_zone_edge", "Stop 2680.400 · feed", "Target 2691.600 · feed", "Basis +0.420 · broker − feed", "Issued 14:00:00 UTC · 21:00 GMT+7", "Expires 14:15:00 UTC · 21:15 GMT+7", "Feed price 2684.350 · 14:07 UTC · feed", "Blackout no", "Signal id XAUUSD:15:"]) assert.ok(t.includes(s), `${s} in ${t}`);
   // entry_zone_edge is a boolean: only true is "on".
   for (const v of [false, "true", 1, null]) assert.ok(rows({ ...OVERVIEW.signal, entry_zone_edge: v }).includes("Near edge off"), String(v));
   // No zone fields: no zone row; the basis unknown: no basis row.

@@ -301,6 +301,7 @@ import { warRoomEnabled, runWarRoomBar, runMissedWarRoom, MISSED_ROOM_CRON, earl
 import { reputationOf, familyOf, REPUTATION_VERSION, REPUTATION_PRIOR, WEIGHT_RANGE } from "./reputation.mjs";
 import { indicatorAgents } from "./indicator-registry.mjs";
 import { scoreRecentStatements, detectRecentStuckStates, scorecards, listStuckStates, outcomeSummary, ENGINE_SUBJECT, SCORING, SCORING_VERSION } from "./outcome-scoring.mjs";
+import { scoreRecentStatementsV4, scorecardsV4Payload } from "./outcome-scoring-v4.mjs";
 import { publishPlatformReports, platformStatus } from "./platform-reports.mjs";
 import { runShadowVersions, readShadowVersions } from "./shadow-versions.mjs";
 import { runProphetSelfcheck } from "./prophet-selfcheck.mjs";
@@ -2818,6 +2819,14 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
       return dashboardJson({ status: "error", error: "neuron_allocation_unavailable" }, 500);
     }
   }
+  if (url.pathname === "/api/scorecards/v4") {
+    try {
+      return dashboardJson(await scorecardsV4Payload(env, { days: Number(url.searchParams.get("days") || "30") || 30 }));
+    } catch (error) {
+      console.error("scorecards_v4_failed", error instanceof Error ? error.message : String(error));
+      return dashboardJson({ status: "error" }, 500);
+    }
+  }
   if (url.pathname === "/api/scorecards") {
     try {
       const days = Math.min(90, Math.max(1, Number(url.searchParams.get("days") || "30") || 30));
@@ -3750,6 +3759,12 @@ export default {
           if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 25) await detectRecentStuckStates(env);
           console.log("outcome_scoring", JSON.stringify(scored));
         } catch (e) { console.error("outcome_scoring_failed", e instanceof Error ? e.message : String(e)); }
+        // Outcome scoring v4 (OUTCOME_SCORING_V4_MODE record; owner 2026-12-13): v3's scored statements again, in R, with
+        // calibration and intervals, into its own table. Record only: nothing reads it but GET /api/scorecards/v4.
+        try {
+          const v4 = await scoreRecentStatementsV4(env);
+          if (v4.status !== "off" && (v4.status !== "ok" || v4.scored || v4.flat)) console.log("outcome_scoring_v4", JSON.stringify(v4));
+        } catch (e) { console.error("outcome_scoring_v4_failed", e instanceof Error ? e.message : String(e)); }
         // RFC_INDICATOR_AGENT_PLATFORM P3: shadow versions, once an hour (first sweep after the
         // H1 close). Computed and scored only; never shown in a room or used by a decision.
         if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 25) {

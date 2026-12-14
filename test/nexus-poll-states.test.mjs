@@ -310,7 +310,9 @@ test("PS19 item 5: the stale/live tag on Status, Shadow, Councils, Calendar and 
 test("PS20 MUST 1: the hub's replay of an old snapshot never clears a live REST failure or replaces newer data", () => {
   // The push keeps the hub's `at` and its own arrival (third review: the local sequence and the steady clock).
   const p = src("lib/push.ts");
-  assert.match(p, /const arrival: PushArrival = \{ seq: nextSeq\(\), local: localNow\(\), at: pushTime\(msg\.at\), replay: isReplay\(msg\.replay, !seen\.has\(msg\.topic\)\) \};\n\s+setSnap\(\(d\) => \(\{ \.\.\.d, \[msg\.topic\]: \{ data: msg\.data, \.\.\.arrival \} \}\)\);/);
+  // Live tick (owner 2026-12-13): a sink may take a topic's snapshot (algo-tick, to lib/liveTick.ts tickStore) with the
+  // same arrival; every other topic's is stored as before.
+  assert.match(p, /const arrival: PushArrival = \{ seq: nextSeq\(\), local: localNow\(\), at: pushTime\(msg\.at\), replay: isReplay\(msg\.replay, !seen\.has\(msg\.topic\)\) \};\n\s+const s: Snapshot = \{ data: msg\.data, \.\.\.arrival \};\n\s+if \(!sink\.current\?\.\(msg\.topic, s\)\) setSnap\(\(d\) => \(\{ \.\.\.d, \[msg\.topic\]: s \}\)\);/);
   assert.match(p, /ws\.onopen = \(\) => \{\n\s+backoff\.opened\(localNow\(\)\);\n\s+seen = new Set\(\);/, "without the hub's flag, a replay is the first snapshot of a topic on each socket (fifth review: isReplay)");
   assert.equal(pushTime("2026-11-22T13:00:00.000Z"), Date.parse("2026-11-22T13:00:00Z"));
   assert.equal(pushTime(null), null);
@@ -1106,7 +1108,8 @@ test("PS41 nit 6: the chart's plan mark runs on the card's 1 s clock and renders
   assert.notEqual(markKey(planMark(f, now + 8 * 3_600_000)), markKey(planMark(f, now)), "the wake changes the mark: one render");
   assert.equal(markKey(planMark(f, now + 1_000)), markKey(planMark(f, now)), "an ordinary second: no render");
   const pc = src("components/PriceChart.tsx");
-  assert.match(pc, /const t = window\.setInterval\(\(\) => \{ if \(markKey\(planMark\(markNow\.current\.facts, localNow\(\)\)\) !== markNow\.current\.key\) setClock\(\(n\) => n \+ 1\); \}, PLAN_TICK_MS\);/);
+  // The Structure layer's read (owner 2026-12-13) is aged on the same tick: a render only when either mark changes.
+  assert.match(pc, /const t = window\.setInterval\(\(\) => \{ if \(markKey\(planMark\(markNow\.current\.facts, localNow\(\)\)\) !== markNow\.current\.key \|\| markKey\(planMark\(markNow\.current\.smcFacts, localNow\(\)\)\) !== markNow\.current\.smcKey\) setClock\(\(n\) => n \+ 1\); \}, PLAN_TICK_MS\);/);
   assert.doesNotMatch(pc, /setClock\(\(n\) => n \+ 1\), 30_000\)/, "no 30 s tick");
   assert.match(src("components/GlobalDecision.tsx"), /setInterval\(\(\) => setNow\(Date\.now\(\)\), 1000\)/, "the card's own 1 s clock (its countdown re-renders the tag)");
 });
