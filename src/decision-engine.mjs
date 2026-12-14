@@ -65,6 +65,7 @@ import { collectNexusAnalytics } from "./nexus-analytics.mjs";
 import { quorumDiscountMode, withQuorumDiscount, quorumDiscountStamp } from "./quorum-discount.mjs";
 import { substituteGateMode, substituteGate, SUBSTITUTE_GATE_CHECK } from "./substitute-gate.mjs";
 import { councilWouldSkip } from "./would-skip.mjs";
+import { storeCouncilEvidence } from "./council-evidence-store.mjs";
 import { marketStructure } from "./market-structure.mjs";
 import { pineAtr } from "./prophet-r37-oscillator.mjs";
 import { learnedBlock, learnedKnowledgeEnabled } from "./learned-knowledge.mjs";
@@ -2897,6 +2898,11 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
       // DS1 (src/decision-storage.mjs): the stored row keeps harmonic_prz.patterns only when they changed (readers restore them).
       .bind(key, closeIso, record.decided_at, record.stance, record.confidence ?? null, record.source, await decisionJsonForStorage(env.DB, record, closeIso)).run();
     if (!Number(ins?.meta?.changes)) return { status: "already_decided", decision_key: key };
+    // The council's exact prompt, compressed (src/council-evidence-store.mjs; record only, the replay set): only when the
+    // model was asked. Best effort: never the decision's concern.
+    if (!council?.skipped && Array.isArray(council?.messages)) {
+      await storeCouncilEvidence(env.DB, { key, barClose: closeIso, messages: council.messages, evidenceHash: council.prompt_accounting?.evidence_hash ?? null, model: council.model ?? null, now });
+    }
     // Z5: the owner's rule version at this decision's time, in its own table (zone_decision_rules; never the record), for
     // the readings and counterfactuals written hours later. ZONE_READINGS "off": nothing. A hold never changes it.
     await recordDecisionRule(ownerEnv, { decisionKey: key, barClose: closeIso, now });
