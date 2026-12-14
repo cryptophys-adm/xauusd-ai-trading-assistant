@@ -63,6 +63,7 @@ import { fetchEffectiveDoctrine, formatDoctrineDirectives } from "./doctrine-con
 import { activeWitnessTuning } from "./witness-tuning.mjs";
 import { collectNexusAnalytics } from "./nexus-analytics.mjs";
 import { quorumDiscountMode, withQuorumDiscount, quorumDiscountStamp } from "./quorum-discount.mjs";
+import { substituteGateMode, substituteGate, SUBSTITUTE_GATE_CHECK } from "./substitute-gate.mjs";
 import { marketStructure } from "./market-structure.mjs";
 import { pineAtr } from "./prophet-r37-oscillator.mjs";
 import { learnedBlock, learnedKnowledgeEnabled } from "./learned-knowledge.mjs";
@@ -1241,7 +1242,7 @@ export function validateCouncil(o) {
  * Pure: the final decision from the council's answer (or null) and the guardrails. The council's
  * BUY or SELL stands only inside the guardrails; without a valid answer the fallback decides.
  */
-export function decide({ answer = null, guards, strategy = null, quorum, minConfidence = MIN_CONFIDENCE, guardConfidence = null }) {
+export function decide({ answer = null, guards, strategy = null, quorum, minConfidence = MIN_CONFIDENCE, guardConfidence = null, substituteGateOn = false }) {
   const pick = (dir) => (dir > 0 ? guards.long : guards.short);
   let source = answer ? "council" : "fallback";
   let stance, confidence, entryType, target, overruled = null, chosen = null, selection = null, softened = null, waived = null;
@@ -1263,6 +1264,8 @@ export function decide({ answer = null, guards, strategy = null, quorum, minConf
     if (!g.allowed) overruled = { by: "guardrail", wanted: stance, failed: g.checks.filter((c) => !c.pass).map((c) => ({ check: c.id, detail: c.detail })) };
     // CONFIDENCE_CALIBRATION_MODE "on" (src/confidence-calibration.mjs): the guard reads the model's calibrated value.
     else if ((isNum(guardConfidence) ? guardConfidence : confidence) < minConfidence) overruled = { by: "guardrail", wanted: stance, failed: [{ check: "confidence", detail: isNum(guardConfidence) ? `calibrated confidence ${Math.round(guardConfidence * 100)}% is below ${Math.round(minConfidence * 100)}%` : `confidence ${Math.round(confidence * 100)}% is below ${Math.round(minConfidence * 100)}%` }] };
+    // COUNCIL_SUBSTITUTE_GATE_MODE "on" (src/substitute-gate.mjs): the floor's substitute, read from the quorum, not the model.
+    else if (substituteGateOn && answer && substituteGate({ stance, quorum })?.would_block) overruled = { by: "guardrail", wanted: stance, failed: [{ check: SUBSTITUTE_GATE_CHECK, detail: substituteGate({ stance, quorum }).reason }] };
     else {
       const minRrr = isNum(g.min_rrr) ? g.min_rrr : MIN_RRR;
       // The council's strategy agent, when it is live and its plan passes the reward guardrail; else the
@@ -2111,7 +2114,7 @@ export function shadowModeDecisions({ loaded, assessment, council = null, env = 
       }
       asked = { ...answer, stance };
     }
-    const d = decide({ answer: asked, guards: a.guards, strategy: loaded?.strategy ?? null, quorum: assessment.quorum, minConfidence: minConfidenceOf(env) });
+    const d = decide({ answer: asked, guards: a.guards, strategy: loaded?.strategy ?? null, quorum: assessment.quorum, minConfidence: minConfidenceOf(env), ...(substituteGateMode(env) === "on" ? { substituteGateOn: true } : {}) });
     let stance = d.stance, reason = d.overruled ? d.overruled.failed.map((f) => f.check).join(",") : null;
     const agent = d.trade ? (d.trade.agent ?? d.trade.strategy ?? DEFAULT_AGENT) : null;
     if (m === "range" && d.trade && !RANGE_GATED_AGENTS.includes(agent)) { stance = "WAIT"; reason = "range_mode_agent"; }
@@ -2243,7 +2246,7 @@ export function atrRangeRatio(bars, barClose) {
  * preference ("engine_plan"). decide() may still hold it (the agents' lean, the arm, the reward, the SMC block): then no
  * levels, and held_by names the check. Returns { list (price-free), levels: { long?, short? } }. Never changes `decision`.
  */
-export function amdCounterfactuals({ guards, strategy = null, quorum, decision, answer = null, exempt = [], minConfidence = MIN_CONFIDENCE, guardConfidence = null }) {
+export function amdCounterfactuals({ guards, strategy = null, quorum, decision, answer = null, exempt = [], minConfidence = MIN_CONFIDENCE, guardConfidence = null, substituteGateOn = false }) {
   const list = [], levels = {};
   for (const { side, kind } of amdCleanSides(guards, exempt)) {
     const stance = side === "long" ? "BUY" : "SELL";
@@ -2257,7 +2260,7 @@ export function amdCounterfactuals({ guards, strategy = null, quorum, decision, 
       if (own) basis = "council";
       try {
         // The council's answer is read as live: its calibrated confidence when CONFIDENCE_CALIBRATION_MODE applied one.
-        const gc = own && isNum(guardConfidence) ? { guardConfidence } : {};
+        const gc = { ...(own && isNum(guardConfidence) ? { guardConfidence } : {}), ...(own && substituteGateOn ? { substituteGateOn } : {}) };
         const r = decide({ answer: own ? answer : { stance, bias: side === "long" ? "BULLISH" : "BEARISH", confidence: minConfidence, entry_type: "limit", target: "tp1", strategy: null }, guards: lifted, strategy, quorum, minConfidence, ...gc });
         t = r.trade ?? null;
         heldBy = r.overruled?.failed?.[0]?.check ?? (t ? null : "no_trade");
@@ -2294,7 +2297,7 @@ export function harmonicNavShadow({ loaded, assessment, council = null, env = nu
     if (preGates) a.guards = withPreGateChecks(a.guards, preGates, "on");
     const answer = council?.answer ?? null;
     const cc = calibration && answer && isNum(answer.confidence) ? calibrateFor(calibration.fits, council?.model ?? null, r2(Math.max(0, Math.min(0.95, answer.confidence)))) : null;
-    const gc = cc && calibration.mode === "on" && cc.applies ? { guardConfidence: cc.calibrated } : {};
+    const gc = { ...(cc && calibration.mode === "on" && cc.applies ? { guardConfidence: cc.calibrated } : {}), ...(substituteGateMode(env) === "on" ? { substituteGateOn: true } : {}) };
     const minConfidence = minConfidenceOf(env);
     const d = decide({ answer, guards: a.guards, strategy, quorum: assessment.quorum, minConfidence, ...gc });
     const live = decide({ answer, guards: assessment.guards, strategy: loaded.strategy ?? null, quorum: assessment.quorum, minConfidence, ...gc });
@@ -2327,7 +2330,7 @@ export function harmonic1mShadow({ loaded, assessment, council = null, env = nul
     if (preGates) a.guards = withPreGateChecks(a.guards, preGates, "on");
     const answer = council?.answer ?? null;
     const cc = calibration && answer && isNum(answer.confidence) ? calibrateFor(calibration.fits, council?.model ?? null, r2(Math.max(0, Math.min(0.95, answer.confidence)))) : null;
-    const gc = cc && calibration.mode === "on" && cc.applies ? { guardConfidence: cc.calibrated } : {};
+    const gc = { ...(cc && calibration.mode === "on" && cc.applies ? { guardConfidence: cc.calibrated } : {}), ...(substituteGateMode(env) === "on" ? { substituteGateOn: true } : {}) };
     const minConfidence = minConfidenceOf(env);
     const d = decide({ answer, guards: a.guards, strategy, quorum: assessment.quorum, minConfidence, ...gc });
     const live = decide({ answer, guards: assessment.guards, strategy: loaded.strategy ?? null, quorum: assessment.quorum, minConfidence, ...gc });
@@ -2350,7 +2353,11 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
   // changes the guard; the recorded confidence stays the raw value.
   const cc = calibration && answer && isNum(answer.confidence) ? calibrateFor(calibration.fits, council?.model ?? null, r2(Math.max(0, Math.min(0.95, answer.confidence)))) : null;
   const ccApplied = Boolean(cc && calibration.mode === "on" && cc.applies);
-  const d = decide({ answer, guards, strategy, quorum, minConfidence: minConfidenceOf(env), ...(ccApplied ? { guardConfidence: cc.calibrated } : {}) });
+  // COUNCIL_SUBSTITUTE_GATE_MODE (src/substitute-gate.mjs): record stamps the verdict on a council BUY or SELL; on holds it.
+  const sgMode = substituteGateMode(env);
+  const sgOn = sgMode === "on";
+  const d = decide({ answer, guards, strategy, quorum, minConfidence: minConfidenceOf(env), ...(ccApplied ? { guardConfidence: cc.calibrated } : {}), ...(sgOn ? { substituteGateOn: true } : {}) });
+  const sgStamp = sgMode !== "off" && answer ? substituteGate({ stance: answer.stance, quorum, confidence: answer.confidence }) : null;
   // PR-RFC2a (src/amd-guard.mjs): the guard's and the corroboration's price-free stamps; absent while their switch is off.
   // MSS_WITNESS_MODE record and on (src/mss-witness.mjs): the per-timeframe readings, the lean and the counterfactual.
   const mw = assessed.mss_witness;
@@ -2396,7 +2403,7 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     shadowChecks: assessed.worn_zone_obstacle.shadow ? { long: (assessed.worn_zone_obstacle.shadow.long?.checks || []).map((c) => ({ id: c.id, pass: c.pass })), short: (assessed.worn_zone_obstacle.shadow.short?.checks || []).map((c) => ({ id: c.id, pass: c.pass })) } : null
   }) : null;
   // AMD_MANIPULATION_GUARD_MODE "on": what each otherwise-clean side would have traded (record only; amdCounterfactuals).
-  const amdCf = assessed.amd_guard?.mode === "on" ? amdCounterfactuals({ guards, strategy, quorum, decision: d, answer, exempt: assessed.amd_guard.exempt ?? [], minConfidence: minConfidenceOf(env), guardConfidence: ccApplied ? cc.calibrated : null }) : null;
+  const amdCf = assessed.amd_guard?.mode === "on" ? amdCounterfactuals({ guards, strategy, quorum, decision: d, answer, exempt: assessed.amd_guard.exempt ?? [], minConfidence: minConfidenceOf(env), guardConfidence: ccApplied ? cc.calibrated : null, substituteGateOn: sgOn }) : null;
   const amdGuard = assessed.amd_guard ? amdGuardRecord({
     mode: assessed.amd_guard.mode, analysis: assessed.amd_guard.analysis, stance: d.stance, overruled: d.overruled,
     ...(amdCf ? { on: { scope: assessed.amd_guard.scope, trend_lean: assessed.amd_guard.trend_lean, exempt: assessed.amd_guard.exempt, would_block_sides: amdCf.list.filter((x) => x.kind === "blocked").map((x) => x.side), counterfactual: amdCf.list } } : {})
@@ -2509,6 +2516,7 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     ...(mssWitness ? { mss_witness: mssWitness } : {}),
     ...(alWitness ? { al_witness: alWitness } : {}),
     ...(quorumDiscount ? { quorum_discount: quorumDiscount } : {}),
+    ...(sgStamp ? { substitute_gate: { ...sgStamp, mode: sgMode } } : {}),
     ...(kls ? { key_level_set: kls } : {}),
     ...(wzo ? { worn_zone_obstacle: wzo } : {}),
     ...(amdCorroboration ? { amd_corroboration: amdCorroboration } : {}),
@@ -2928,7 +2936,7 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
             calls: plan, candleKey: key, statementClose: closeIso, clock, schema: COUNCIL_JSON_SCHEMA, schemaName: "decision_council", maxTokens: COUNCIL_MAX_TOKENS, role: "moderator", deadlineMs: COUNCIL_DEADLINE_MS,
             messagesFor: (_agent, note) => councilMessages(evidence, { learned: [base, note].filter(Boolean).join("\n\n") || null }),
             validate: (o) => validateCouncil(o),
-            toStance: (o) => decide({ answer: o, guards: assessment.guards, strategy: data.strategy ?? null, quorum: assessment.quorum }).stance
+            toStance: (o) => decide({ answer: o, guards: assessment.guards, strategy: data.strategy ?? null, quorum: assessment.quorum, ...(substituteGateMode(env) === "on" ? { substituteGateOn: true } : {}) }).stance
           });
       }]);
     }
