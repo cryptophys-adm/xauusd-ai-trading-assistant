@@ -55,7 +55,9 @@ test("AR-3 the TLDR and the plain-language rewrite are on gemma-4-26b (the text 
   const vars = parseJsonc(read("wrangler.jsonc")).vars;
   assert.equal(stepRole("tldr"), "text");
   assert.deepEqual(roleModels(vars, "text"), { primary: MODELS.GEMMA_4, fallback: MODELS.GPT_OSS_20B });
-  assert.equal(roleModels(vars, "moderator").primary, MODELS.GPT_OSS_120B, "the council and the conclusions stay on gpt-oss-120b");
+  // Owner 2026-12-13 ("lanjutkan, pakai gemma-4-26b"): the council and the conclusions moved to gemma-4, gpt-oss-120b the
+  // fallback (test/moderator-gemma.test.mjs MG-1); the text role here is unchanged and separate from the moderator role.
+  assert.deepEqual(roleModels(vars, "moderator"), { primary: MODELS.GEMMA_4, fallback: MODELS.GPT_OSS_120B }, "the moderator role (MG-1)");
   assert.match(read("src/plain-decision.mjs"), /schemaName: "plain_decision"[\s\S]{0,200}role: "text"/);
   for (const k of ["TEXT_MODEL", "TEXT_FALLBACK_MODEL"]) assert.equal(k in vars, false, `${k}: no new var (no text binding)`);
 });
