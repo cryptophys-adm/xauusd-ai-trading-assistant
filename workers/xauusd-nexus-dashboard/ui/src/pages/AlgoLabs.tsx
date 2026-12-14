@@ -5,7 +5,7 @@
 // the paper ledger, the Omega PM shadow (#/algo-labs/pm-shadow lands there), and the supporting analysis (order-block
 // volume by pattern, targets above and below, market noise now), collapsed. Nothing here places an order or reaches the
 // decision engine or Omega; this file writes nothing (the rack's switch change is its own, in the component).
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import clsx from "clsx";
 import type { Time } from "lightweight-charts";
 import { CandlestickChart, ChevronRight, FlaskConical, Radio } from "lucide-react";
@@ -674,7 +674,7 @@ function Support({ id, title, icon, badge, summary, open, onToggle, children }: 
  * tempatkan paling atas"): the same panel, layer chips, overlays with their labels, plan lines and footer, verbatim
  * from the page before #954, at the top of the page.
  */
-function AlgoChartPanel({ data, poll, tick, bars }: { data: any; poll?: Poll; tick: AlgoTick | null; bars: IntelBar[] }) {
+const AlgoChartPanel = memo(function AlgoChartPanel({ data, poll, hasTick, bars }: { data: any; poll?: Poll; hasTick: boolean; bars: IntelBar[] }) {
   const [layers, setLayers] = useState<Set<AlgoLayer>>(
     () => new Set<AlgoLayer>(["ob", "amd", "orb", "harmonics", "patterns", "pools", "targets", "plan"]),
   );
@@ -699,7 +699,8 @@ function AlgoChartPanel({ data, poll, tick, bars }: { data: any; poll?: Poll; ti
     <>
       {/* Row 2: Interactive 5m Algo Labs Chart */}
       <Panel
-        title={`Algo Labs Chart · 5m (${bars.length} closed bars${tick ? " + live forming bar" : ""})`}
+        className="backdrop-blur-none bg-obsidian-panel/95 [contain:layout_paint]"
+        title={`Algo Labs Chart · 5m (${bars.length} closed bars${hasTick ? " + live forming bar" : ""})`}
         icon={<CandlestickChart className="h-3.5 w-3.5 text-ok" />}
         right={
           <div className="flex flex-wrap items-center gap-1.5">
@@ -749,7 +750,7 @@ function AlgoChartPanel({ data, poll, tick, bars }: { data: any; poll?: Poll; ti
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
           <span>
             Last closed 5m bar: <span className="mono text-fg-2">{lastCloseLabel}</span>
-            {tick ? <span className="ml-2 text-ok">· forming 5m bar updates live (signals evaluate on closed bars only)</span> : null}
+            {hasTick ? <span className="ml-2 text-ok">· forming 5m bar updates live (signals evaluate on closed bars only)</span> : null}
           </span>
           <div className="flex flex-wrap items-center gap-2">
             <span>
@@ -777,7 +778,7 @@ function AlgoChartPanel({ data, poll, tick, bars }: { data: any; poll?: Poll; ti
       </Panel>
     </>
   );
-}
+}, (a, b) => a.data === b.data && a.bars === b.bars && a.hasTick === b.hasTick && a.poll?.error === b.poll?.error && a.poll?.stale === b.poll?.stale && a.poll?.loading === b.poll?.loading);
 
 function ObBody({ data }: { data: any }) {
   return (
@@ -1033,7 +1034,7 @@ export function AlgoLabsView({ data, poll, tick = null, tickLive = false, now = 
     <Page heading={heading}>
       {tab === "cockpit" ? (
         <div role="tabpanel" id="al-panel-cockpit" aria-labelledby="al-tab-cockpit" className="flex flex-col gap-4">
-          <AlgoChartPanel data={data} poll={poll} tick={tick} bars={bars} />
+          <AlgoChartPanel data={data} poll={poll} hasTick={tick != null} bars={bars} />
           <AlgoCockpit data={data} tickAgeS={tickAgeS} liveR={liveR} fs={fs} />
         </div>
       ) : (
