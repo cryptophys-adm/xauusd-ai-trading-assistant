@@ -1,4 +1,4 @@
-// GET /api/chart-patterns (Track B, B9): the Nexus Chart patterns page's read of the Projection Agent's chart patterns
+// GET /api/chart-patterns (Track B, B9): the Nexus Chart patterns page's read of the chart patterns
 // (src/chart-patterns.mjs detectPatterns, as the Key Level Agent runs it), cryptophys.chart-patterns-view.v1. Nexus only
 // (behind Cloudflare Access): one of the few read routes that carry prices, and every price here is the TradingView
 // feed's (OANDA:XAUUSD closed bars, `scale.prices` "feed"): the bars, the pattern lines and targets, the key zones and
@@ -6,23 +6,20 @@
 //
 //   reads    the strategy memo (readStrategyMemo: key_levels.patterns and zones, price, atr_h1), KV the feed's
 //            15m/1h/4h/1D series, chart-patterns:calibration:v1 (readPatternCalibration), decision-engine:latest;
-//            D1 SELECTs of engine_decisions (the decision when KV has none, and ?history), outcome_scores (the
-//            Projection Agent's seat). A table that does not exist yet reads as empty ("no such table" gives []).
+//            D1 SELECTs of engine_decisions (the decision when KV has none, and ?history). A table that does not
+//            exist yet reads as empty ("no such table" gives []).
 //   never    a write, a DDL statement, readLatestDecision/readDecisions/readAllocationEvents (they run DDL),
 //            scorecards() (it runs DDL and writes a snapshot); an account, login, server or identity key.
 //   TP1-KZ2  a pattern's measured target is only ever the far target (`far_target`, `target_up`/`target_down`,
 //            `far_targets`): no key of this view is called `target`, and a plan's tp1/tp2 are the plan's own (post
 //            TP1-KZ2: TP1 at the key zone, the measured target TP2 or named in tp2_note).
-//   later    held, breakout_bars_ago, bars_since_breakout, horizon_bars, bars_left (A10/A12), seat.horizon_bars and a
-//            seat judged on "horizon" (A12), patterns[].plan.reach (a later PR) are null until those merge.
-import { detectPatterns, patternInfo } from "./chart-patterns.mjs";
+//   later    held, breakout_bars_ago, bars_since_breakout, horizon_bars, bars_left (A10/A12) and patterns[].plan.reach
+//            (a later PR) are null until those merge.
+import { detectPatterns, patternInfo, chartPatternsMode } from "./chart-patterns.mjs";
 import { detectHarmonicPatterns, harmonicReading, harmonicPatternsMode, HARMONIC_VIEW_BARS } from "./harmonic-patterns.mjs";
-import { chartPatternsMode } from "./projection-agent.mjs";
 import { readPatternCalibration, patternCalibrationMode } from "./pattern-calibration.mjs";
 import { atr } from "./strategy-engine.mjs";
 import { DECISION_LATEST_KEY } from "./decision-engine.mjs";
-import { SCORING, SCORING_VERSION } from "./outcome-scoring.mjs";
-import { reputationOf, ROOM_TIMEFRAME, REPUTATION_DAYS } from "./reputation.mjs";
 
 export const CHART_PATTERNS_VIEW_SCHEMA = "cryptophys.chart-patterns-view.v1";
 /** The bars of each chart: the detector's own window (the strategy's last 60 closed bars), so start_bar/end_bar index them. */
@@ -48,8 +45,6 @@ export function buildHarmonicPatternsSection(seriesByTf, mode = "record") {
 /** ?history: the default and the most decisions' pattern snapshots. */
 export const HISTORY_DEFAULT = 0;
 export const HISTORY_MAX = 24;
-/** The Projection Agent's seat in the rooms, scored as "agent:projection" (src/outcome-scoring.mjs). */
-export const PROJECTION_SUBJECT = "agent:projection";
 /** The charts: the Key Level Agent's timeframe keys, their label, series and bar length. */
 export const VIEW_CHARTS = Object.freeze([
   Object.freeze({ tf: "15", label: "15m", interval: "15m", interval_s: 900 }),
@@ -180,26 +175,6 @@ export function viewCalibration(cal) {
   };
 }
 
-/** Pure: the seat's card of one room from grouped outcome_scores rows ({ stance, result, n, brier_sum, brier_n }). */
-export function seatRoom(timeframe, rows) {
-  const card = { n: 0, directional: { n: 0, hit: 0, miss: 0, neutral: 0 }, wait: { n: 0, hit: 0, missed_opportunity: 0 } };
-  let bs = 0, bn = 0;
-  for (const r of rows) {
-    const n = Number(r.n) || 0;
-    card.n += n;
-    const box = r.stance === "WAIT" ? card.wait : card.directional;
-    box.n += n;
-    if (r.result in box) box[r.result] += n;
-    if (finite(Number(r.brier_sum)) && Number(r.brier_n) > 0) { bs += Number(r.brier_sum); bn += Number(r.brier_n); }
-  }
-  const rate = (a, b) => (b > 0 ? Math.round((a / b) * 1000) / 1000 : null);
-  card.directional.hit_rate = rate(card.directional.hit, card.directional.hit + card.directional.miss);
-  card.wait.accuracy = rate(card.wait.hit, card.wait.n);
-  card.brier = bn ? Math.round((bs / bn) * 1000) / 1000 : null;
-  const rep = reputationOf(card);
-  return { timeframe, n: card.n, directional: card.directional, wait: card.wait, brier: card.brier, reputation: { decisive: rep.decisive, accuracy: rep.accuracy, shrunk: rep.shrunk, weight: rep.weight } };
-}
-
 /**
  * The view (cryptophys.chart-patterns-view.v1). `strategy` is the shared memo (readStrategyMemo), or null: the
  * patterns are then detected here on the same bars (no event patterns: those need the release history). `history`
@@ -245,15 +220,6 @@ export async function readChartPatternsView(env, { now = Date.now(), strategy = 
   const zones = Array.isArray(strategy?.key_levels?.zones) ? strategy.key_levels.zones : null;
   const patterns = found.filter((p) => p && typeof p.id === "string" && LABEL[String(p.tf)]).map((p) => viewPattern(p, { calibration, zones, plans: record?.strategy_plans ?? null }));
 
-  // The Projection Agent's seat: its scored stances per room over the reputation window (outcome_scores, SELECT only).
-  const since = new Date(now - REPUTATION_DAYS * 86_400_000).toISOString();
-  const scored = await select(db, "SELECT timeframe, stance, result, COUNT(*) AS n, SUM(brier) AS brier_sum, COUNT(brier) AS brier_n FROM outcome_scores WHERE subject = ? AND statement_close >= ? AND scoring_version = ? GROUP BY timeframe, stance, result", PROJECTION_SUBJECT, since, SCORING_VERSION);
-  const seat = {
-    rooms: Object.fromEntries(Object.entries(ROOM_TIMEFRAME).map(([room, tf]) => [room, seatRoom(tf, scored.filter((r) => String(r.timeframe) === tf))])),
-    judged_on: "bar", horizon_bars: null,
-    scoring: { version: SCORING_VERSION, candles: SCORING.horizon, threshold_atr: SCORING.thresholdAtr, window_days: REPUTATION_DAYS }
-  };
-
   // ?history: the newest decisions' pattern snapshots as the decision record kept them (chart_patterns).
   const n = historyParam(history);
   const historyRows = n ? (await select(db, "SELECT decision_key, bar_close, stance, json_extract(decision_json, '$.trade.agent') AS trade_agent, json_extract(decision_json, '$.chart_patterns') AS chart_patterns FROM engine_decisions ORDER BY bar_close DESC LIMIT ?", n)).map((r) => ({
@@ -272,7 +238,7 @@ export async function readChartPatternsView(env, { now = Date.now(), strategy = 
     decision, charts, patterns,
     far_targets: farTargets(patterns, { price, atrH1 }),
     calibration: viewCalibration(calibration),
-    seat, history: historyRows,
+    history: historyRows,
     ...(harmonicMode !== "off" ? { harmonic_patterns: buildHarmonicPatternsSection(harmonicBars, harmonicMode) } : {})
   };
 }

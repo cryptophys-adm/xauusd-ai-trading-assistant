@@ -31,7 +31,7 @@ import { resolveAgentVetoRule, migrateAgentVetoOwner, runAgentVetoRevert, AGENT_
 import { zonePriorityMode, zoneAheadMode, keyLevelZoneTypesMode, zoneAimOffMode, zoneAimTpMode, zoneSourcesOffMode, sdLevelsMode, ZONE_AIM_TOKENS, ZONE_SOURCES, ZONE_AHEAD_MODES } from "../src/zone-types.mjs";
 import { entryZoneMode, tp1KeyZoneMode, tp1MinROf, STRATEGY_VETO_IDS, vetoesOff } from "../src/strategy-engine.mjs";
 import { zoneReadingsMode } from "../src/zone-readings.mjs";
-import { chartPatternsMode } from "../src/projection-agent.mjs";
+import { chartPatternsMode } from "../src/chart-patterns.mjs";
 import { gridAdaptMode } from "../src/grid-adapt.mjs";
 import { roomBreakoutWaiveOf } from "../src/room-waive.mjs";
 import { freshPatternModeOf } from "../src/fresh-pattern.mjs";

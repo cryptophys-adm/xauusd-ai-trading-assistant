@@ -34,7 +34,7 @@ import { harmonicNavInputs, navTargetLevels } from "./harmonic-nav.mjs";
 import { harmonic1mInputs, harmonic1mLevels, harmonic1mPrzMode } from "./harmonic-1m-prz.mjs";
 import { readLiquidityState, liquidityConditionsOn } from "./liquidity-lens.mjs";
 import { readLensState, lensKnobs } from "./lens-policy.mjs";
-import { chartPatternsMode } from "./projection-agent.mjs";
+import { chartPatternsMode } from "./chart-patterns.mjs";
 import { readPatternCalibration } from "./pattern-calibration.mjs";
 import { eventRisk, eventCaution, gatedEvents } from "./econ-calendar.mjs";
 import { recentReleases } from "./econ-releases.mjs";
@@ -862,7 +862,7 @@ export async function brokerLiquidityInputs(env, { now = Date.now() } = {}) {
   return liquidityConditionsOn(state, knobs, now) ? { levels: state.levels_feed, at_ms: state.at_ms } : null;
 }
 
-/** The Projection Agent's chart patterns: CHART_PATTERNS_MODE = "on" (default) | "off" (src/projection-agent.mjs). */
+/** The chart patterns: CHART_PATTERNS_MODE = "on" (default) | "off" (src/chart-patterns.mjs). */
 export { chartPatternsMode };
 
 /** The mode readStrategy builds in: the configured TRADING_MODE (the server's pin), else KV trading:mode, else intraday. */

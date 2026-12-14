@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { CandlestickChart, Cpu, Info, LineChart, Puzzle, Shapes } from "lucide-react";
+import { CandlestickChart, Info, LineChart, Puzzle, Shapes } from "lucide-react";
 import clsx from "clsx";
 import { Badge, Empty, Panel, PollBody } from "../components/ui";
 import SwitchCard from "../components/SwitchCard";
@@ -10,21 +10,21 @@ import { usePoll, type Poll } from "../lib/usePoll";
 import { PLAN_TICK_MS, localNow, markKey, planMark } from "../lib/pollState";
 import { T, rgba, type Tone } from "../lib/tokens";
 import {
-  CHART_PATTERNS_READS, PATTERN_BREAKER_MIN, RECORD_RULES, SEAT_RULES, TF_KEYS, TF_LABEL, TF_ROOM, ageText, arr, atrFrom, clockPair, intelGet,
+  CHART_PATTERNS_READS, PATTERN_BREAKER_MIN, RECORD_RULES, TF_KEYS, TF_LABEL, ageText, arr, atrFrom, clockPair, intelGet,
   marketClosedAt, nextOpenMs, num, nyClock, obj, openText, pc, price, priceRange, signed, snapToCandle, str, tfKey, words, type TfKey
 } from "../lib/intel";
 import { PATTERN_AGENT_CHARTS, agentLabel, planNotes } from "../lib/patternRules";
 
 // Chart patterns (Intelligence, Track C3; owner 2026-11-22: "ketiganya dibuat panel visualisasi sendiri terpisah dalam
-// Intelligence"), as the owner-approved mockup: the Projection Agent's chart patterns on the 15m, 1H, 4H and 1D charts,
-// their measured record, its seat in the rooms and the pattern agents that trade them. Read-only. Three reads, each
-// polled once (lib/intel.ts CHART_PATTERNS_READS, GET only): /api/chart-patterns (cryptophys.chart-patterns-view.v1,
-// backend B9: the candles are its own 60 closed bars per chart and "armed" is its decision.trade_agent), the strategy
-// agents (/api/strategy-agents) and the neuron allocation (/api/neuron-allocation, the seat per room).
+// Intelligence"), as the owner-approved mockup: the chart patterns on the 15m, 1H, 4H and 1D charts, their measured
+// record and the pattern agents that trade them. Read-only. Two reads, each polled once (lib/intel.ts
+// CHART_PATTERNS_READS, GET only): /api/chart-patterns (cryptophys.chart-patterns-view.v1, backend B9: the candles are
+// its own 60 closed bars per chart and "armed" is its decision.trade_agent) and the strategy agents
+// (/api/strategy-agents). The Projection Agent's seat panel left with the agent (owner 2026-12-14: it left every room).
 //
 // PatternsView is pure and null-safe (the page render check renders it over test/fixtures/nexus-intel/chart-patterns.json
 // and its variants). A field a later backend PR fills (held, breakout_bars_ago, bars_since_breakout, horizon_bars,
-// bars_left, seat.horizon_bars, plan.reach) is null until then and shows an Empty "Filled by a later backend PR",
+// bars_left, plan.reach) is null until then and shows an Empty "Filled by a later backend PR",
 // never an error.
 //
 // Prices: every one is the feed's (scale.prices "feed") and says so. TP1-KZ2: a pattern's measured target is a far
@@ -194,7 +194,7 @@ function Heading({ chips }: { chips?: ReactNode }) {
     <div className="flex flex-col gap-2.5">
       <div className="flex flex-wrap items-center gap-2.5">
         <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg"><Shapes className="h-[18px] w-[18px] text-cyan-300" />Chart Patterns</h1>
-        <span className="text-[11px] text-muted">Technical · Projection Agent · 15m, 1H, 4H, 1D</span>
+        <span className="text-[11px] text-muted">Technical · chart patterns · 15m, 1H, 4H, 1D</span>
       </div>
       {chips ? <div className="flex flex-wrap items-center gap-1.5">{chips}</div> : null}
       <div className="flex items-start gap-2 text-[12px] leading-normal text-fg-2"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-fg-2" aria-hidden="true" />A plan&apos;s TP1 is the nearest key zone at 1R or more; its TP2 is the measured target when that lies beyond TP1.</div>
@@ -429,7 +429,7 @@ function PatternsPanel({ d, tf, agents, poll }: { d: any; tf: TfKey; agents: any
   if (!pats.length) {
     return (
       <Panel title="Patterns on this chart" icon={<Shapes className="h-3.5 w-3.5 text-cyan-300" />} poll={poll} right={right}>
-        <Empty when={`The Projection Agent finds none in the chart's last ${n} closed bars; it reads them again at each close.`}>No pattern on the {TF_LABEL[tf]} chart</Empty>
+        <Empty when={`The pattern detector finds none in the chart's last ${n} closed bars; it reads them again at each close.`}>No pattern on the {TF_LABEL[tf]} chart</Empty>
       </Panel>
     );
   }
@@ -564,68 +564,6 @@ function RecordPanel({ d, poll }: { d: any; poll?: Poll }) {
   );
 }
 
-// ---------------------------------------------------------------- panel: the Projection Agent's seat
-
-/** The seat of each room from /api/neuron-allocation: shadow where the Projection Agent is benched, live where it sits. */
-export function seatOf(alloc: any, room: string): "live" | "shadow" | "not seated" | null {
-  const a = arr(alloc?.agents).find((x) => x?.agent === "projection");
-  if (!a) return null;
-  if (arr(a.shadow_rooms).includes(room)) return "shadow";
-  return arr(a.rooms).includes(room) ? "live" : "not seated";
-}
-
-function SeatPanel({ d, alloc, poll }: { d: any; alloc: any; poll?: Poll }) {
-  const rules = obj(alloc?.rules);
-  const demote = num(rules?.demote_below) ? rules!.demote_below : SEAT_RULES.demote_below;
-  const promote = num(rules?.promote_at) ? rules!.promote_at : SEAT_RULES.promote_at;
-  const min = num(rules?.min_scored) ? rules!.min_scored : SEAT_RULES.min_scored;
-  const seat = obj(d?.seat);
-  const horizon = num(seat?.horizon_bars) ? seat!.horizon_bars : null;
-  const candles = num(seat?.scoring?.candles) ? seat!.scoring.candles : null;
-  const days = num(seat?.scoring?.window_days) ? seat!.scoring.window_days : 30;
-  const cols = "grid grid-cols-[40px_70px_minmax(0,1fr)_40px_74px] items-center gap-2";
-  const tick = (v: number) => <span className="absolute -bottom-[3px] -top-[3px] w-[1.5px] bg-fg" style={{ left: `${v * 100}%` }} />;
-  return (
-    <Panel title="Projection seat" icon={<Cpu className="h-3.5 w-3.5 text-cyan-300" />} poll={poll} className="h-full"
-      right={<Badge tone="plain">{horizon != null ? `judged on its horizon (${horizon} bars)` : candles != null ? `judged on ${candles} bars` : "judged per bar"}</Badge>}>
-      <div className="flex flex-col gap-2.5">
-        {!seat ? <Empty when="The outcome scoring writes it as each room's calls resolve.">No seat record yet</Empty> : (
-          <div>
-            <div className={clsx(cols, "border-b border-white/10 pb-1.5 text-[11px] text-muted")}>
-              <span>Room</span><span>Seat</span>
-              <span className="relative block h-3.5"><span className="absolute -translate-x-full pr-[3px]" style={{ left: `${demote * 100}%` }}>{pc(demote)}</span><span className="absolute pl-[3px]" style={{ left: `${promote * 100}%` }}>{pc(promote)}</span></span>
-              <span className="text-right">Hit rate</span><span className="text-right">Scored</span>
-            </div>
-            {TF_KEYS.map((tf) => {
-              const room = TF_ROOM[tf], r = obj(seat.rooms?.[room]);
-              const dl = obj(r?.directional);
-              const scored = (num(dl?.hit) ? dl!.hit : 0) + (num(dl?.miss) ? dl!.miss : 0);
-              const rate = num(dl?.hit_rate) ? dl!.hit_rate : null;
-              const st = seatOf(alloc, room);
-              const tone: Tone = st === "live" ? "ok" : st === "shadow" ? "shadow" : "off";
-              return (
-                <div key={room} className={clsx(cols, "border-b border-white/5 py-[7px]")}>
-                  <span className="mono text-[12px] text-fg">{room}</span>
-                  <span>{st ? <Badge tone={tone}>{st}</Badge> : <Muted>—</Muted>}</span>
-                  <span aria-hidden="true" className="relative block h-2 rounded-full bg-white/6">
-                    {rate != null ? <span className={clsx("absolute inset-y-0 left-0 rounded-full", tone === "shadow" ? "bg-ghost-fill/80" : "bg-ok-fill/80")} style={{ width: `${Math.min(1, rate) * 100}%` }} /> : null}
-                    {tick(demote)}{tick(promote)}
-                  </span>
-                  <span className="mono text-right text-[12px] text-fg">{pc(rate)}</span>
-                  <span className={clsx("mono text-right text-[12px]", scored < min ? "text-late" : "text-slate-300")}>n {scored} / {min}</span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-        {horizon == null ? <Empty when={LATER}>No horizon for the seat yet</Empty> : null}
-        <Note>Directional calls, last {days} days. To shadow below {pc(demote)} from {min} scored; back to live at {pc(promote)}. Hit rate from /api/chart-patterns, seat from /api/neuron-allocation.</Note>
-        <a href="/#/neurons" className="inline-flex min-h-8 items-center gap-1.5 self-start text-[12px] font-medium text-cyan-300 hover:text-cyan-200">Neuron Budget</a>
-      </div>
-    </Panel>
-  );
-}
-
 // ---------------------------------------------------------------- panel: pattern agents
 
 /** The pattern agents of /api/strategy-agents (the eight families and inside the pattern), live first. */
@@ -718,7 +656,7 @@ function AgentsPanel({ d, agents, poll }: { d: any; agents: any; poll?: Poll }) 
 
 // ---------------------------------------------------------------- the view
 
-export type Polls = { patterns?: Poll; agents?: Poll; seat?: Poll };
+export type Polls = { patterns?: Poll; agents?: Poll };
 
 function Page({ heading, switches, children }: { heading: ReactNode; switches?: ReactNode; children: ReactNode }) {
   return <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">{heading}{switches}{children}</div>;
@@ -743,15 +681,15 @@ function MarketClosed({ now }: { now: number }) {
  * (the page render check). `now` is the wall clock; `mark` is the view read's planMark (stale: the lines dimmed, their
  * labels kept readable with " · stale 7m"; past 2 hours hidden); `tf` the chart shown (default: the plan's chart).
  */
-export function PatternsView({ d, agents = null, alloc = null, now = Date.now(), mark = LIVE, polls = {}, tf, onTab, switches }: {
-  d: any; agents?: any; alloc?: any; now?: number; mark?: Mark; polls?: Polls; tf?: TfKey | null; onTab?: (tf: TfKey) => void; switches?: ReactNode;
+export function PatternsView({ d, agents = null, now = Date.now(), mark = LIVE, polls = {}, tf, onTab, switches }: {
+  d: any; agents?: any; now?: number; mark?: Mark; polls?: Polls; tf?: TfKey | null; onTab?: (tf: TfKey) => void; switches?: ReactNode;
 }) {
   if (!patternsReady(d)) {
     return (
       <Page heading={<Heading />} switches={switches}>
         <Panel title="Chart patterns" icon={<Shapes className="h-3.5 w-3.5 text-cyan-300" />}>
           {intelViewsOff(d) ? <Empty when="The Intelligence views are off on the AI Worker.">intel_views_off</Empty>
-            : <Empty when="The Projection Agent's patterns are read at each 15m close.">No chart patterns view yet</Empty>}
+            : <Empty when="The chart patterns are read at each 15m close.">No chart patterns view yet</Empty>}
         </Panel>
       </Page>
     );
@@ -763,7 +701,7 @@ export function PatternsView({ d, agents = null, alloc = null, now = Date.now(),
       {marketClosedAt(now) ? <MarketClosed now={now} /> : null}
       {off ? (
         <Panel title="Chart patterns" icon={<Shapes className="h-3.5 w-3.5 text-cyan-300" />}>
-          <Empty when="Switched off by the owner: the Projection Agent reads no chart pattern. Its projection levels stay.">Chart patterns off</Empty>
+          <Empty when="Switched off by the owner: no chart pattern is read.">Chart patterns off</Empty>
         </Panel>
       ) : (
         <>
@@ -771,10 +709,7 @@ export function PatternsView({ d, agents = null, alloc = null, now = Date.now(),
           <PatternsPanel d={d} tf={shown} agents={agents} poll={polls.patterns} />
         </>
       )}
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
-        <div className="min-w-0"><RecordPanel d={d} poll={polls.patterns} /></div>
-        <div className="min-w-0"><SeatPanel d={d} alloc={alloc} poll={polls.seat} /></div>
-      </div>
+      <RecordPanel d={d} poll={polls.patterns} />
       <AgentsPanel d={d} agents={agents} poll={polls.agents} />
     </Page>
   );
@@ -789,7 +724,7 @@ export function PatternsUnread({ poll, switches }: { poll: Poll; switches?: Reac
   return (
     <Page heading={<Heading />} switches={switches}>
       <Panel title="Chart patterns" icon={<Shapes className="h-3.5 w-3.5 text-cyan-300" />} poll={poll}>
-        <PollBody poll={poll} skeleton={4} empty={<Empty when="The Projection Agent's patterns are read at each 15m close.">No chart patterns view yet</Empty>}>{null}</PollBody>
+        <PollBody poll={poll} skeleton={4} empty={<Empty when="The chart patterns are read at each 15m close.">No chart patterns view yet</Empty>}>{null}</PollBody>
       </Panel>
     </Page>
   );
@@ -802,7 +737,6 @@ export default function Patterns() {
   // One poll per read (GET only, lib/intel.ts CHART_PATTERNS_READS): the page's only requests.
   const patterns = usePoll(() => intelGet(R, "patterns"), R.patterns.everyMs);
   const agents = usePoll(() => intelGet(R, "agents"), R.agents.everyMs);
-  const seat = usePoll(() => intelGet(R, "seat"), R.seat.everyMs);
   const [tf, setTf] = useState<TfKey | null>(null);
   // The view read's planMark (as the War Room chart's plan): dimmed with " · stale 7m" while stale, hidden past 2 hours.
   // A 1 s clock renders only when the mark changes; the market clock and the ages follow a 15 s wall clock.
@@ -824,5 +758,5 @@ export default function Patterns() {
   // as functions, so the page root stays one Page and the card is not remounted when the first answer lands.
   const switches = <SwitchCard page="patterns" id="patterns-switches" title="Switches" />;
   if (patterns.data == null) return PatternsUnread({ poll: patterns, switches });
-  return PatternsView({ d: patterns.data, agents: agents.data, alloc: seat.data, now, mark: stableMark, polls: { patterns, agents, seat }, tf, onTab: setTf, switches });
+  return PatternsView({ d: patterns.data, agents: agents.data, now, mark: stableMark, polls: { patterns, agents }, tf, onTab: setTf, switches });
 }

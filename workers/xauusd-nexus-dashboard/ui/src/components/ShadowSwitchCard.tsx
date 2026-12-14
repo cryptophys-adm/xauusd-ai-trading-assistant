@@ -4,8 +4,9 @@ import { Dot } from "./ui";
 
 /**
  * The shadow kill switch (owner 2026-11-14: "berikan kill switch untuk mode shadow jika ternyata biaya
- * membengkak"). One switch for every shadow path that calls a model: the metric-format arm, the learned notes
- * under test and a benched agent's answer beside its room. Off, the live rooms and decisions go on. The cost
+ * membengkak"). Since 2026-12-14 it gates one shadow path that calls a model: the learned notes under test
+ * (src/shadow-knowledge.mjs: the 15m War Room, the 1H room, the council). The metric-format arm is gone, and benched
+ * agents no longer answer in shadow (the allocation is frozen). Off, the live rooms and decisions go on. The cost
  * breaker turns it off by itself once today's shadow calls pass the daily neuron budget; it stays off until a
  * person turns it on. Read and changed through Omega's API (Cloudflare Access; a person, same origin, a
  * reason); every change is audited and sent to Telegram.
@@ -40,8 +41,8 @@ const k = (n?: number) => (typeof n === "number" ? n.toLocaleString("en-US") : "
 const SOURCE_NAMES: Record<string, string> = {
   "shadow:metric_opening": "Metric format (openings)",
   "shadow:metric_rebuttal": "Metric format (rebuttals)",
-  "shadow:war_room_opening": "15m room (notes / benched)",
-  "shadow:tf_room_opening": "1H-D1 rooms (notes / benched)",
+  "shadow:war_room_opening": "15m room (notes under test)",
+  "shadow:tf_room_opening": "1H-D1 rooms (notes under test)",
   "shadow:decision_council": "Council (notes)",
 };
 
@@ -110,7 +111,7 @@ export default function ShadowSwitchCard() {
               ))}
             </div>
           ) : null}
-          <div className="text-[10.5px] text-slate-500">Off stops every shadow model call (metric format, notes under test, benched agents' turns). Live rooms and decisions are not affected; benched agents stay benched and their record pauses.</div>
+          <div className="text-[10.5px] text-slate-500">Off stops the shadow model calls of the learned notes under test. Live rooms and decisions are not affected.</div>
           {state.can_control ? (
             editing ? (
               <div className="space-y-1.5">

@@ -19,11 +19,6 @@
         "role": "price action only: the closed 15m candles"
       },
       {
-        "id": "projection",
-        "name": "Projection Agent",
-        "role": "where a move projects on the 15m chart: Fibonacci, the probability cone, trendlines and the chart patterns, each pattern with its record on gold"
-      },
-      {
         "id": "m15",
         "name": "15m Desk",
         "role": "the local Prophet (signal, direction, structure, trade management) and GMI computation of the 15m candle that just closed: this timeframe's own signal"
@@ -51,7 +46,7 @@
     "terminal": false,
     "messages": [
       {
-        "id": 39,
+        "id": 38,
         "round": "position",
         "seat": "risk",
         "stance": "oppose",
@@ -65,10 +60,10 @@
         "ms": 1795868520000,
         "name": "Risk Manager",
         "at": "2026-11-28T12:22:00.000Z",
-        "ev_ref": "ev:xauusd/council_messages/39"
+        "ev_ref": "ev:xauusd/council_messages/38"
       },
       {
-        "id": 40,
+        "id": 39,
         "round": "position",
         "seat": "technical",
         "stance": "support",
@@ -81,10 +76,10 @@
         "ms": 1795868580000,
         "name": "Technical Analyst",
         "at": "2026-11-28T12:23:00.000Z",
-        "ev_ref": "ev:xauusd/council_messages/40"
+        "ev_ref": "ev:xauusd/council_messages/39"
       },
       {
-        "id": 41,
+        "id": 40,
         "round": "position",
         "seat": "projection",
         "stance": "amend",
@@ -98,10 +93,10 @@
         "ms": 1795868640000,
         "name": "Projection Agent",
         "at": "2026-11-28T12:24:00.000Z",
-        "ev_ref": "ev:xauusd/council_messages/41"
+        "ev_ref": "ev:xauusd/council_messages/40"
       },
       {
-        "id": 42,
+        "id": 41,
         "round": "position",
         "seat": "m15",
         "stance": "support",
@@ -114,10 +109,10 @@
         "ms": 1795868700000,
         "name": "15m Desk",
         "at": "2026-11-28T12:25:00.000Z",
-        "ev_ref": "ev:xauusd/council_messages/42"
+        "ev_ref": "ev:xauusd/council_messages/41"
       },
       {
-        "id": 43,
+        "id": 42,
         "round": "position",
         "seat": "trade_management",
         "stance": "abstain",
@@ -128,10 +123,10 @@
         "ms": 1795868760000,
         "name": "Trade Management",
         "at": "2026-11-28T12:26:00.000Z",
-        "ev_ref": "ev:xauusd/council_messages/43"
+        "ev_ref": "ev:xauusd/council_messages/42"
       },
       {
-        "id": 44,
+        "id": 43,
         "round": "rebuttal",
         "seat": "risk",
         "stance": "oppose",
@@ -146,10 +141,10 @@
         "ms": 1795869060000,
         "name": "Risk Manager",
         "at": "2026-11-28T12:31:00.000Z",
-        "ev_ref": "ev:xauusd/council_messages/44"
+        "ev_ref": "ev:xauusd/council_messages/43"
       },
       {
-        "id": 45,
+        "id": 44,
         "round": "rebuttal",
         "seat": "technical",
         "stance": "support",
@@ -164,7 +159,7 @@
         "ms": 1795869120000,
         "name": "Technical Analyst",
         "at": "2026-11-28T12:32:00.000Z",
-        "ev_ref": "ev:xauusd/council_messages/45"
+        "ev_ref": "ev:xauusd/council_messages/44"
       }
     ],
     "ev_ref": "ev:xauusd/council_sessions/cfc_mx0dn3mo_ntco03"

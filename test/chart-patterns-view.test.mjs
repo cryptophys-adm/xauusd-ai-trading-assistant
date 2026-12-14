@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
-import { readChartPatternsView, historyParam, farTargets, viewCalibration, seatRoom, patternPlan, CHART_PATTERNS_VIEW_SCHEMA, VIEW_CHART_BARS, HISTORY_MAX } from "../src/chart-patterns-view.mjs";
+import { readChartPatternsView, historyParam, farTargets, viewCalibration, patternPlan, CHART_PATTERNS_VIEW_SCHEMA, VIEW_CHART_BARS, HISTORY_MAX } from "../src/chart-patterns-view.mjs";
 import { seedChartPatternsEnv, STRATEGY, TRADED, INSIDE, NOW, d1, kv } from "./support/chart-patterns-view-seed.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -45,7 +45,7 @@ test("CPV1. the fixture is the view's answer: keys and types, every chart, the p
   sameShape(v, main);
   assert.equal(main.schema, CHART_PATTERNS_VIEW_SCHEMA);
   assert.equal(main.schema, "cryptophys.chart-patterns-view.v1");
-  assert.deepEqual(Object.keys(main), ["status", "schema", "mode", "calibration_mode", "scale", "price", "atr_h1", "decision", "charts", "patterns", "far_targets", "calibration", "seat", "history"]);
+  assert.deepEqual(Object.keys(main), ["status", "schema", "mode", "calibration_mode", "scale", "price", "atr_h1", "decision", "charts", "patterns", "far_targets", "calibration", "history"]);
   assert.deepEqual([main.mode, main.calibration_mode, main.scale], ["on", "auto", { prices: "feed", symbol: "OANDA:XAUUSD" }]);
   assert.deepEqual(Object.keys(main.decision).sort(), ["bar_close", "council_strategy", "decision_key", "trade_agent"]);
   assert.deepEqual([main.decision.trade_agent, main.decision.council_strategy], ["pattern_lines", "pattern_lines"]);
@@ -79,9 +79,8 @@ test("CPV1. the fixture is the view's answer: keys and types, every chart, the p
   const lines = planned.find((p) => p.plan.agent === "pattern_lines").plan, inside = planned.find((p) => p.plan.agent === "pattern_inside").plan;
   assert.ok(lines.entry_low < lines.entry && lines.entry < lines.entry_high, "the band holds the entry");
   assert.deepEqual([inside.entry_low, inside.entry_high], [null, null]);
-  // The seat: four rooms; today's basis is the bar; horizon_bars waits for A12.
-  assert.deepEqual(Object.keys(main.seat.rooms), ["M15", "H1", "H4", "D1"]);
-  assert.deepEqual([main.seat.judged_on, main.seat.horizon_bars], ["bar", null]);
+  // No Projection Agent seat (owner 2026-12-14: the Projection Agent left every room).
+  assert.ok(!("seat" in main));
   // Calibration: by_tf and open, open breakouts with their far target.
   assert.ok(main.calibration.by_tf && main.calibration.open);
   for (const rows of Object.values(main.calibration.open)) for (const r of rows) assert.ok("far_target" in r && !("target" in r));
@@ -115,12 +114,12 @@ test("CPV2. TP1-KZ2: a measured target is only the far target (far_target, targe
   assert.deepEqual(farTargets([{ tf: "15", chart: "15m", id: "x", name: "x", status: "forming", direction: 0, target_up: 10, target_down: 4 }], { price: 6, atrH1: 2 }).map((t) => [t.direction, t.distance_atr]), [[-1, 1], [1, 2]]);
 });
 
-test("CPV3. CHART_PATTERNS_MODE off: no patterns and no far targets; the charts, calibration, seat and history stay", async () => {
+test("CPV3. CHART_PATTERNS_MODE off: no patterns and no far targets; the charts, calibration and history stay", async () => {
   const { v } = await view({ env: { CHART_PATTERNS_MODE: "off" } });
   assert.equal(v.mode, "off");
   assert.deepEqual([v.patterns, v.far_targets], [[], []]);
   assert.equal(v.charts["15"].ohlcv.length, VIEW_CHART_BARS);
-  assert.ok(v.calibration.by_tf && v.seat.rooms.M15.n > 0 && v.history.length === 3);
+  assert.ok(v.calibration.by_tf && v.history.length === 3);
   // Off even with a memo built before the switch, and without a memo.
   assert.deepEqual((await view({ env: { CHART_PATTERNS_MODE: " OFF " } }, { strategy: null })).v.patterns, []);
   // PATTERN_CALIBRATION_MODE off: the default weights, so no record and every calibration key null.
@@ -143,13 +142,12 @@ test("CPV4. no DDL on a cold KV and D1 (a D1 that refuses CREATE/ALTER/INSERT/UP
   assert.deepEqual([c.patterns, c.far_targets, c.history, c.price, c.atr_h1], [[], [], [], null, null]);
   assert.deepEqual(Object.values(c.decision), [null, null, null, null]);
   assert.ok(Object.values(c.charts).every((x) => x.ohlcv.length === 0));
-  assert.ok(Object.values(c.seat.rooms).every((r) => r.n === 0));
   assert.ok(Object.values(c.calibration).every((x) => x === null));
   // Seeded, the memo stubbed (the readStrategyMemo the route would pass): SELECTs only.
   const env = await seedChartPatternsEnv({ decisionInKv: false });
   selectOnly(env.DB);
   const v = await readChartPatternsView(env, { now: NOW, strategy: STRATEGY, history: 24 });
-  assert.ok(env.DB.seen.length >= 3);
+  assert.ok(env.DB.seen.length >= 2);
   for (const sql of env.DB.seen) assert.match(sql, /^\s*SELECT\b/i, sql);
   assert.deepEqual(env.SIGNAL_CACHE.puts, []);
   // Without decision-engine:latest the decision is the newest engine_decisions row.
@@ -160,15 +158,15 @@ test("CPV4. no DDL on a cold KV and D1 (a D1 that refuses CREATE/ALTER/INSERT/UP
   assert.ok(bare.patterns.length && bare.patterns.every((p) => p.zone === null));
   assert.deepEqual(bare.patterns.map((p) => [p.tf, p.id]), STRATEGY.key_levels.patterns.map((p) => [p.tf, p.id]));
   assert.equal(bare.price, STRATEGY.price);
-  // A decision read that fails is no decision (try/catch); another D1 failure reaches the route (500).
+  // A decision read that fails is no decision (try/catch); another D1 failure (the ?history read) reaches the route (500).
   const failing = await seedChartPatternsEnv({ decisionInKv: false });
   const prepare = failing.DB.prepare;
   failing.DB.prepare = (sql) => { if (/FROM engine_decisions/.test(sql) && /decision_json FROM/.test(sql)) throw new Error("D1_ERROR: boom"); return prepare(sql); };
   assert.equal((await readChartPatternsView(failing, { now: NOW, strategy: STRATEGY })).decision.decision_key, null);
   const broken = await seedChartPatternsEnv();
   const p2 = broken.DB.prepare;
-  broken.DB.prepare = (sql) => { if (/FROM outcome_scores/.test(sql)) throw new Error("D1_ERROR: network connection lost"); return p2(sql); };
-  await assert.rejects(readChartPatternsView(broken, { now: NOW, strategy: STRATEGY }), /network connection lost/);
+  broken.DB.prepare = (sql) => { if (/chart_patterns/.test(sql)) throw new Error("D1_ERROR: network connection lost"); return p2(sql); };
+  await assert.rejects(readChartPatternsView(broken, { now: NOW, strategy: STRATEGY, history: 24 }), /network connection lost/);
   // The source never calls the reads that run DDL.
   const src = readFileSync(join(root, "src/chart-patterns-view.mjs"), "utf8").replace(/^\s*\/\/.*$/gm, "");
   for (const f of ["readLatestDecision", "readDecisions", "readAllocationEvents", "scorecards(", "ensure"]) assert.ok(!src.includes(f), f);
@@ -183,18 +181,14 @@ test("CPV5. no account, login, server or identity key in the answer or the fixtu
   }
 });
 
-test("CPV6. the seat: the Projection Agent's scored stances per room, 30 days, this scoring version only", async () => {
-  const { v } = await view();
-  const r = v.seat.rooms;
-  assert.deepEqual([r.M15.timeframe, r.H1.timeframe, r.H4.timeframe, r.D1.timeframe], ["15", "60", "240", "1D"]);
-  assert.deepEqual(r.M15.directional, { n: 5, hit: 3, miss: 1, neutral: 1, hit_rate: 0.75 }, "another agent, an older version and an old score do not count");
-  assert.deepEqual(r.M15.wait, { n: 2, hit: 1, missed_opportunity: 1, accuracy: 0.5 });
-  assert.equal(r.M15.n, 7);
-  assert.deepEqual(r.H1.directional, { n: 3, hit: 1, miss: 2, neutral: 0, hit_rate: 0.333 });
-  assert.equal(r.D1.n, 0);
-  assert.deepEqual(r.D1.reputation, { decisive: 0, accuracy: null, shrunk: 0.5, weight: 1 });
-  assert.deepEqual(v.seat.scoring, { version: "cryptophys.outcome-scoring.v3", candles: 4, threshold_atr: 0.5, window_days: 30 });
-  assert.deepEqual(seatRoom("15", []).directional, { n: 0, hit: 0, miss: 0, neutral: 0, hit_rate: null });
+test("CPV6. the Projection Agent's seat is gone (owner 2026-12-14): no seat key, no outcome_scores read", async () => {
+  const { env, v } = await view();
+  assert.ok(!("seat" in v));
+  assert.ok(!env.DB.seen.some((s) => /outcome_scores/.test(s)), "no outcome_scores SELECT");
+  const mod = await import("../src/chart-patterns-view.mjs");
+  for (const k of ["seatRoom", "PROJECTION_SUBJECT"]) assert.ok(!(k in mod), k);
+  const src = readFileSync(join(root, "src/chart-patterns-view.mjs"), "utf8");
+  assert.ok(!src.includes("outcome_scores") && !src.includes("agent:projection"));
 });
 
 test("CPV7. ?history: 0 by default, at most 24, newest first, each decision's stored patterns with their far target", async () => {
@@ -263,8 +257,8 @@ test("CPV9. the route: 200 no-store through the AI Worker and Nexus's proxy (GET
   // A failing D1 read.
   const broken = await seedChartPatternsEnv();
   const prepare = broken.DB.prepare;
-  broken.DB.prepare = (sql) => { if (/FROM outcome_scores/.test(sql)) throw new Error("D1_ERROR: boom"); return prepare(sql); };
-  const e = await worker.fetch(new Request("https://worker.test/api/chart-patterns"), broken, ctx);
+  broken.DB.prepare = (sql) => { if (/chart_patterns/.test(sql)) throw new Error("D1_ERROR: boom"); return prepare(sql); };
+  const e = await worker.fetch(new Request("https://worker.test/api/chart-patterns?history=2"), broken, ctx);
   assert.equal(e.status, 500);
   assert.deepEqual(await e.json(), { status: "error", error: "chart_patterns_unavailable" });
 });

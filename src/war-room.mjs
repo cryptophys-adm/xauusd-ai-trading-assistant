@@ -27,7 +27,6 @@ import { matchRebuts } from "./rebut-names.mjs";
 import { buildCrowdLine, finalEntries, crowdRule, roomReputation, quorumAllows, quorumRule } from "./reputation.mjs";
 import { publishSnapshot } from "./push-hub.mjs";
 import { readAllocationState, rosterSplit } from "./agent-allocation.mjs";
-import { gateShadowTurns } from "./shadow-switch.mjs";
 import { metricMenu, metricLiveAgents, metricToOpening, metricMessages, METRIC_OPENING_SCHEMA } from "./metric-shadow.mjs";
 import { agentReputation, sessionOf } from "./outcome-scoring.mjs";
 import { learnedBlock, learnedPackInfo, learnedKnowledgeEnabled } from "./learned-knowledge.mjs";
@@ -35,11 +34,9 @@ import { shadowKnowledgeEnabled, shadowItems, planShadowCalls, runShadowCalls } 
 import { effectiveLearnedPack } from "./learned-live.mjs";
 import { roomWeighting } from "./weighting.mjs";
 import { chartDeskReading, chartDeskLabel } from "./timeframe-desk.mjs";
-import { projectionReading, chartPatternsMode } from "./projection-agent.mjs";
 import { sessionRangeReading, orbMode, h1AtrOf15 } from "./opening-range.mjs";
 import { analyzeAmd, amdReading, amdMode } from "./amd-analyzer.mjs";
 import { cachedCalendar } from "./econ-calendar.mjs";
-import { readPatternCalibration } from "./pattern-calibration.mjs";
 import {
   ROOM_STANCES, ensureThreadSchema, isFifteenMinuteClose, liveEvidence, m15KeyForClose, buildLiveRoomTask,
   hudEvidenceLines, rowToThreadMessage, validateRoomModerator, threadInternals
@@ -81,8 +78,7 @@ export const DESK_AGENTS = Object.freeze({
   m15: { name: "15m Desk", role: "the local Prophet (signal, direction, structure, trade management) and GMI computation of the 15m candle that just closed: this timeframe's own signal" },
   news: { name: "News Analyst", role: "the fundamental news of the last 24 hours: the daily bias for gold and the headlines behind it" },
   technical: { name: "Technical Analyst", role: "price action only: the closed 15m candles" },
-  risk: { name: "Risk Manager", role: "risk only: the volatility of the 15m chart, the 15m Prophet R38 confirmation and what would invalidate a move" },
-  projection: { name: "Projection Agent", role: "where a move projects on the 15m chart: Fibonacci, the probability cone, trendlines and the chart patterns, each pattern with its record on gold" }
+  risk: { name: "Risk Manager", role: "risk only: the volatility of the 15m chart, the 15m Prophet R38 confirmation and what would invalidate a move" }
 });
 /**
  * Track A PR 9: the Technical Analyst's line while a London or New York session window is open (its data carries
@@ -90,7 +86,9 @@ export const DESK_AGENTS = Object.freeze({
  */
 export const TECHNICAL_RANGE_RULE = "session_opening_range in your data is the London or New York opening range open now: its width in 1H average ranges, where the last close sits, any 15m breakout (held, retesting, or invalidated back through the middle). Read it as price action, not a signal on its own.";
 /** Retired 2026-11-09 (independent rooms): kept only to name the agent in stored rooms. */
-const RETIRED_DESK_NAMES = Object.freeze({ htf: "Higher-Timeframe Desk" });
+// Retired seats, kept only to name the agent in stored rooms: the Higher-Timeframe Desk (2026-11-09) and the Projection
+// Agent (2026-12-14, owner 2026-12-13: "setuju, hapus projection").
+const RETIRED_DESK_NAMES = Object.freeze({ htf: "Higher-Timeframe Desk", projection: "Projection Agent" });
 
 /**
  * Owner rule (2026-11-05): no confirmation, no entry. A BUY needs a confirmed buy signal from the
@@ -217,7 +215,6 @@ export function stripModelTokens(text) {
  */
 const INFERRED_METRICS = Object.freeze({
   technical: ["the closed candles and moving averages"], risk: ["volatility and event risk"], news: ["the latest news analysis"],
-  projection: ["the chart patterns, Fibonacci levels and trendlines"],
   m15: ["the 15-minute trend and key levels"], h1: ["the 1-hour trend and key levels"], h4: ["the 4-hour trend and key levels"], d1: ["the daily trend and key levels"],
   moderator: ["the room's weighted bias"]
 });
@@ -544,7 +541,7 @@ function conclusionMessages(bus, debate, crowd = null, learned = null, condition
 }
 
 /** Each agent's own data on the 15m chart only (owner decision 2026-11-09: no other timeframe, no other agent). */
-/** The cached 15m series of the feed (the Projection Agent reads the last 60 closed bars). */
+/** The cached 15m series of the feed (the opening range and the AMD reading use the closed bars). */
 async function seriesOf15(env) {
   try {
     const r = JSON.parse((await env.SIGNAL_CACHE?.get?.("market-data:v2:series:OANDA:XAUUSD|15m")) || "null");
@@ -552,9 +549,8 @@ async function seriesOf15(env) {
   } catch { return []; }
 }
 
-export function agentData(agent, evidence, hud, confirmations, desk15, projection = null, conditions = null) {
+export function agentData(agent, evidence, hud, confirmations, desk15, conditions = null) {
   switch (agent) {
-    case "projection": return projection ?? { available: false };
     case "m15": return { timeframe: "15 minutes", reading: desk15.reading, approved_by_parity: desk15.approved_by_parity };
     case "news": return evidence.news ? { window: evidence.news.window ?? "the latest hourly batch", consensus: evidence.news.consensus, confidence: evidence.news.confidence, summary: evidence.news.summary, reasons: evidence.news.reasons, counts: evidence.news.counts, headlines: evidence.news.headlines } : { available: false, note: "no news consensus yet" };
     // evidence.amd is set only while AMD_MODE is "on" (the room's builder), so the AMD summary reaches the Technical
@@ -609,21 +605,20 @@ export async function runWarRoomBar(env, task, { clock = () => Date.now() } = {}
   const daily = await newsDeskEvidence(db);
   if (daily) evidence.news = daily;
 
-  let hud = null, plane = null;
+  let hud = null;
   try {
     const key15 = m15KeyForClose(barTime);
     const carried = task.hud && typeof task.hud === "object" && task.hud.candle_key === key15 ? task.hud : null;
     const snapshot = carried || await loadHudSnapshot(env, { timeframe: "15", candleKey: key15 });
-    plane = snapshot?.chart_plane ?? null;
     hud = snapshot ? await hudReadings(env, snapshot) : null;
   } catch { hud = null; }
-  // The Projection Agent (owner 2026-11-12): the 15m chart's patterns and projection levels, no price.
-  let projection = null, bars15 = [];
+  // The closed 15m bars (the Projection Agent that also read them left the rooms on 2026-12-14, owner: "setuju,
+  // hapus projection").
+  let bars15 = [];
   try {
     const closeMs = Date.parse(barTime);
     bars15 = (await seriesOf15(env)).filter((b) => Date.parse(b.close_time) <= closeMs);
-    projection = projectionReading({ bars: bars15, plane, calibration: await readPatternCalibration(env), timeframe: "15 minutes", patterns: chartPatternsMode(env) });
-  } catch { projection = null; }
+  } catch { bars15 = []; }
   // Track A PR 9: the open session's opening range for the Technical Analyst, while orb_breakout is on; the 1H ATR from
   // the same 15m bars (src/opening-range.mjs h1AtrOf15) and the calendar's releases. None outside a session window.
   if (orbMode(env) === "on") {
@@ -645,11 +640,10 @@ export async function runWarRoomBar(env, task, { clock = () => Date.now() } = {}
   let desk15 = { available: false, reading: [], approved_by_parity: false };
   try { desk15 = await chartDeskReading(env, m15KeyForClose(barTime)); } catch { /* no desk this bar */ }
   const confirmations = m15Confirmations(desk15);
-  const fullRoster = [...(desk15.available ? ["m15"] : []), "news", "technical", "risk", ...(projection?.available ? ["projection"] : []), ...hudAgentsIn("M15").filter(id => hud?.readings?.[id]?.available)];
-  // Neuron allocation by reputation (src/agent-allocation.mjs): an agent in shadow in this room leaves the bus,
-  // quorum and discussion, and answers in shadow on every fourth bar so its record keeps moving.
-  // Off by the shadow kill switch (src/shadow-switch.mjs): no shadow turn; the benched agents stay benched.
-  const allocation = await gateShadowTurns(env, rosterSplit(fullRoster, (await readAllocationState(env)).rooms?.M15, { room: "M15", barTime }));
+  const fullRoster = [...(desk15.available ? ["m15"] : []), "news", "technical", "risk", ...hudAgentsIn("M15").filter(id => hud?.readings?.[id]?.available)];
+  // Neuron allocation by reputation (src/agent-allocation.mjs), frozen since 2026-12-14: an agent benched in this
+  // room stays out of the bus, quorum and discussion, and no longer answers in shadow.
+  const allocation = rosterSplit(fullRoster, (await readAllocationState(env)).rooms?.M15);
   const roster = allocation.live;
   const refs = busRefs(roster);
   // Evidence status, shown once per agent (owner decision A): no agent repeats it in its text.
@@ -657,7 +651,7 @@ export async function runWarRoomBar(env, task, { clock = () => Date.now() } = {}
     const lines = hud?.readings?.[id]?.lines;
     if (Array.isArray(lines)) return [id, calibrationCounts(lines)];
     if (id === "m15") return [id, { label: chartDeskLabel("15m", desk15) }];
-    if (id === "technical" || id === "risk" || id === "projection") return [id, { label: "closed 15m bars" }];
+    if (id === "technical" || id === "risk") return [id, { label: "closed 15m bars" }];
     return [id, { label: "news analysis" }];
   }));
   const evidenceNote = (id) => {
@@ -685,7 +679,7 @@ export async function runWarRoomBar(env, task, { clock = () => Date.now() } = {}
   if (!existing.has("brief")) {
     lensContext = null;
     try { lensContext = await roomContextLine(env, "M15", { now: clock() }); } catch { lensContext = null; }
-    await writeMessage(db, { ...base("brief", "system"), ts: new Date(clock()).toISOString(), status: "info", body: { roster, ...(allocation.benched.length ? { benched: allocation.benched, shadow: allocation.shadow } : {}), calibration, confirmations, independent: true, m15_close: evidence.m15.candles.at(-1) ?? null, news: evidence.news, ...(lensContext ? { context: lensContext } : {}),
+    await writeMessage(db, { ...base("brief", "system"), ts: new Date(clock()).toISOString(), status: "info", body: { roster, ...(allocation.benched.length ? { benched: allocation.benched } : {}), calibration, confirmations, independent: true, m15_close: evidence.m15.candles.at(-1) ?? null, news: evidence.news, ...(lensContext ? { context: lensContext } : {}),
       ...(learnedKnowledgeEnabled(env) ? { learned_pack: learnedPackInfo(env, { roster, ...learnedCtx, pack: learnedPack }) } : {}) } });
   }
 
@@ -711,7 +705,7 @@ export async function runWarRoomBar(env, task, { clock = () => Date.now() } = {}
   const metricLive = new Set(metricLiveAgents(env));
   const verifiedFor = (agent) => (agent === "m15" ? (desk15.approved_by_parity ? null : 0) : calibration[agent]?.total_lines == null ? null : calibratedLines(calibration[agent]));
   const openingOpts = (agent) => {
-    const data = agentData(agent, evidence, hud, confirmations, desk15, projection, conditions);
+    const data = agentData(agent, evidence, hud, confirmations, desk15, conditions);
     if (metricLive.has(agent)) {
       // The prompt tested in shadow; the answer is turned into a room opening (its readings as the claim).
       const menu = metricMenu(data);
@@ -732,14 +726,11 @@ export async function runWarRoomBar(env, task, { clock = () => Date.now() } = {}
     toBody: (o) => ({ body: { claim: clip(o.claim, CLAIM_MAX), bias: o.bias, metrics: o.metrics, name: agentName(agent) }, refs: [] })
     };
   };
-  // The agents in shadow answer beside the bus, never in it (scored as their own calls).
-  const shadowOpenings = Promise.all(allocation.shadow.map(agent => existing.get("shadow:" + agent)?.status === "ok" ? null : open(base("shadow:" + agent, agent), openingOpts(agent)).catch(() => null)));
   const openings = await Promise.all(roster.map(agent => {
     const prior = existing.get("open:" + agent);
     if (prior?.status === "ok") return prior;
     return open(base("open:" + agent, agent), openingOpts(agent));
   }));
-  await shadowOpenings;
   const answered = openings.filter(m => m?.status === "ok");
   await publishWarRoom(env);
   if (answered.length && answered.length * 2 < roster.length && clock() - Date.parse(barTime) < WAR_ROOM_QUORUM_WAIT_MS) {
@@ -795,7 +786,7 @@ export async function runWarRoomBar(env, task, { clock = () => Date.now() } = {}
       return runShadowCalls(env, {
         calls: plan, candleKey: m15KeyForClose(barTime), statementClose: barTime, clock, schema: OPENING_SCHEMA, schemaName: "war_room_opening", maxTokens: BUS_MAX_TOKENS.agent,
         // Like for like: the live opening's prompt (its learned notes included) plus the note under test.
-        messagesFor: (agent, note) => openingMessages(agent, agentData(agent, evidence, hud, confirmations, desk15, projection, conditions), learnedFor(agent), note),
+        messagesFor: (agent, note) => openingMessages(agent, agentData(agent, evidence, hud, confirmations, desk15, conditions), learnedFor(agent), note),
         validate: (o, agent) => validateOpening(o, agent, { verifiedLines: agent === "m15" ? (desk15.approved_by_parity ? null : 0) : calibration[agent]?.total_lines == null ? null : calibratedLines(calibration[agent]), forbiddenNames: forbiddenNamesFor(agent, roster) })
       });
     }]);

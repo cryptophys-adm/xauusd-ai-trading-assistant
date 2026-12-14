@@ -1,14 +1,15 @@
-// Track A PR 1: CHART_PATTERNS_MODE = "off" switches the Projection Agent's chart patterns off everywhere they
-// are read. Before this, buildStrategy read the switch from `env`, which the decision engine, the Global
-// Conclusion and the capture never passed, so "off" changed nothing. The switch now travels in the inputs
-// (loadStrategyInputs → modes.chartPatterns), and the four rooms pass it to projectionReading.
+// Track A PR 1: CHART_PATTERNS_MODE = "off" switches the chart patterns off everywhere they are read. Before this,
+// buildStrategy read the switch from `env`, which the decision engine, the Global Conclusion and the capture never
+// passed, so "off" changed nothing. The switch now travels in the inputs (loadStrategyInputs → modes.chartPatterns).
+// The four rooms passed it to the Projection Agent's reading until that agent left the rooms (2026-12-14, owner
+// 2026-12-13: "setuju, hapus projection"); its reader moved to src/chart-patterns.mjs.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { path } from "./support/pattern-fixtures.mjs";
 import { buildStrategy, loadStrategyInputs, chartPatternsMode, ownTimeframePlan, loadOwnTimeframePlanInputs } from "../src/strategy-engine.mjs";
 import { buildKeyLevels } from "../src/key-level-agent.mjs";
-import { projectionReading, chartPatternsMode as projectionMode } from "../src/projection-agent.mjs";
+import { chartPatternsMode as patternsModule } from "../src/chart-patterns.mjs";
 import { slimInputs } from "../src/strategy-inputs.mjs";
 import { agentContext, agentPlans, agentStatuses, priceActionReading, AGENT_IDS } from "../src/strategy-agents.mjs";
 
@@ -31,8 +32,8 @@ const input = (over = {}) => ({
 const ALL_LIVE = agentStatuses({ STRATEGY_AGENTS_LIVE: AGENT_IDS.join(",") });
 const patternPlans = (strategy, dir) => Object.keys(agentPlans(dir, agentContext({ strategy, bars: m15Bars }), ALL_LIVE)).filter((id) => id.startsWith("pattern_"));
 
-test("PM1 the switch: one reader, in the Projection Agent; the strategy engine re-exports it", () => {
-  assert.equal(chartPatternsMode, projectionMode);
+test("PM1 the switch: one reader, in src/chart-patterns.mjs; the strategy engine re-exports it", () => {
+  assert.equal(chartPatternsMode, patternsModule);
   assert.deepEqual([chartPatternsMode({}), chartPatternsMode(null), chartPatternsMode({ CHART_PATTERNS_MODE: " OFF " }), chartPatternsMode({ CHART_PATTERNS_MODE: "x" })], ["on", "on", "off", "on"]);
 });
 
@@ -63,19 +64,12 @@ test("PM3 the inputs carry the switch: loadStrategyInputs, the capture's slim in
   assert.deepEqual(replayed.key_levels.patterns, []);
 });
 
-test("PM4 the four rooms: projectionReading \"off\" drops the patterns and keeps the projection levels", () => {
-  const on = projectionReading({ bars: m15Bars, timeframe: "15 minutes" });
-  assert.ok(on.patterns.length > 0);
-  const off = projectionReading({ bars: m15Bars, timeframe: "15 minutes", patterns: "off" });
-  assert.deepEqual(off.patterns, []);
-  assert.deepEqual(off.levels, on.levels);
-  assert.deepEqual(projectionReading({ bars: m15Bars, timeframe: "15 minutes", patterns: "on" }), on, "\"on\" is today's reading");
-  // The 15m War Room and the 1H/4H/D1 rooms pass the switch from env.
+test("PM4 the four rooms: the Projection Agent and its reading are gone (2026-12-14); no room reads the switch any more", () => {
   for (const file of ["../src/war-room.mjs", "../src/timeframe-threads.mjs"]) {
     const src = readFileSync(new URL(file, import.meta.url), "utf8");
-    const calls = src.split("\n").filter((l) => l.includes("projectionReading({"));
-    assert.ok(calls.length >= 1 && calls.every((l) => l.includes("patterns: chartPatternsMode(env) })")), `${file}: ${calls}`);
+    assert.doesNotMatch(src, /projectionReading|projection-agent\.mjs|chartPatternsMode/, file);
   }
+  assert.throws(() => readFileSync(new URL("../src/projection-agent.mjs", import.meta.url)), /ENOENT/);
 });
 
 test("PM5 every reader of the strategy builds from loadStrategyInputs, so each honours the switch", () => {

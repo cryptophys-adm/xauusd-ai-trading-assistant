@@ -65,7 +65,7 @@
           "option_id": "task",
           "decided_by": "council",
           "quorum": true,
-          "rationale": "task: 4 of 4 seats support (needs 4); the task has a spec",
+          "rationale": "task: 4 of 4 seats support (needs 3); the task has a spec",
           "tally": {
             "support": 4,
             "oppose": 0,
@@ -73,7 +73,7 @@
             "abstain": 0
           },
           "spoke": 4,
-          "need": 4,
+          "need": 3,
           "supported": true,
           "valid": true,
           "top": "task"
@@ -115,7 +115,7 @@
           "step": "rebuttals",
           "positions": {
             "done": 5,
-            "expected": 6
+            "expected": 5
           },
           "rebuttals": 2,
           "answers": 0,
@@ -180,13 +180,13 @@
         "created_at": "2026-11-28T10:00:00.000Z",
         "updated_at": "2026-11-28T10:40:00.000Z",
         "started_by": "owner",
-        "reason": "no quorum (3 of 6 spoke)",
+        "reason": "no quorum (2 of 5 spoke)",
         "reopened_as": null,
         "progress": {
           "step": "awaiting_owner",
           "positions": {
-            "done": 3,
-            "expected": 6
+            "done": 2,
+            "expected": 5
           },
           "rebuttals": 0,
           "answers": 0,
@@ -195,7 +195,7 @@
           "tally": {
             "support": 2,
             "oppose": 0,
-            "amend": 1,
+            "amend": 0,
             "abstain": 0
           }
         }
@@ -278,7 +278,7 @@
           "step": "awaiting_owner",
           "positions": {
             "done": 6,
-            "expected": 6
+            "expected": 5
           },
           "rebuttals": 0,
           "answers": 0,
@@ -328,7 +328,7 @@
           "step": "decided",
           "positions": {
             "done": 5,
-            "expected": 6
+            "expected": 5
           },
           "rebuttals": 0,
           "answers": 0,
@@ -408,7 +408,7 @@
           "step": "decided",
           "positions": {
             "done": 5,
-            "expected": 6
+            "expected": 5
           },
           "rebuttals": 0,
           "answers": 0,
@@ -529,7 +529,7 @@
           "option_id": "task",
           "decided_by": "council",
           "quorum": true,
-          "rationale": "task: 4 of 4 seats support (needs 4); the task has a spec",
+          "rationale": "task: 4 of 4 seats support (needs 3); the task has a spec",
           "tally": {
             "support": 4,
             "oppose": 0,
@@ -537,7 +537,7 @@
             "abstain": 0
           },
           "spoke": 4,
-          "need": 4,
+          "need": 3,
           "supported": true,
           "valid": true,
           "top": "task"
@@ -634,7 +634,7 @@
           "step": "aborted",
           "positions": {
             "done": 0,
-            "expected": 6
+            "expected": 5
           },
           "rebuttals": 0,
           "answers": 0,
@@ -684,7 +684,7 @@
           "step": "decided",
           "positions": {
             "done": 6,
-            "expected": 6
+            "expected": 5
           },
           "rebuttals": 4,
           "answers": 0,
@@ -799,7 +799,7 @@
           "step": "closed",
           "positions": {
             "done": 0,
-            "expected": 6
+            "expected": 5
           },
           "rebuttals": 0,
           "answers": 0,
@@ -842,7 +842,7 @@
           "step": "closed",
           "positions": {
             "done": 1,
-            "expected": 6
+            "expected": 5
           },
           "rebuttals": 0,
           "answers": 0,

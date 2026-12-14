@@ -66,8 +66,11 @@ export const MANIFESTS = Object.freeze([
   m({ id: "news", kind: "desk", name: "News Analyst", family: "fundamentals", source: { indicator: "News Daily" }, rooms: ALL_ROOMS }),
   m({ id: "technical", kind: "desk", name: "Technical Analyst", family: "price action", source: { indicator: "closed candles of the room's chart" }, rooms: ALL_ROOMS }),
   m({ id: "risk", kind: "desk", name: "Risk Manager", family: "risk", source: { indicator: "volatility, confirmations, conflicts" }, rooms: ALL_ROOMS }),
-  // Owner 2026-11-12: "Projection Agent sekarang harus masuk ke room" (src/projection-agent.mjs).
-  m({ id: "projection", kind: "desk", name: "Projection Agent", family: "projection", source: { indicator: "Fibonacci, the probability cone, trendlines and the chart patterns of the room's chart" }, rooms: ALL_ROOMS }),
+  // Owner 2026-11-12: "Projection Agent sekarang harus masuk ke room"; owner 2026-12-13: "setuju, hapus projection". It
+  // left every room on 2026-12-14 (benched in M15, H1 and H4 since November). Not the Key Level Agent's projection
+  // levels (src/level-readers.mjs, src/key-level-agent.mjs reader "projection"), nor the HUD chart plane's projection
+  // (Fibonacci, cone, trendlines): both stay.
+  m({ id: "projection", kind: "desk", name: "Projection Agent", family: "projection", source: { indicator: "Fibonacci, the probability cone, trendlines and the chart patterns of the room's chart" }, dismantled: { on: "2026-12-14", why: "left every room (owner 2026-12-13: \"setuju, hapus projection\"); kept only to name stored messages and scores" }, rooms: [] }),
   m({ id: "moderator", kind: "moderator", name: "Moderator", family: "moderator", source: { indicator: "the room's bus, Consensus Discussion and crowd line" }, rooms: ALL_ROOMS })
 ]);
 

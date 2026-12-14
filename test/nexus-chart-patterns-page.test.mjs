@@ -11,14 +11,13 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { ApiError } from "../workers/xauusd-nexus-dashboard/ui/src/lib/api.ts";
 import { AGENT_RULES, PATTERN_BREAKER, PATTERN_FAMILIES, agentCatalog, agentStatuses } from "../src/strategy-agents.mjs";
-import { ALLOCATION_RULES } from "../src/agent-allocation.mjs";
 import { CALIBRATION } from "../src/pattern-calibration.mjs";
 
 const UI = fileURLToPath(new URL("../workers/xauusd-nexus-dashboard/ui/", import.meta.url));
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const src = (p) => read(`workers/xauusd-nexus-dashboard/ui/src/${p}`);
 const fixture = (f) => JSON.parse(read(`test/fixtures/nexus-intel/${f}`));
-const CP = fixture("chart-patterns.json"), AGENTS = fixture("strategy-agents.json"), ALLOC = fixture("neuron-allocation.json");
+const CP = fixture("chart-patterns.json"), AGENTS = fixture("strategy-agents.json");
 
 const NO_UI_DEPS = ["esbuild", "react", "react-dom"].some((p) => !existsSync(`${UI}node_modules/${p}/package.json`))
   && "the Nexus UI packages are not installed (npm ci in workers/xauusd-nexus-dashboard/ui)";
@@ -40,7 +39,7 @@ async function ui() {
 /** The page's static markup with the bundle's own React (render-entry's render). */
 async function page(d, extra = {}) {
   const u = await ui();
-  const props = { agents: AGENTS, alloc: ALLOC, now: u.PATTERNS_NOW, ...extra };
+  const props = { agents: AGENTS, now: u.PATTERNS_NOW, ...extra };
   return u.render(({ d: body }) => u.PatternsView({ d: body, ...props }), d);
 }
 const clean = (html) => assert.doesNotMatch(html, /\bNaN\b|\bundefined\b|\[object Object\]/);
@@ -61,26 +60,28 @@ test("CP1 NAV and PAGES: Chart patterns at /#/patterns, key patterns, icon Shape
   assert.match(app, /strategy: Strategy, orb: Orb, patterns: Patterns, liquidity: Liquidity,/);
 });
 
-test("CP2 GET only, from the page's allow-list: three reads, one poll each; no /api/ohlcv or /api/engine/decision read", async () => {
+test("CP2 GET only, from the page's allow-list: two reads, one poll each (no /api/neuron-allocation since the Projection Agent left the rooms); no /api/ohlcv or /api/engine/decision read", async () => {
   const intel = src("lib/intel.ts");
   assert.match(intel, /patterns: \{ path: "\/api\/chart-patterns", everyMs: 120_000, chart: false \}/);
   assert.match(intel, /agents: \{ path: "\/api\/strategy-agents", everyMs: 120_000, chart: false \}/);
-  assert.match(intel, /seat: \{ path: "\/api\/neuron-allocation", everyMs: 300_000, chart: false \}/);
+  // The Projection Agent's seat read left with the agent (owner 2026-12-14).
+  assert.doesNotMatch(intel.slice(intel.indexOf("export const CHART_PATTERNS_READS"), intel.indexOf("export type ChartPatternsRead")), /neuron-allocation|seat/);
   const pg = src("pages/Patterns.tsx");
   const polls = [...pg.matchAll(/usePoll\(\(\) => intelGet\(R, "(\w+)"\), R\.(\w+)\.everyMs\)/g)];
-  assert.deepEqual(polls.map((m) => m[1]), ["patterns", "agents", "seat"]);
+  assert.deepEqual(polls.map((m) => m[1]), ["patterns", "agents"]);
   for (const m of polls) assert.equal(m[1], m[2], "each poll at its own read's cadence");
-  assert.equal((pg.match(/usePoll\(/g) ?? []).length, 3, "no other poll");
+  assert.equal((pg.match(/usePoll\(/g) ?? []).length, 2, "no other poll");
   assert.doesNotMatch(pg, /\/api\/ohlcv|\/api\/engine\/decision|barsOf\(/, "the candles and armed come from the view (owner ruling)");
   for (const f of ["pages/Patterns.tsx", "lib/lines-primitive.ts", "lib/patternRules.ts"]) {
     assert.doesNotMatch(src(f), /\bfetch\(|ownerPost|omegaJson|method:|"POST"|"PUT"|"DELETE"|"PATCH"/, `${f}: GET only`);
   }
   assert.doesNotMatch(pg, /(?<![.\w])get\(/, "the page reads only through intelGet");
   // The captions name the real routes.
-  assert.ok(pg.includes("From /api/strategy-agents.") && pg.includes("seat from /api/neuron-allocation") && pg.includes("Hit rate from /api/chart-patterns"));
+  assert.ok(pg.includes("From /api/strategy-agents."));
+  assert.ok(!pg.includes("/api/neuron-allocation") && !/SeatPanel|seatOf|SEAT_RULES|TF_ROOM/.test(pg), "no Projection seat panel");
   if (NO_UI_DEPS) return;
   const u = await ui();
-  assert.deepEqual(u.allowedPaths(u.CHART_PATTERNS_READS), ["/api/chart-patterns", "/api/strategy-agents", "/api/neuron-allocation"]);
+  assert.deepEqual(u.allowedPaths(u.CHART_PATTERNS_READS), ["/api/chart-patterns", "/api/strategy-agents"]);
   await assert.rejects(u.intelGet(u.CHART_PATTERNS_READS, "ohlcv"), /not allowed: ohlcv/);
 });
 
@@ -90,7 +91,8 @@ test("CP3 the page renders over B9's contract on each tab, each top-level key nu
   for (const tf of ["15", "60", "240", "D"]) {
     const html = await page(CP, { tf });
     clean(html);
-    for (const t of ["Lines on the chart", "Patterns on this chart", "Measured targets, every chart", "Measured record per chart", "Projection seat", "Pattern agents"]) assert.ok(html.includes(t), `${tf}: ${t}`);
+    for (const t of ["Lines on the chart", "Patterns on this chart", "Measured targets, every chart", "Measured record per chart", "Pattern agents"]) assert.ok(html.includes(t), `${tf}: ${t}`);
+    assert.ok(!html.includes("Projection seat") && !html.includes("Projection Agent ·"), `${tf}: no Projection seat panel (owner 2026-12-14)`);
   }
   for (const k of Object.keys(CP)) {
     clean(await page({ ...CP, [k]: null }));
@@ -98,8 +100,8 @@ test("CP3 the page renders over B9's contract on each tab, each top-level key nu
   }
   for (const k of Object.keys(CP.decision)) clean(await page(u.merged(CP, { decision: { [k]: null } })));
   for (const k of Object.keys(CP.patterns[1].plan)) clean(await page(u.merged(CP, { patterns: CP.patterns.map((p) => (p.plan ? { ...p, plan: { ...p.plan, [k]: null } } : p)) })));
-  clean(await page(CP, { agents: null, alloc: null }));
-  clean(await page(CP, { agents: { status: "error" }, alloc: { error: "Not found" } }));
+  clean(await page(CP, { agents: null }));
+  clean(await page(CP, { agents: { status: "error" } }));
   // The heading: the view's own values on the feed scale; the decision's time in UTC and local.
   const html = await page(CP);
   for (const t of ["patterns on", "calibration auto", "calibrated 22m ago", "price 4,100.00 · feed scale", "ATR (1H) 2.19", "decision 15:00 UTC"]) assert.ok(html.includes(t), t);
@@ -114,22 +116,24 @@ test("CP3 the page renders over B9's contract on each tab, each top-level key nu
   assert.ok(!html.includes("sample data"));
   // A registry entry for each state in the render check.
   const names = u.VIEWS.map((v) => v.name);
-  for (const n of ["PatternsView", "PatternsView1H", "PatternsView4H", "PatternsViewDaily", "PatternsViewLater", "PatternsViewModeOff", "PatternsViewNoPlan", "PatternsViewNoEntryZone", "PatternsViewCalibrationOff", "PatternsViewNoCalibration", "PatternsViewNoCandles", "PatternsViewMarketClosed", "PatternsViewIntelOff", "PatternsViewAgents", "PatternsViewSeat", "PatternsUnread500", "PatternsUnread404"]) assert.ok(names.includes(n), n);
+  for (const n of ["PatternsView", "PatternsView1H", "PatternsView4H", "PatternsViewDaily", "PatternsViewLater", "PatternsViewModeOff", "PatternsViewNoPlan", "PatternsViewNoEntryZone", "PatternsViewCalibrationOff", "PatternsViewNoCalibration", "PatternsViewNoCandles", "PatternsViewMarketClosed", "PatternsViewIntelOff", "PatternsViewAgents", "PatternsUnread500", "PatternsUnread404"]) assert.ok(names.includes(n), n);
   const entry = read("workers/xauusd-nexus-dashboard/ui/scripts/render-entry.tsx");
-  for (const f of ["chart-patterns.json", "strategy-agents.json", "neuron-allocation.json"]) assert.match(entry, new RegExp(`test/fixtures/nexus-intel/${f.replace(".", "\\.")}`), f);
+  for (const f of ["chart-patterns.json", "strategy-agents.json"]) assert.match(entry, new RegExp(`test/fixtures/nexus-intel/${f.replace(".", "\\.")}`), f);
+  assert.ok(!names.includes("PatternsViewSeat"), "no seat entry");
 });
 
 test("CP4 the later backend PR's fields null: the not-yet Empties; filled: the reach texts, the since-breakout column, held, the horizon", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   for (const p of CP.patterns) for (const k of ["held", "breakout_bars_ago", "bars_since_breakout", "horizon_bars", "bars_left"]) assert.equal(p[k], null, `${p.id}.${k} null at B9`);
-  assert.equal(CP.seat.horizon_bars, null);
+  assert.ok(!("seat" in CP), "B9 carries no Projection Agent seat");
   const launch = await page(CP);
-  for (const t of ["No held breakouts yet", "No horizon yet", "No plan reach yet", "No horizon for the seat yet", "Filled by a later backend PR.", "judged on 4 bars"]) assert.ok(launch.includes(t), t);
+  for (const t of ["No held breakouts yet", "No horizon yet", "No plan reach yet", "Filled by a later backend PR."]) assert.ok(launch.includes(t), t);
+  assert.ok(!launch.includes("No horizon for the seat yet") && !launch.includes("judged on 4 bars"), "no seat panel");
   assert.ok(!launch.includes("Since breakout") && !/\d bars left/.test(launch), "bars left only when present");
   const later = await page(u.PATTERNS_FULL);
   clean(later);
-  for (const t of ["No held breakouts yet", "No horizon yet", "No plan reach yet", "No horizon for the seat yet"]) assert.ok(!later.includes(t), `filled: no "${t}"`);
-  for (const t of ["Since breakout", "held", "at price (continuation)", "judged on its horizon (19 bars)"]) assert.ok(later.includes(t), t);
+  for (const t of ["No held breakouts yet", "No horizon yet", "No plan reach yet"]) assert.ok(!later.includes(t), `filled: no "${t}"`);
+  for (const t of ["Since breakout", "held", "at price (continuation)"]) assert.ok(later.includes(t), t);
   assert.ok(!later.includes("horizon on") && !later.includes("no horizon yet"), "no horizon chip: the filled values show it (OM-LEAN)");
   // Filled mean R has no field in /api/strategy-agents: the Empty, whatever the record carries, and no column.
   const extra = await page(CP, { agents: { ...AGENTS, agents: AGENTS.agents.map((a) => (a.record ? { ...a, record: { ...a.record, filled_mean_r: 0.5 } } : a)) } });
@@ -172,11 +176,11 @@ test("CP5 snapToCandle: 15m and 1H exact, a daily close to the day it closes, nu
     assert.notEqual(u.snapToCandle(p.line_from, ts, iv), null, `${p.tf} ${p.id} line_from`);
     assert.equal(u.snapToCandle(p.line_to, ts, iv), ts[ts.length - 1], `${p.tf} ${p.id} line_to`);
   }
-  // The tf map: B9's keys, its "daily" shown as 1D, the seat's rooms.
+  // The tf map: B9's keys, its "daily" shown as 1D; no room map (the Projection Agent's seat left with the agent).
   assert.deepEqual([...u.TF_KEYS], Object.keys(CP.charts));
   assert.deepEqual(u.TF_LABEL, { "15": "15m", "60": "1H", "240": "4H", D: "1D" });
   assert.equal(CP.charts.D.label, "daily");
-  assert.deepEqual(Object.values(u.TF_ROOM), Object.keys(CP.seat.rooms));
+  assert.ok(!("TF_ROOM" in u) && !("SEAT_RULES" in u) && !("seatOf" in u));
   const daily = await page(CP, { tf: "D" });
   assert.ok(daily.includes("(daily) · last 60 closed bars") && !daily.includes("1D (daily)"), "the tab names the chart; B9's own label where it differs");
   assert.ok((await page(CP, { tf: "60" })).includes(">last 60 closed bars<"));
@@ -266,7 +270,6 @@ test("CP8 a plan's notes come from its family's rule: the UI's rules equal src/s
   }
   assert.deepEqual([...u.PATTERN_AGENT_CHARTS], [...AGENT_RULES.pattern.charts]);
   assert.equal(u.PATTERN_BREAKER_MIN, PATTERN_BREAKER.min_setups);
-  assert.deepEqual({ ...u.SEAT_RULES }, { demote_below: ALLOCATION_RULES.demote_below, promote_at: ALLOCATION_RULES.promote_at, min_scored: ALLOCATION_RULES.min_scored });
   assert.deepEqual({ ...u.RECORD_RULES }, { horizon: CALIBRATION.horizon, horizon_max: CALIBRATION.horizon_max, min_sample: CALIBRATION.min_sample });
   // Each family's notes from its rule.
   assert.deepEqual(u.planNotes("pattern_lines", false), { entry: "Entry (throwback)", entryNote: "return to the broken line", stopNote: "beyond the other line, at most 1 ATR (1H)" });
@@ -287,7 +290,8 @@ test("CP8 a plan's notes come from its family's rule: the UI's rules equal src/s
 test("CP9 the states: mode off, intel_views_off, 500 and 404 with the code, no plan, no entry zone (pattern_inside), calibration, no candles, market closed", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   const off = await page(u.PATTERNS_OFF);
-  assert.ok(off.includes("Chart patterns off") && off.includes("Switched off by the owner: the Projection Agent reads no chart pattern. Its projection levels stay."));
+  assert.ok(off.includes("Chart patterns off") && off.includes("Switched off by the owner: no chart pattern is read."));
+  assert.ok(!off.includes("Projection Agent"), "the off text credits no Projection Agent");
   assert.equal((off.match(/class="chip [^"]*text-off">patterns off</g) ?? []).length, 1, "the heading's chip only (OM-LEAN)");
   assert.ok(!off.includes("Lines on the chart"), "no chart while off");
   const views = await page({ status: "not_found", reason: "intel_views_off" });
@@ -358,11 +362,8 @@ test("CP11 the pattern agents: rates over filled setups from /api/strategy-agent
   assert.ok(html.includes("From /api/strategy-agents. Target and stop rates are over filled setups. Armed: the latest decision&#x27;s trade agent, from /api/chart-patterns."));
   // Armed follows decision.trade_agent: none without one.
   assert.ok(!(await page(u.merged(CP, { decision: { trade_agent: null } }))).includes(">armed<"));
-  // The seat: live or shadow per room from /api/neuron-allocation, the hit rate and n against 60 from the view.
-  assert.equal(u.seatOf(ALLOC, "H4"), "shadow");
-  assert.equal(u.seatOf(ALLOC, "M15"), "live");
-  assert.equal(u.seatOf({ agents: [] }, "M15"), null);
-  assert.ok(html.includes("n 4 / 60") && html.includes("75%"));
+  // No Projection seat (owner 2026-12-14: the Projection Agent left every room): no seat panel, no n against 60.
+  assert.ok(!html.includes("Projection seat") && !html.includes("n 4 / 60") && !html.includes("/api/neuron-allocation"));
 });
 
 test("CP12 every price carries its scale (the feed's)", { skip: NO_UI_DEPS }, async () => {

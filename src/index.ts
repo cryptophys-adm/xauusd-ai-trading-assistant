@@ -271,7 +271,6 @@ import { deriveRoomRuns, roomRunsStatus } from "./room-runs.mjs";
 import { buildEvidencePack, parseTopicKey, topicCatalog } from "./cfc-pack.mjs";
 import { runCfcTriggers, readSuggestions } from "./cfc-triggers.mjs";
 import { archiveBusMessages } from "./bus-archive.mjs";
-import { syncAgentAllocation } from "./agent-allocation.mjs";
 import { pruneModeShadowPlans } from "./mode-shadow.mjs";
 import { readPublicProjection, recapsLimit } from "./public-projection.mjs";
 import { publicAnalysis } from "./public-analysis.mjs";
@@ -3808,12 +3807,8 @@ export default {
             const sc = await runProphetSelfcheck(env, { now: event.scheduledTime || Date.now() });
             if (sc.status !== "not_due" && sc.status !== "off") console.log("prophet_selfcheck", JSON.stringify(sc));
           } catch (e) { console.error("prophet_selfcheck_failed", e instanceof Error ? e.message : String(e)); }
-          // Neuron allocation by reputation (owner 2026-11-14, src/agent-allocation.mjs): a room agent below 45% over
-          // 60 decided calls goes to shadow in that room, and back at 50%; the owner hears of each move.
-          try {
-            const allocation = await syncAgentAllocation(env, { cards: await scorecards(env.DB, { days: 30, snapshot: true }) as any[], send: (text: string) => sendTelegram(env, text) });
-            if (allocation.status !== "unchanged" && allocation.status !== "disabled") console.log("agent_allocation", JSON.stringify(allocation));
-          } catch (e) { console.error("agent_allocation_failed", e instanceof Error ? e.message : String(e)); }
+          // Neuron allocation (src/agent-allocation.mjs) is frozen both ways since 2026-12-14 (owner, option (c)): the
+          // hourly sweep no longer re-scores the rooms' agents; the stored roster stands as it is.
           // The shadow kill switch's cost breaker (owner 2026-11-14, src/shadow-switch.mjs): past the day's shadow
           // neuron budget, shadow turns off and the owner is told.
           const breaker = await checkShadowBudget(env, { send: (text: string) => sendTelegram(env, text) });
