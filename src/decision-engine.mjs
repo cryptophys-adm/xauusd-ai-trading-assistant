@@ -64,6 +64,7 @@ import { activeWitnessTuning } from "./witness-tuning.mjs";
 import { collectNexusAnalytics } from "./nexus-analytics.mjs";
 import { quorumDiscountMode, withQuorumDiscount, quorumDiscountStamp } from "./quorum-discount.mjs";
 import { substituteGateMode, substituteGate, SUBSTITUTE_GATE_CHECK } from "./substitute-gate.mjs";
+import { councilWouldSkip } from "./would-skip.mjs";
 import { marketStructure } from "./market-structure.mjs";
 import { pineAtr } from "./prophet-r37-oscillator.mjs";
 import { learnedBlock, learnedKnowledgeEnabled } from "./learned-knowledge.mjs";
@@ -2517,6 +2518,9 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     ...(alWitness ? { al_witness: alWitness } : {}),
     ...(quorumDiscount ? { quorum_discount: quorumDiscount } : {}),
     ...(sgStamp ? { substitute_gate: { ...sgStamp, mode: sgMode } } : {}),
+    // would_skip D (src/would-skip.mjs; record only, never applied): would the council have been skipped against the
+    // previous bar's council decision? Only when the previous decision is the council's, 15 minutes before.
+    ...((ws) => (ws ? { would_skip: ws } : {}))(councilWouldSkip({ key, barClose, source: d.source, stance: d.stance, bias: d.bias, quorum, allowed: { long: guards.long?.allowed, short: guards.short?.allowed }, previous })),
     ...(kls ? { key_level_set: kls } : {}),
     ...(wzo ? { worn_zone_obstacle: wzo } : {}),
     ...(amdCorroboration ? { amd_corroboration: amdCorroboration } : {}),
