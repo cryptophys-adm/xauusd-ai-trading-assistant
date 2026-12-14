@@ -140,11 +140,11 @@ export default function Neurons() {
 
 function AgentsTable({ agents }: { agents: any[] }) {
   return (
-    <Panel title="Agents" hint="Neurons from each agent's room messages, priced with its model's input/output mix of the day. Hit rate: directional calls of the last 30 days (± the number scored). Grounding: share of cited metrics found in the agent's input, measured once agents answer in metrics.">
+    <Panel title="Agents" hint="Neurons from each agent's room messages, priced with its model's input/output mix of the day. Hit rate: directional calls of the last 30 days (± the number scored).">
         {!agents.length ? <Empty>No AI call recorded in the window.</Empty> : (
           <div className="table-wrap">
             <table className="tbl">
-              <thead><tr><th>Agent</th><th>Status</th><th>Rooms</th><th>Hit rate (30d)</th><th>Grounding</th><th>Neurons/day</th><th>Share</th><th>Neurons / correct call</th><th>Trend</th></tr></thead>
+              <thead><tr><th>Agent</th><th>Status</th><th>Rooms</th><th>Hit rate (30d)</th><th>Neurons/day</th><th>Share</th><th>Neurons / correct call</th><th>Trend</th></tr></thead>
               <tbody>
                 {agents.map((a) => (
                   <tr key={a.agent}>
@@ -152,7 +152,6 @@ function AgentsTable({ agents }: { agents: any[] }) {
                     <td>{a.shadow_rooms?.length && a.status === "live" ? <Badge tone="shadow">{`shadow in ${a.shadow_rooms.join(", ")}`}</Badge> : <Badge tone={a.status === "live" ? "ok" : "shadow"}>{a.status}</Badge>}</td>
                     <td className="text-[11px] text-slate-400">{a.rooms.join(", ")}</td>
                     <td className="mono">{a.hit_rate == null ? <span className="text-slate-500">n/a</span> : <>{pc(a.hit_rate)} <span className="text-slate-500">± {a.scored}</span></>}</td>
-                    <td className="mono text-slate-500">{a.grounding_rate == null ? "not yet" : pc(a.grounding_rate)}</td>
                     <td className="mono">{k(a.neurons_per_day)}</td>
                     <td className="mono">{pc(a.share)}</td>
                     <td className="mono">{k(a.neurons_per_hit)}</td>
@@ -170,46 +169,8 @@ function AgentsTable({ agents }: { agents: any[] }) {
 function ShadowArms({ v }: { v: any }) {
   return (
     <div className="flex flex-col gap-4">
-      <Panel title="Metrics instead of prose (shadow, 15m room)" hint="Each agent that opened in the 15m room answers again from the same data as metric readings (metric, value, reading, implication, weight) instead of a claim. Validity: answers in the form. Grounding: cited metrics found in the agent's own data. Agreement: same stance as its live opening. Hit rate: the metric answer's stance scored on the same bar, beside the live opening's. Nothing here reaches a room or a decision; the format is used live only where it is no worse.">
-        {!(v?.metric_shadow?.agents ?? []).length ? <Empty>No metric answer yet: the arm runs from the first 15m room after the market opens.</Empty> : (
-          <div className="table-wrap">
-            <table className="tbl">
-              <thead><tr><th>Agent</th><th>Answers</th><th>Validity</th><th>Grounding</th><th>Agreement</th><th>Hit rate (metrics)</th><th>Hit rate (live)</th><th>Tokens / call</th><th>Latency</th></tr></thead>
-              <tbody>
-                {v.metric_shadow.agents.map((m: any) => (
-                  <tr key={m.agent}>
-                    <td className="mono">{m.agent}</td><td className="mono">{m.calls}</td><td className="mono">{pc(m.validity)}</td><td className="mono">{pc(m.grounding_rate)}</td><td className="mono">{pc(m.stance_agreement)}</td>
-                    <td className="mono">{m.hit_rate == null ? "n/a" : <>{pc(m.hit_rate)} <span className="text-slate-500">± {m.decided}</span></>}</td>
-                    <td className="mono">{m.control_hit_rate == null ? "n/a" : <>{pc(m.control_hit_rate)} <span className="text-slate-500">± {m.control_decided}</span></>}</td>
-                    <td className="mono">{k(m.tokens_per_call)}</td><td className="mono">{m.latency_ms == null ? "n/a" : `${(m.latency_ms / 1000).toFixed(1)} s`}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Panel>
-
-      <Panel title="Rebuttals in metrics (shadow, 15m room)" hint={`On every ${v?.metric_shadow?.rebuttal_every ?? 4}th 15m bar, each agent that rebutted live answers the room's metric openings in metric form: which metric of which opening (#n) it disputes, with which metric of its own, and how (contradicts, outweighs, confirms). Grounding: both metrics found (theirs in that opening, its own in its data). Agreement: same stance as its live rebuttal. Hit rate: its stance after the discussion, scored beside the live rebuttal's. Nothing here reaches a room or a decision.`}>
-        {!(v?.metric_shadow?.rebuttals ?? []).length ? <Empty>No metric rebuttal yet: they run on the hour's first 15m bar after the market opens.</Empty> : (
-          <div className="table-wrap">
-            <table className="tbl">
-              <thead><tr><th>Agent</th><th>Rebuttals</th><th>Validity</th><th>Grounding</th><th>Agreement</th><th>Hit rate (metrics)</th><th>Hit rate (live)</th><th>Tokens / call</th><th>Latency</th></tr></thead>
-              <tbody>
-                {v.metric_shadow.rebuttals.map((m: any) => (
-                  <tr key={m.agent}>
-                    <td className="mono">{m.agent}</td><td className="mono">{m.calls}</td><td className="mono">{pc(m.validity)}</td><td className="mono">{pc(m.grounding_rate)}</td><td className="mono">{pc(m.stance_agreement)}</td>
-                    <td className="mono">{m.hit_rate == null ? "n/a" : <>{pc(m.hit_rate)} <span className="text-slate-500">± {m.decided}</span></>}</td>
-                    <td className="mono">{m.control_hit_rate == null ? "n/a" : <>{pc(m.control_hit_rate)} <span className="text-slate-500">± {m.control_decided}</span></>}</td>
-                    <td className="mono">{k(m.tokens_per_call)}</td><td className="mono">{m.latency_ms == null ? "n/a" : `${(m.latency_ms / 1000).toFixed(1)} s`}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Panel>
-
+      {/* The metric shadow panels (openings and rebuttals in metric form) left with the arm (owner 2026-12-13: "yg
+          diterminate semua shadow yang menggunakan Ai Worker"); /api/neuron-allocation no longer returns metric_shadow. */}
       <Panel title="Memo: prompt key (live) and evidence key (shadow)" hint="The live memo reuses an answer only when an agent's whole prompt is the same as before. The evidence key (shadow, never reused) matches when the agent's evidence reads the same: its metric menu (statements with price levels masked, fields, candles as distances and ratios) and its notes. On each fresh call the prompt key missed, it counts whether the evidence key had an answer and whether the model then gave the same stance and bias. Extra neurons/day: what it would save on top of the live memo, counting only those same answers.">
         <div className="table-wrap">
           <table className="tbl">

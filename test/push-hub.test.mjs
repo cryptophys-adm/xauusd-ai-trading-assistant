@@ -89,9 +89,10 @@ test("the War Room publishes the room exactly as Nexus reads it; without the bin
   assert.deepEqual(await publishWarRoom(env), { status: "ok", sent: 1 });
   assert.equal(published[0].name, "nexus");
   assert.equal(published[0].topic, "war-room");
-  // Nexus reads /api/war-room/latest with the metric chips (A3), so the snapshot carries them too.
+  // The snapshot is the room as /api/war-room/latest reads it. The metric chips (A3) left with the metric shadow arm
+  // (owner 2026-12-13), so the room carries no metric_shadow.
   assert.deepEqual(published[0].data, { status: "ok", enabled: true, room: await readWarRoom(DB, { metrics: true }) });
-  assert.ok("metric_shadow" in published[0].data.room);
+  assert.equal("metric_shadow" in published[0].data.room, false);
   assert.deepEqual(await publishWarRoom({ DB }), { status: "disabled" });
 });
 

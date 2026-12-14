@@ -16,7 +16,7 @@ const src = (p) => ui(`src/${p}`);
  * of #526: its equity and drawdown charts carry P&L in bull green and bear red.
  */
 const DIRECTION_FILES = [
-  "components/Stance.tsx", "components/CrowdLine.tsx", "components/MetricChips.tsx", "components/Post.tsx", "pages/Audit.tsx",
+  "components/Stance.tsx", "components/CrowdLine.tsx", "components/Post.tsx", "pages/Audit.tsx",
   "components/GlobalDecision.tsx", "components/SetupLifecycle.tsx", "components/ThreadsPanel.tsx", "pages/Correlations.tsx",
   "components/charts.tsx", "components/PriceChart.tsx", "pages/Performance.tsx",
   // Track C1: the Positioning & Liquidity panel, the first view of the page render check.

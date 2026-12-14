@@ -268,11 +268,10 @@ test("exact API routes win over their prefix routes: /api/threads/timeframe and 
   assert.equal((await get("/api/threads/timeframe?chart=W1")).status, 400);
   const news = await get("/api/news/daily");
   assert.deepEqual(news.body, { status: "not_found", enabled: true }, "the News Daily route answered, not /api/news/:key");
-  // N2 (2026-12-05): the shadow comparison was answered as an id (404) too.
+  // N2's /api/news/shadow-compare left with the news shadow comparison (owner 2026-12-13): the path is now an unknown
+  // news key, answered by /api/news/:key.
   const shadow = await get("/api/news/shadow-compare?days=3");
-  assert.equal(shadow.status, 200, "the shadow-compare route answered, not /api/news/:key");
-  assert.equal(shadow.body.status, "ok");
-  assert.ok(Array.isArray(shadow.body.rows), "the comparison's rows");
+  assert.deepEqual([shadow.status, shadow.body], [404, { status: "not_found" }], "answered by /api/news/:key");
 });
 
 test("/api/hud/levels and /api/conclusion/global answer as routes of their own (never as a HUD candle key)", async () => {

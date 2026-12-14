@@ -1,17 +1,16 @@
 // N2, Fundamental › News (#/news; the doc "Nexus navigation: canonical menu, groups and tabs", section "New page:
-// Fundamental › News"): the news reading the AI Worker already produces, on one page with five tabs. No new feed, cron or
-// model call: GET /api/news/daily (News Daily), /api/news and /api/news/{key} (the hourly ingests),
-// /api/news/shadow-compare (the free sources against
-// the older TradingView headlines), and /api/status (the sources' health).
+// Fundamental › News"): the news reading the AI Worker already produces, on one page with four tabs. No new feed, cron or
+// model call: GET /api/news/daily (News Daily), /api/news and /api/news/{key} (the hourly ingests), and /api/status (the
+// sources' health). The Shadow tab (/api/news/shadow-compare, the free sources against the older TradingView headlines)
+// left with the news shadow comparison (owner 2026-12-13: "yg diterminate semua shadow yang menggunakan Ai Worker").
 // News is advisory: a bias is a fundamental reading, never an order. Pure: no React, no request.
 
-export const NEWS_TABS = [["today", "Today"], ["headlines", "Headlines"], ["hourly", "Hourly"], ["shadow", "Shadow"], ["sources", "Sources"]] as const;
+export const NEWS_TABS = [["today", "Today"], ["headlines", "Headlines"], ["hourly", "Hourly"], ["sources", "Sources"]] as const;
 export type NewsTab = (typeof NEWS_TABS)[number][0];
 export const NEWS_READS = {
   daily: "/api/news/daily",
   hourly: "/api/news?limit=24",
-  analysis: (key: string) => `/api/news/${encodeURIComponent(key)}`,
-  shadow: "/api/news/shadow-compare?days=14"
+  analysis: (key: string) => `/api/news/${encodeURIComponent(key)}`
 } as const;
 
 /** Pure: the tab of a hash ("#/news/headlines" → "headlines"); anything else is Today. */
@@ -55,11 +54,3 @@ export const hasModelOutput = (d: any): boolean => ["analyst_output", "counselor
 
 /** Pure: a 0..1 rate as a percent ("67%"), "—" when not a number. */
 export const pct = (r: unknown): string => (typeof r === "number" && Number.isFinite(r) ? `${Math.round(r * 100)}%` : "—");
-
-/** The shadow comparison's row status in words. */
-export const SHADOW_STATUS: Record<string, string> = {
-  compared: "compared",
-  no_tv_headlines: "no live TradingView headlines (the news no longer reads them: RSS and GDELT)",
-  no_shadow_headlines: "no free-source headlines",
-  reading_failed: "reading failed"
-};

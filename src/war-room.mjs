@@ -28,7 +28,7 @@ import { buildCrowdLine, finalEntries, crowdRule, roomReputation, quorumAllows, 
 import { publishSnapshot } from "./push-hub.mjs";
 import { readAllocationState, rosterSplit } from "./agent-allocation.mjs";
 import { gateShadowTurns } from "./shadow-switch.mjs";
-import { metricShadowEnabled, runMetricShadow, runMetricRebuttals, readMetricShadowBar, metricMenu, metricLiveAgents, metricToOpening, metricMessages, METRIC_OPENING_SCHEMA } from "./metric-shadow.mjs";
+import { metricMenu, metricLiveAgents, metricToOpening, metricMessages, METRIC_OPENING_SCHEMA } from "./metric-shadow.mjs";
 import { agentReputation, sessionOf } from "./outcome-scoring.mjs";
 import { learnedBlock, learnedPackInfo, learnedKnowledgeEnabled } from "./learned-knowledge.mjs";
 import { shadowKnowledgeEnabled, shadowItems, planShadowCalls, runShadowCalls } from "./shadow-knowledge.mjs";
@@ -800,20 +800,6 @@ export async function runWarRoomBar(env, task, { clock = () => Date.now() } = {}
       });
     }]);
   }
-  // Metric interpretations, not prose, in shadow (src/metric-shadow.mjs; owner 2026-11-14): each agent that
-  // opened answers again from the same data as metric readings, compared with its live stance on this bar.
-  // A2: then, on every fourth bar, the agents that rebutted live answer those metric openings in metric form.
-  if (metricShadowEnabled(env)) {
-    const dataFor = (agent) => agentData(agent, evidence, hud, confirmations, desk15, projection, conditions);
-    jobs.push(["metrics", async () => {
-      // A promoted agent already opened in metric form: no shadow copy of it (its control would be itself).
-      const openings = await runMetricShadow(env, { room: "M15", barTime, clock, agents: answered.filter((m) => !metricLive.has(m.agent)).map((m) => ({ agent: m.agent, stance: m.stance })), dataFor, roleFor: openingRole });
-      const rebuttals = await runMetricRebuttals(env, { room: "M15", barTime, clock, rebutters: debate.map((m) => ({ agent: m.agent, stance: m.stance })), dataFor, roleFor: openingRole });
-      // A3: the open pages get the bar's metric chips at once (ADR-0015 push), not at their next poll.
-      if (Number(openings?.stored) || Number(rebuttals?.stored)) await publishWarRoom(env);
-      return { openings, rebuttals };
-    }]);
-  }
   if (jobs.length) {
     Object.defineProperty(result, "shadow_job", {
       enumerable: false,
@@ -871,8 +857,7 @@ export async function runMissedWarRoom(env, { now = Date.now(), clock = () => Da
 
 /** The latest War Room run (or the one at barTime): brief, bus, debate and conclusion. */
 /**
- * `metrics` (A3): also the bar's shadow answers in metric form per agent (src/metric-shadow.mjs), for Nexus' metric
- * chips; off for the other readers (decision cards, strategy), which never see shadow answers. `rows`: the run's
+ * `metrics` (A3) is accepted for its callers and ignored since the metric shadow arm's removal (2026-12-14). `rows`: the run's
  * message rows, already read (the decision cards rebuild them from the run document); otherwise they are read here.
  */
 export async function readWarRoom(db, { barTime = null, metrics = false, rows: docRows = null } = {}) {
@@ -924,8 +909,7 @@ export async function readWarRoom(db, { barTime = null, metrics = false, rows: d
     conclusion,
     // Neuron allocation: the agents in shadow in this room, and their shadow answers on this bar.
     benched: brief?.benched ?? [],
-    shadow_openings: rows.filter(m => m.step.startsWith("shadow:")).map(pick),
-    ...(metrics ? { metric_shadow: await readMetricShadowBar(db, { room: "M15", barTime: run }) } : {})
+    shadow_openings: rows.filter(m => m.step.startsWith("shadow:")).map(pick)
   };
 }
 

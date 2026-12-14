@@ -5,13 +5,13 @@
 //   - room messages (agent_thread_messages, grouped) for nine agents in the M15, H1, H4 and D1 rooms, each day of the
 //     window (the weekend quiet, the last day cut at the 14:00 UTC clock); an agent benched in a room answers every
 //     4th bar there, so its calls drop to a quarter from its demotion on;
-//   - the meter (ai_usage_daily, 30 days) built from those messages, plus the council, the room memo counters, the
-//     metric shadow and the model arena's challenger, so neurons, the memo and the prompt cache are priced by the
-//     real code;
+//   - the meter (ai_usage_daily, 30 days) built from those messages, plus the council, the room memo counters and the
+//     model arena's challenger, so neurons, the memo and the prompt cache are priced by the real code;
 //   - the 30-day scorecards snapshot, the allocation state (KV) and its logged changes, consistent with the rules
 //     (demote below 45% of at least 60 decided calls, back at 50%);
-//   - the metric shadow's 15m rows (the rebuttal arm retired 2026-11-19: METRIC_REBUTTAL off, no rebuttal rows) and the
-//     model arena's rows since it started.
+//   - the model arena's rows since it started.
+// The metric shadow (its 15m rows, its meter and the agents' grounding) left with the arm (owner 2026-12-13: "yg
+// diterminate semua shadow yang menggunakan Ai Worker"); the reader no longer returns metric_shadow.
 // Deterministic: a fixed clock and a seeded generator. No price, no broker, no address anywhere.
 // Regenerate:
 //   node test/support/nexus-cockpit-neurons-seed.mjs --write
@@ -63,8 +63,6 @@ const AGENTS = [
   { agent: "h4", model: OSS20, tpc: 3800, perBar: { H4: 2 }, record: { H4: [27, 43] } },
   { agent: "d1", model: OSS20, tpc: 4200, perBar: { D1: 3 }, record: { D1: [34, 16] } }
 ];
-/** Grounding of the 15m agents in the metric shadow (share of cited metrics on their data's menu). */
-const GROUNDING = { technical: 0.87, risk: 0.81, projection: 0.74, news: 0.68, m15: 0.91 };
 
 const demoteReason = (rate, n) => `30-day record ${Math.round(rate * 100)}% of ${n} decided calls, below 45%`;
 const promoteReason = (rate, n) => `30-day record back to ${Math.round(rate * 100)}% of ${n} (line 50%)`;
@@ -125,7 +123,7 @@ export function buildTables() {
       }
     }
   }
-  // The meter: the rooms' messages by schema, then the council, the memo counters and the shadow arms.
+  // The meter: the rooms' messages by schema, then the council, the memo counters and the model arena.
   const usage = new Map();
   const add = (day, source, model, delta) => {
     const k = `${day}|${source}|${model}`;
@@ -156,37 +154,7 @@ export function buildTables() {
       add(day, `evidence_memo:${schema}`, GEMMA, { memo_hits: hits, memo_same: Math.round(hits * (0.72 + 0.1 * next())) });
     }
   }
-  // Metric shadow (15m room, the window since NOW - 7 days): one call every other bar per agent, on weekday activity.
-  const metric = [];
   const stances = ["BUY", "SELL", "WAIT"];
-  const since = NOW - DAYS * DAY_MS;
-  for (const { day, factor } of cal) {
-    const start = Math.max(Date.parse(`${day}T00:00:00.000Z`), since);
-    const end = Math.min(Date.parse(`${day}T00:00:00.000Z`) + DAY_MS, NOW);
-    if (end <= start) continue;
-    const part = (end - start) / DAY_MS;
-    for (const agent of Object.keys(GROUNDING)) {
-      const n = Math.max(1, Math.round(48 * factor * part * (0.88 + 0.24 * next())));
-      let calls = 0, prompt = 0, completion = 0;
-      for (let i = 0; i < n; i += 1) {
-        const ok = next() > 0.035;
-        const cited = 4 + Math.floor(next() * 4);
-        let grounded = 0;
-        for (let c = 0; c < cited; c += 1) if (next() < GROUNDING[agent]) grounded += 1;
-        const stance = stances[Math.floor(next() * 3)];
-        const control = next() < 0.71 ? stance : stances[Math.floor(next() * 3)];
-        const decide = (p) => { const x = next(); return x < 0.18 ? null : x < 0.18 + 0.82 * p ? "hit" : "miss"; };
-        const usageTokens = Math.round(2900 + next() * 900);
-        metric.push({
-          agent, stance: ok ? stance : null, control_stance: control, cited: ok ? cited : 0, grounded: ok ? grounded : 0,
-          status: ok ? "ok" : "invalid", usage_tokens: usageTokens, latency_ms: Math.round(3800 + next() * 4200),
-          result: ok ? decide(0.58) : null, control_result: decide(0.53)
-        });
-        calls += 1; prompt += Math.round(usageTokens * 0.84); completion += usageTokens - Math.round(usageTokens * 0.84);
-      }
-      add(day, "shadow:metric_opening", GEMMA, { calls, prompt_tokens: prompt, completion_tokens: completion, cached_tokens: Math.round(prompt * 0.4) });
-    }
-  }
   // Model arena: the council since 2026-11-14, the War Room conclusion since 2026-11-26, about every 8th 15m bar.
   const arena = [];
   const startOf = { decision_council: "2026-11-14", war_room_conclusion: "2026-11-26" };
@@ -236,7 +204,7 @@ export function buildTables() {
     }
   }
   cards.sort((x, y) => x.subject.localeCompare(y.subject) || x.timeframe.localeCompare(y.timeframe));
-  return { messages, usage: [...usage.values()], metric, arena, cards, events: EVENTS, state: stateOf(EVENTS) };
+  return { messages, usage: [...usage.values()], arena, cards, events: EVENTS, state: stateOf(EVENTS) };
 }
 
 /** A D1 stand-in answering the reader's queries from the tables (statements as in test/neuron-allocation.test.mjs). */
@@ -261,8 +229,6 @@ export function fakeEnv(t) {
       return groupBy(rows, ["source", "model"]).map((g) => ({ source: g[0].source, model: g[0].model, calls: sum(g, "calls"), p: sum(g, "prompt_tokens"), c: sum(g, "completion_tokens"), k: sum(g, "cached_tokens") }));
     }
     if (sql.includes("FROM agent_allocation_events ORDER BY id DESC LIMIT ?")) return [...t.events].reverse().slice(0, args[0]);
-    if (sql.includes("FROM metric_shadow_outputs WHERE room = ? AND bar_time >= ?")) return t.metric;
-    if (sql.includes("FROM metric_shadow_rebuttals WHERE room = ? AND bar_time >= ?")) return [];
     if (sql.includes("FROM model_arena_outputs WHERE statement_close >= ?")) return t.arena.filter((r) => r.statement_close >= args[0]);
     return [];
   };
@@ -284,8 +250,8 @@ export function fakeEnv(t) {
   };
   const kv = new Map([[ALLOCATION_STATE_KEY, JSON.stringify(t.state)]]);
   const SIGNAL_CACHE = { async get(key) { return kv.get(key) ?? null; }, async put(key, value) { kv.set(key, value); } };
-  // The metric rebuttal arm was retired on 2026-11-19 (src/metric-shadow.mjs); everything else on its defaults.
-  return { DB, SIGNAL_CACHE, METRIC_REBUTTAL: "off" };
+  // Everything on its defaults.
+  return { DB, SIGNAL_CACHE };
 }
 
 /** The response body of GET /api/neuron-allocation?days=7 at NOW. */
