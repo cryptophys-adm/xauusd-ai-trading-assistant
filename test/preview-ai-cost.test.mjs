@@ -53,11 +53,18 @@ test("PAC-2 preview: every shadow that calls a model is off, explicitly", async 
   assert.deepEqual([split.shadow, split.shadow_off], [[], true]);
 });
 
-test("PAC-3 production is untouched: the moderator stays on gpt-oss-120b; the shadows keep their production values", () => {
+test("PAC-3 production: the moderator on gemma-4 with gpt-oss-120b as its fallback (owner 2026-12-13); the news chain and the Reasoner stay on gpt-oss-120b; the shadows keep their production values", () => {
   const V = prod.vars;
-  assert.equal(roleModels(V, "moderator").primary, MODELS.GPT_OSS_120B);
+  // Owner 2026-12-13 ("lanjutkan, pakai gemma-4-26b"): the four moderator slots (decision_council, war/tf/macro room
+  // conclusions) move to gemma-4; gpt-oss-120b answers when gemma fails (the roles swapped).
+  assert.deepEqual(roleModels(V, "moderator"), { primary: MODELS.GEMMA_4, fallback: MODELS.GPT_OSS_120B });
+  assert.equal(V.MODERATOR_MODEL, MODELS.GEMMA_4);
+  assert.equal(V.MODERATOR_FALLBACK_MODEL, MODELS.GPT_OSS_120B);
+  // The code default (an unset var) is unchanged; production sets the var.
   assert.equal(MODERATOR_DEFAULT_MODEL, MODELS.GPT_OSS_120B);
-  assert.equal(V.MODERATOR_MODEL, MODELS.GPT_OSS_120B);
+  // Out of scope: the news chain and the H1 Reasoner stay on gpt-oss-120b; the room agents stay on gemma-4.
+  for (const k of ["AI_MODEL_ANALYST", "AI_MODEL_COUNSELOR", "AI_MODEL_REASONER"]) assert.equal(V[k], MODELS.GPT_OSS_120B, k);
+  assert.deepEqual(roleModels(V, "agent"), { primary: MODELS.GEMMA_4, fallback: MODELS.GPT_OSS_20B });
   for (const k of ["SHADOW_MODE", "NEWS_SHADOW_COMPARE", "SHADOW_MODEL_ROUTER", "ROUTER_DECISION", "ROUTER_TEXT"]) assert.equal(k in V, false, `${k} is not added to production`);
   assert.deepEqual([V.SHADOW_KNOWLEDGE_ENABLED, V.KNOWLEDGE_VERDICT_POSTS], ["true", "on"]);
 });

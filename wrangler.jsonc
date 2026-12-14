@@ -197,12 +197,13 @@
     "INGEST_URL": "https://news.cryptophys.work",
     // The news thread is removed (AU1 item 8, owner 2026-11-28); NEWS_THREADS_ENABLED went with it.
     // MULTI_AGENT_MAX_CALLS_PER_HOUR: not set (was "20"; no code reader; text-binding cleanup 2026-12-12).
-    // Per-role models (owner decision 2026-11-07): room agents on gemma-4 (thinking off),
-    // moderators and the News Daily TLDR on gpt-oss-120b; each role with its own fallback.
+    // Per-role models (owner decision 2026-11-07): room agents on gemma-4 (thinking off); each role with its own fallback.
+    // Moderators (the decision council, the war/tf/macro room conclusions; owner 2026-12-13 "lanjutkan, pakai gemma-4-26b")
+    // on gemma-4 with gpt-oss-120b as the fallback (the roles swapped). Rollback: put these two values back.
     "ROOM_AGENT_MODEL": "@cf/google/gemma-4-26b-a4b-it",
     "ROOM_AGENT_FALLBACK_MODEL": "@cf/openai/gpt-oss-20b",
-    "MODERATOR_MODEL": "@cf/openai/gpt-oss-120b",
-    "MODERATOR_FALLBACK_MODEL": "@cf/google/gemma-4-26b-a4b-it",
+    "MODERATOR_MODEL": "@cf/google/gemma-4-26b-a4b-it",
+    "MODERATOR_FALLBACK_MODEL": "@cf/openai/gpt-oss-120b",
     "LIVE_ROOM_ENABLED": "true",
     // LIVE_ROOM_MAX_CALLS_PER_HOUR: not set (was "48"; no code reader; text-binding cleanup 2026-12-12).
     // Live War Room 15m (owner decision 2026-11-05): every agent opens on the bus, debates for at
