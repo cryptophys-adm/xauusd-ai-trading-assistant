@@ -792,6 +792,29 @@
       "write": "feature-switch"
     },
     {
+      "key": "COUNCIL_SUBSTITUTE_GATE_MODE",
+      "label": "Council substitute gate (weak evidence)",
+      "description": "Holds a council BUY or SELL that the witnesses barely back: the side's share of the witnesses' weight below 70% and the weighted lean toward it below +10, read from the quorum, never from the model's own confidence (the substitute for the 0.40 confidence floor, which the moderator's constant 0.95 never meets). record stamps decision.substitute_gate (the inputs, would_block and the reason; the model's raw confidence and an evidence confidence beside it) and changes nothing; on holds the side like the floor (check substitute_gate). Replay since 12-01 (the previous moderator's 131 traded calls): holds 21, 37% hit against 53% for those it passes.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "record",
+      "source": "config",
+      "config_value": "record",
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": true,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "ICT_SETUP_MODE",
       "label": "ICT setup (confirmation and context)",
       "description": "The 15m ICT setup (liquidity sweep, displacement, market structure shift, the retrace into the leg's FVG or OTE; 5m trigger; kill zones; H1/H4 bias). record stores decision.ict_setup (state, side, with or counter trend, kill zone, invalidation, next-liquidity target) and the plan's agreement or conflict with it, and lets the shadow agent ict_sweep_mss record its plans; on also gives the council an explicit caution when the plan conflicts with a live setup and a confluence note when they agree, never a block; off computes nothing.",

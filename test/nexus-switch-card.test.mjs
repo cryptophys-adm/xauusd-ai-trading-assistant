@@ -456,7 +456,7 @@ test("SC20 Model Lab: its 7 rows (a large page, so a tab) on Setup beside Models
   }
   // The last page: only the master rows stay on Master Switch, and TP_PARTIAL_1R_MODE and QUORUM_DISCOUNT_MODE (2026-12-12, added without a UI
   // change) until a UI PR gives it a page.
-  assert.deepEqual(u.masterPayload(FS1).switches.map((r) => r.key).sort(), ["ALGO_LABS_MODE", "QUORUM_DISCOUNT_MODE", "RSI_BREAKER_MODE", "TP_PARTIAL_1R_MODE"]);
+  assert.deepEqual(u.masterPayload(FS1).switches.map((r) => r.key).sort(), ["ALGO_LABS_MODE", "COUNCIL_SUBSTITUTE_GATE_MODE", "QUORUM_DISCOUNT_MODE", "RSI_BREAKER_MODE", "TP_PARTIAL_1R_MODE"]);
   const owner = await html({ d: FS1, keys });
   assert.match(owner, new RegExp(`data-switch-card="${keys.join(",")}"`));
   const viewer = await html({ d: FS1_VIEWER, keys });

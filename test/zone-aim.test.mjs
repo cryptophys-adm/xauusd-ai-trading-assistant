@@ -455,8 +455,14 @@ test("ZA-18 shipped inert: under the live wrangler.jsonc vars (ZONE_PRIORITY on,
   assert.equal(zoneAimTpMode(LIVE_VARS), "label");
   assert.equal(zoneAimMode(LIVE_VARS), null, "every rule off: Z2b is inert");
   const fx = { zoneInputs, CLOSE, NOW, capture: CAPTURE_2026_11_20_22 };
-  const got = await inertOutputs({ se, de, ea, gunzipJson }, fx, { ...LIVE_VARS });
+  // COUNCIL_SUBSTITUTE_GATE_MODE (2026-12-14, wrangler "record") adds decision.substitute_gate to the stored record only:
+  // with it off the live vars give main's outputs byte for byte, and with wrangler's record everything but the record is
+  // the same (test/substitute-gate.test.mjs SG-4 proves the stamp is the record's only difference).
+  const got = await inertOutputs({ se, de, ea, gunzipJson }, fx, { ...LIVE_VARS, COUNCIL_SUBSTITUTE_GATE_MODE: "off" });
   assert.deepEqual(got, MAIN_6135237_INERT);
+  const noRecord0 = (o) => JSON.stringify(o, (k, v) => (k === "record" ? undefined : v));
+  assert.equal(LIVE_VARS.COUNCIL_SUBSTITUTE_GATE_MODE, "record");
+  assert.equal(noRecord0(await inertOutputs({ se, de, ea, gunzipJson }, fx, { ...LIVE_VARS })), noRecord0(MAIN_6135237_INERT));
   // PR-RFC2a: the AMD switches at wrangler's "record" move only the stored record (its amd_guard / amd_corroboration stamps).
   const wv = wranglerVars(new URL("../wrangler.jsonc", import.meta.url));
   assert.deepEqual([wv.AMD_MANIPULATION_GUARD_MODE, wv.AMD_CORROBORATION_MODE, wv.ICT_SETUP_MODE, wv.MSS_WITNESS_MODE], ["record", "record", "record", "record"]);

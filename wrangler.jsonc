@@ -114,6 +114,10 @@
     // QUORUM_DISCOUNT_MODE (owner 2026-12-12, src/quorum-discount.mjs): record stamps the compliance and stuck-state discounts'
     // counterfactual quorum (decision.quorum_discount); only the owner sets "on" (Feature switches).
     "QUORUM_DISCOUNT_MODE": "record",
+    // COUNCIL_SUBSTITUTE_GATE_MODE (owner 2026-12-14 "Buat gate pengganti", src/substitute-gate.mjs): record stamps
+    // decision.substitute_gate on every council BUY or SELL (would_block when the side's quorum share < 0.70 and its lean
+    // < +0.10) and changes nothing; only the owner sets "on" (the gate then holds the side like the confidence floor).
+    "COUNCIL_SUBSTITUTE_GATE_MODE": "record",
     // OUTCOME_SCORING_V4_MODE (owner 2026-12-13, src/outcome-scoring-v4.mjs): record scores v3's calls again in R, with
     // calibration and intervals, into outcome_scores_v4 (GET /api/scorecards/v4). Nothing else reads it; there is no "on".
     "OUTCOME_SCORING_V4_MODE": "record",

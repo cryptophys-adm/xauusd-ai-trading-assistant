@@ -5,6 +5,7 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-14
+- feat(gate): `COUNCIL_SUBSTITUTE_GATE_MODE` off | record | on (owner 2026-12-14 "Buat gate pengganti"; `src/substitute-gate.mjs`). The confidence floor's substitute, read from the quorum, not the model (the moderator reports 0.95 on every answer): a council BUY or SELL with side share < 0.70 and lean < +0.10 would be held. Code default off, wrangler record (stamps `decision.substitute_gate`, changes nothing); on holds the side (check `substitute_gate`, `+substitute_gate@1` in the MS2 rule version). Replay since 12-01 (131 traded): holds 21, 37% hit vs 53%. 87 vars (101 of 128). ENGINE hashes c4460dcd / 88a589e8 unchanged. Tests SG-1..5; ZA-18, FS-1/2, SR-6, SW3C-3, the Nexus FS1/H3f/zones fixtures and the master-switch lists updated for the new row.
 - config(models): the moderator role (the decision council, the war/tf/macro room conclusions) on `@cf/google/gemma-4-26b-a4b-it`, fallback `@cf/openai/gpt-oss-120b` (owner 2026-12-13 "lanjutkan, pakai gemma-4-26b"; the roles swapped). Two wrangler values, no code, no new binding. The news chain and the H1 Reasoner stay on gpt-oss-120b. ~72% fewer neurons per council call (preview, #1016: 18 gemma council decisions, 0 errors, 0 fallbacks). Rollback: the two values back. Tests: MG-1..3; PAC-3 and AR-3 updated.
 
 ## 2026-12-13

@@ -16,6 +16,7 @@ import { techConfluenceMode } from "./technical-confluence.mjs";
 import { tcKeyLevelMode, TC_KEY_LEVEL_RULE_TOKEN } from "./tc-key-level.mjs";
 import { tcStrategyMode, TC_STRATEGY_RULE_TOKEN } from "./tc-strategy.mjs";
 import { quorumDiscountMode, QUORUM_DISCOUNT_RULE_TOKEN } from "./quorum-discount.mjs";
+import { substituteGateMode, SUBSTITUTE_GATE_RULE_TOKEN } from "./substitute-gate.mjs";
 import { mssWitnessMode, MSS_RULE_TOKEN } from "./mss-witness.mjs";
 import { alGuardMode, AL_GUARD_RULE_TOKEN } from "./al-guard.mjs";
 import { alLevelsMode, AL_LEVELS_RULE_TOKEN } from "./al-levels.mjs";
@@ -72,7 +73,7 @@ export function modeProbationMode(env) {
 // AL_INTEGRATION filter "on" (src/al-filter.mjs): the owner's checklist closes the sides that are not all-pass, so
 // "+al_filter@1" restarts the evidence; off and record add nothing.
 export const TECH_CONFLUENCE_RULE_TOKEN = "tech_confluence@v1";
-export const ruleVersionOf = (env) => `tp1_kz:${tp1KeyZoneMode(env)}${[zoneRuleToken(env), zoneAimRuleToken(env), squeezeGuardEnabled(env) ? null : SQUEEZE_OFF_RULE, tp1MinRRuleToken(env), mssWitnessMode(env) === "on" ? MSS_RULE_TOKEN : null, alGuardMode(env) === "on" ? AL_GUARD_RULE_TOKEN : null, alLevelsMode(env) === "on" ? AL_LEVELS_RULE_TOKEN : null, alWitnessMode(env) === "on" ? AL_WITNESS_RULE_TOKEN : null, alFilterMode(env) === "on" ? AL_FILTER_RULE_TOKEN : null, quorumDiscountMode(env) === "on" ? QUORUM_DISCOUNT_RULE_TOKEN : null, vetoesOffRuleToken(env), keyLevelSetRuleToken(env), wornZoneObstacleRuleToken(env), techConfluenceMode(env) === "on" ? TECH_CONFLUENCE_RULE_TOKEN : null, tcKeyLevelMode(env) === "on" ? TC_KEY_LEVEL_RULE_TOKEN : null, tcStrategyMode(env) === "on" ? TC_STRATEGY_RULE_TOKEN : null, WITNESS_RULE_TOKEN].filter(Boolean).map((t) => `+${t}`).join("")}`;
+export const ruleVersionOf = (env) => `tp1_kz:${tp1KeyZoneMode(env)}${[zoneRuleToken(env), zoneAimRuleToken(env), squeezeGuardEnabled(env) ? null : SQUEEZE_OFF_RULE, tp1MinRRuleToken(env), mssWitnessMode(env) === "on" ? MSS_RULE_TOKEN : null, alGuardMode(env) === "on" ? AL_GUARD_RULE_TOKEN : null, alLevelsMode(env) === "on" ? AL_LEVELS_RULE_TOKEN : null, alWitnessMode(env) === "on" ? AL_WITNESS_RULE_TOKEN : null, alFilterMode(env) === "on" ? AL_FILTER_RULE_TOKEN : null, quorumDiscountMode(env) === "on" ? QUORUM_DISCOUNT_RULE_TOKEN : null, substituteGateMode(env) === "on" ? SUBSTITUTE_GATE_RULE_TOKEN : null, vetoesOffRuleToken(env), keyLevelSetRuleToken(env), wornZoneObstacleRuleToken(env), techConfluenceMode(env) === "on" ? TECH_CONFLUENCE_RULE_TOKEN : null, tcKeyLevelMode(env) === "on" ? TC_KEY_LEVEL_RULE_TOKEN : null, tcStrategyMode(env) === "on" ? TC_STRATEGY_RULE_TOKEN : null, WITNESS_RULE_TOKEN].filter(Boolean).map((t) => `+${t}`).join("")}`;
 
 /** The probation (owner via the orchestrator, MS2): a switch to a mode with fewer live setups is one. */
 export const MODE_PROBATION_RULES = Object.freeze({ min_live_setups: 31, fail_setups: 15, risk_scale: 0.5 });
