@@ -2098,14 +2098,27 @@ export class OmegaGateway extends WorkerEntrypoint<Env> {
     return clearConnection(this.env, { reason: input?.reason, actor: String(input?.actor ?? "") }) as Promise<JsonObject>;
   }
   /** F1: a data-only feed bridge's sync (POST /api/bridge/feed-sync, the feed's own service token). Never returns intents. */
-  async feedSync(input: { bridgeId?: unknown; state?: unknown; publicKey?: unknown; kid?: unknown; bridgeVersion?: unknown; corpus?: unknown; corpusMacro?: unknown }): Promise<JsonObject> {
+  async feedSync(input: { bridgeId?: unknown; state?: unknown; publicKey?: unknown; kid?: unknown; bridgeVersion?: unknown; corpus?: unknown; corpusMacro?: unknown; tickOnly?: unknown }): Promise<JsonObject> {
     await this.fs();
+    if (input?.tickOnly === true) {
+      const hasSubs = (await hubSubscribers(this.env, "algo-tick")) > 0;
+      if (hasSubs) {
+        const tick = extractAlgoTick(input?.state ?? null, { source: "feed", now: Date.now() });
+        if (tick) {
+          lastAlgoFeedTickMs = tick.at_ms;
+          await publishSnapshot(this.env, "algo-tick", tick);
+        }
+      }
+      return { ok: true, role: "feed", tick_only: true, live_stream: hasSubs } as JsonObject;
+    }
     const result = await feedSync(this.env, (input ?? {}) as Record<string, unknown>) as JsonObject;
+    let liveStream = false;
     if (result?.ok !== false) {
-      this.ctx.waitUntil(publishAlgoTick(this.env, input?.state ?? null, "feed"));
+      liveStream = (await hubSubscribers(this.env, "algo-tick")) > 0;
+      if (liveStream) this.ctx.waitUntil(publishAlgoTick(this.env, input?.state ?? null, "feed"));
       this.ctx.waitUntil(maybeRunAlgoPaperOnSync(this.env, input?.state ?? null, "feed"));
     }
-    return result;
+    return { ...result, live_stream: liveStream } as JsonObject;
   }
   async setFeedConnection(input: { bridgeId?: unknown; envelope?: unknown; server?: unknown; actor: string }): Promise<JsonObject> {
     await this.fs();
