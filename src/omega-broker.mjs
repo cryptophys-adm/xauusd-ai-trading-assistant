@@ -583,12 +583,15 @@ export const escHtml = (t) => String(t ?? "").replace(/&/g, "&amp;").replace(/</
 
 // The close-race fix (owner 2026-12-14, "Izinkan, file itu saja"; the 11:23Z alert): one pass planned a close and a
 // delegated stop on the same position, the close ran first, and the stop came back position_not_found as a rejection.
-/** The intent kinds that take a position (or part of it) off the book. */
-export const CLOSING_KINDS = Object.freeze(["close", "partial_close", "close_all"]);
+/**
+ * The intent kinds that take a whole position off the book. A partial close leaves volume open, so it never suppresses a
+ * delegated stop (Codex review of #1031: the rest would stay without one), and the race cannot happen after it.
+ */
+export const CLOSING_KINDS = Object.freeze(["close", "close_all"]);
 /** How close in time a done close must be to a stop's position_not_found for the stop to count as superseded. */
 export const SUPERSEDED_BY_CLOSE_MS = 60_000;
 
-/** Pure: the tickets a plan closes (all of them, "*", when it closes all). */
+/** Pure: the tickets a plan closes in full (all of them, "*", when it closes all). */
 export function closingTickets(intents = []) {
   const out = new Set();
   for (const it of Array.isArray(intents) ? intents : []) {
@@ -608,9 +611,12 @@ export function delegatedStopsToAdd(stops = [], intents = [], recentIds = new Se
   return (Array.isArray(stops) ? stops : []).filter((s) => !recentIds.has(s.id) && !intents.some((x) => x.ticket === s.ticket && x.kind === "modify_sl") && !closing.has("*") && !closing.has(Number(s.ticket)));
 }
 
-/** Pure: a modify_sl answered position_not_found within SUPERSEDED_BY_CLOSE_MS of a done close on its ticket. */
+/**
+ * Pure: a modify_sl answered position_not_found at most SUPERSEDED_BY_CLOSE_MS after a done close on its ticket. The close
+ * must come first (Codex review of #1031): a later close cannot explain why the position was already gone.
+ */
 export function supersededByClose({ kind, error, at, closeAt }) {
-  return kind === "modify_sl" && error === "position_not_found" && Number.isFinite(at) && Number.isFinite(closeAt) && Math.abs(at - closeAt) <= SUPERSEDED_BY_CLOSE_MS;
+  return kind === "modify_sl" && error === "position_not_found" && Number.isFinite(at) && Number.isFinite(closeAt) && closeAt <= at && at - closeAt <= SUPERSEDED_BY_CLOSE_MS;
 }
 
 export async function sendOmegaTelegram(env, message) {
@@ -1393,18 +1399,18 @@ export async function bridgeSync(env, { state, results, publicKey, kid, bridgeVe
           const at = result.executed_ms ?? now;
           let closeAt = null;
           try {
-            const closes = (await db.prepare("SELECT id, status, result, updated_ms FROM omega_intents WHERE kind IN ('close', 'partial_close', 'close_all') AND (json_extract(payload, '$.ticket') = ? OR kind = 'close_all') AND created_ms >= ?")
+            const closes = (await db.prepare("SELECT id, status, result, updated_ms FROM omega_intents WHERE kind IN ('close', 'close_all') AND (json_extract(payload, '$.ticket') = ? OR kind = 'close_all') AND created_ms >= ?")
               .bind(Number(p.ticket), at - 10 * SUPERSEDED_BY_CLOSE_MS).all()).results || [];
             for (const c of closes) {
               const inBatch = (Array.isArray(results) ? results : []).find((x) => x?.id === c.id && x.ok === true);
               if (c.status !== "done" && !inBatch) continue;
               const t = Number(inBatch?.executed_ms ?? parse(c.result, {})?.executed_ms ?? c.updated_ms);
-              if (Number.isFinite(t) && (closeAt == null || Math.abs(at - t) < Math.abs(at - closeAt))) closeAt = t;
+              if (Number.isFinite(t) && t <= at && (closeAt == null || t > closeAt)) closeAt = t;
             }
           } catch { closeAt = null; }
           if (supersededByClose({ kind: p.kind, error: result.error, at, closeAt })) {
             await db.prepare("UPDATE omega_intents SET result = ?, updated_ms = ? WHERE id = ?").bind(JSON.stringify({ ...result, superseded_by_close: true }), now, r.id).run();
-            await event(db, now, "engine", "superseded_by_close", { intent_id: r.id, ticket: Number(p.ticket), kind: p.kind, reason: p.reason ?? null, close_gap_ms: Math.round(Math.abs(at - closeAt)) });
+            await event(db, now, "engine", "superseded_by_close", { intent_id: r.id, ticket: Number(p.ticket), kind: p.kind, reason: p.reason ?? null, close_gap_ms: Math.round(at - closeAt) });
             continue;
           }
         }

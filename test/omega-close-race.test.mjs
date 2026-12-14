@@ -2,8 +2,8 @@
 // close (lean_flip) and a delegated stop (delegated_stop_atr) on the same delegated position; the close ran first, the stop
 // came back position_not_found, and the owner got an "Omega Intent Rejected" alert for nothing. OCR-1 the pure helpers;
 // OCR-2 the planner no longer adds a delegated stop on a ticket the same plan closes; OCR-3 a stop answered
-// position_not_found within 60 s of a done close on its ticket is recorded superseded_by_close with no alert, and every
-// other rejection still alerts; OCR-4 bridgeSync is outside ENGINE_CODE, so the hashes stay.
+// position_not_found at most 60 s after a done full close on its ticket is recorded superseded_by_close with no alert, and
+// every other rejection still alerts (a partial close, or a close after the rejection: Codex's review); OCR-4 bridgeSync is outside ENGINE_CODE, so the hashes stay.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -15,8 +15,8 @@ import { EA_EXECUTION_SCHEMA_SQL, resetEaExecutionSchemaForTests } from "../src/
 import { ENGINE_CODE, ENGINE_CODE_HASH, ENGINE_BEHAVIOUR_HASH, engineCodeSource, sha256Hex } from "../src/ledger-omega4.mjs";
 
 test("OCR-1 the helpers: the tickets a plan closes (all on close_all); superseded only for a modify_sl's position_not_found within 60 s of a done close", () => {
-  assert.deepEqual([...CLOSING_KINDS], ["close", "partial_close", "close_all"]);
-  assert.deepEqual([...closingTickets([{ kind: "close", ticket: 7 }, { kind: "partial_close", ticket: "8" }, { kind: "modify_sl", ticket: 9 }, { kind: "open" }])], [7, 8]);
+  assert.deepEqual([...CLOSING_KINDS], ["close", "close_all"], "a partial close leaves volume open (Codex P1)");
+  assert.deepEqual([...closingTickets([{ kind: "close", ticket: 7 }, { kind: "close", ticket: "8" }, { kind: "partial_close", ticket: 10 }, { kind: "modify_sl", ticket: 9 }, { kind: "open" }])], [7, 8]);
   assert.ok(closingTickets([{ kind: "close_all" }]).has("*"));
   assert.equal(closingTickets(null).size, 0);
   const at = 1_000_000;
@@ -24,6 +24,8 @@ test("OCR-1 the helpers: the tickets a plan closes (all on close_all); supersede
   assert.equal(supersededByClose({ kind: "modify_sl", error: "position_not_found", at, closeAt: at - SUPERSEDED_BY_CLOSE_MS }), true, "60 s is inside");
   assert.equal(supersededByClose({ kind: "modify_sl", error: "position_not_found", at, closeAt: at - SUPERSEDED_BY_CLOSE_MS - 1 }), false);
   assert.equal(supersededByClose({ kind: "modify_sl", error: "position_not_found", at, closeAt: null }), false, "no close, a real rejection");
+  assert.equal(supersededByClose({ kind: "modify_sl", error: "position_not_found", at, closeAt: at + 500 }), false, "a close after the rejection explains nothing (Codex P2)");
+  assert.equal(supersededByClose({ kind: "modify_sl", error: "position_not_found", at, closeAt: at }), true, "the same instant counts");
   assert.equal(supersededByClose({ kind: "modify_sl", error: "invalid_stops", at, closeAt: at }), false, "another error alerts");
   assert.equal(supersededByClose({ kind: "modify_tp", error: "position_not_found", at, closeAt: at }), false, "another kind alerts");
 });
@@ -33,7 +35,7 @@ test("OCR-2 the planner: a delegated stop is not added on a ticket the same plan
   // The 11:23Z shape: the plan closes 11 (lean_flip); 12 already has a stop move; 13 is clean.
   const plan = [{ id: "cl:11:lf:1", kind: "close", ticket: 11, reason: "lean_flip" }, { id: "pm:12:sl", kind: "modify_sl", ticket: 12 }];
   assert.deepEqual(delegatedStopsToAdd(stops, plan, new Set()).map((s) => s.id), ["ds:13"]);
-  assert.deepEqual(delegatedStopsToAdd(stops, [{ kind: "partial_close", ticket: 13 }], new Set()).map((s) => s.id), ["ds:11", "ds:12"], "a partial close too");
+  assert.deepEqual(delegatedStopsToAdd(stops, [{ kind: "partial_close", ticket: 13 }], new Set()).map((s) => s.id), ["ds:11", "ds:12", "ds:13"], "a partial close keeps the stop: the rest stays open (Codex P1)");
   assert.deepEqual(delegatedStopsToAdd(stops, [{ kind: "close_all" }], new Set()), [], "close all: none");
   assert.deepEqual(delegatedStopsToAdd(stops, [], new Set(["ds:12"])).map((s) => s.id), ["ds:11", "ds:13"], "a recent one is not sent again (as before)");
   assert.deepEqual(delegatedStopsToAdd(stops, [], new Set()).map((s) => s.id), ["ds:11", "ds:12", "ds:13"], "no close: every stop (as before)");
@@ -110,13 +112,17 @@ test("OCR-3 a stop answered position_not_found right after a done close on its t
   assert.deepEqual(rejected(sent), []);
 
   // Still alerts: no close on the ticket; a close more than 60 s away; a close that failed; another error; another kind.
-  const alerts = async (setup, result) => { const e = brokerEnv(); setup(e.DB); return rejected(await run(e, [result])).length; };
+  const alerts = async (setup, result, extra = []) => { const e = brokerEnv(); setup(e.DB); return rejected(await run(e, [result, ...extra])).length; };
   assert.equal(await alerts((db) => addIntent(db, "d:ds:31", "modify_sl", 31, "sent", NOW - 5_000, "delegated_stop_atr"), { id: "d:ds:31", ok: false, ticket: 31, error: "position_not_found", executed_ms: NOW - 1_000 }), 1, "no close: a real rejection");
   assert.equal(await alerts((db) => {
     addIntent(db, "cl:32:x", "close", 32, "done", NOW - 200_000, "x");
     db.raw.prepare("UPDATE omega_intents SET result = ? WHERE id = 'cl:32:x'").run(JSON.stringify({ ok: true, ticket: 32, executed_ms: NOW - 190_000 }));
     addIntent(db, "d:ds:32", "modify_sl", 32, "sent", NOW - 5_000, "delegated_stop_atr");
   }, { id: "d:ds:32", ok: false, ticket: 32, error: "position_not_found", executed_ms: NOW - 1_000 }), 1, "a close long before");
+  assert.equal(await alerts((db) => { addIntent(db, "cl:36:x", "close", 36, "sent", NOW - 5_000, "x"); addIntent(db, "d:ds:36", "modify_sl", 36, "sent", NOW - 5_000, "delegated_stop_atr"); },
+    { id: "d:ds:36", ok: false, ticket: 36, error: "position_not_found", executed_ms: NOW - 2_000 }, [{ id: "cl:36:x", ok: true, ticket: 36, executed_ms: NOW - 1_000 }]), 1, "a close after the rejection (Codex P2)");
+  assert.equal(await alerts((db) => { addIntent(db, "cl:37:x", "partial_close", 37, "done", NOW - 3_000, "x"); addIntent(db, "d:ds:37", "modify_sl", 37, "sent", NOW - 5_000, "delegated_stop_atr"); },
+    { id: "d:ds:37", ok: false, ticket: 37, error: "position_not_found", executed_ms: NOW - 1_000 }), 1, "a partial close supersedes nothing");
   assert.equal(await alerts((db) => { addIntent(db, "cl:33:x", "close", 33, "failed", NOW - 5_000, "x"); addIntent(db, "d:ds:33", "modify_sl", 33, "sent", NOW - 5_000, "delegated_stop_atr"); },
     { id: "d:ds:33", ok: false, ticket: 33, error: "position_not_found", executed_ms: NOW - 1_000 }), 1, "a failed close supersedes nothing");
   assert.equal(await alerts((db) => { addIntent(db, "cl:34:x", "close", 34, "done", NOW - 3_000, "x"); addIntent(db, "d:ds:34", "modify_sl", 34, "sent", NOW - 5_000, "delegated_stop_atr"); },
