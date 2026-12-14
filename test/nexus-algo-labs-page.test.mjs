@@ -241,7 +241,9 @@ test("ALP8 the order: the cockpit tab (the 5m chart first, owner 2026-12-10, the
 test("ALP9 the page reads GET /api/algo-labs and the algo-tick push only, posts nothing itself (the cockpit's switch rack is the one write, test/nexus-algo-cockpit.test.mjs AC6), and keeps the PM shadow section", () => {
   const src = read(PAGE) + read(LEDGER) + read(LIB);
   assert.match(src, /intelGet\(ALGO_LABS_READS, "algo"\)/);
-  assert.match(src, /usePush<AlgoTick>\("algo-tick"\)/);
+  // Live tick (owner 2026-12-13): the algo-tick topic rides the page's one socket (lib/warroom.tsx), feed ticks only.
+  assert.match(src, /const tick = useFeedTickData<AlgoTick>\(\);/);
+  assert.doesNotMatch(src, /usePush(?:Many)?\(/, "no socket of the page's own");
   assert.doesNotMatch(src, /\bPOST\b|method:\s*"|ownerPost|fetch\(/, "no write from the page");
   assert.match(read(PAGE), /<PmShadowSection d=\{data\?\.pm_shadow\} \/>/);
   assert.doesNotMatch(src, /@[a-z0-9-]+\.[a-z]{2,}/i, "no email");

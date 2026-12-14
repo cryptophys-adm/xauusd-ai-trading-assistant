@@ -7,7 +7,7 @@ import type { IntelBar, IntelMarker } from "../components/IntelChart";
 import type { ChartLine } from "./lines-primitive";
 import type { ChartZone, ZoneVol } from "./zones-primitive";
 import { T } from "./tokens";
-import { arr, num, obj, price, priceRange, str, type ChartTf } from "./intel";
+import { CHART_TF_LABEL, arr, num, obj, price, priceRange, str, type ChartTf } from "./intel";
 
 export const SMC_SCHEMA = "cryptophys.smc-structure-view.v1";
 
@@ -371,4 +371,47 @@ export function readingFacts(r: any): { k: string; v: string }[] {
     { k: "Intact EQH / EQL", v: `${num(r?.active_eqh_count) ? r.active_eqh_count : 0} / ${num(r?.active_eql_count) ? r.active_eql_count : 0}` },
     { k: "Nearest OB / FVG", v: `${num(r?.nearest_ob_atr) ? `${r.nearest_ob_atr.toFixed(2)} ATR` : "—"} / ${num(r?.nearest_fvg_atr) ? `${r.nearest_fvg_atr.toFixed(2)} ATR` : "—"}` }
   ];
+}
+
+/**
+ * The War Room chart's timeframes (components/PriceChart.tsx) and the view's chart each one reads (owner 2026-12-13): the
+ * chart's own timeframe, never another one's.
+ */
+export const WAR_ROOM_SMC_TF: Readonly<Record<string, ChartTf>> = { M5: "5", M15: "15", H1: "60", H4: "240", D1: "D" };
+
+/**
+ * The smc layers the War Room chart's Structure layer draws (owner 2026-12-13, "Setuju, OB dan FVG juga ikut"): the
+ * BOS / CHoCH breaks, the order blocks and breakers, and the FVGs. Never EQH/EQL, P/E/D or sweeps.
+ */
+export const WAR_ROOM_SMC_LAYERS: readonly SmcLayer[] = ["structure", "ob", "fvg"];
+
+/**
+ * The War Room chart's Structure layer: `state` "ok" or "empty" leaves the chip usable; "unread", "off", "missing" and
+ * "error" disable it, with `title` saying why. `lines` and `zones` are what the chart draws (none unless "ok").
+ */
+export type WarStructure = { state: "unread" | "off" | "missing" | "error" | "empty" | "ok"; title: string; lines: ChartLine[]; zones: ChartZone[] };
+
+/**
+ * Pure: the War Room chart's Structure layer (owner 2026-12-13: "Tambahkan market structure di war room chart", then "OB
+ * dan FVG juga ikut") over the Market structure page's read: the view's structure, OB & Breakers and FVG layers of the
+ * chart's own timeframe, as that page draws them (buildSmcOverlays: the newest BOS / CHoCH from pivot to break, every
+ * order block and breaker the view keeps, mitigated ones fainter, and every FVG it keeps). The boxes carry no volume:
+ * the War Room chart has no distribution column; the Market structure page keeps the numbers. Never EQH/EQL, P/E/D or
+ * sweeps. Null-safe: no read yet, a failed read, intel views off, no view, an error answer and SMC off each draw nothing.
+ */
+export function warRoomStructure(d: any, chartTf: string, bars: IntelBar[], error?: string | null): WarStructure {
+  const none = (state: WarStructure["state"], title: string): WarStructure => ({ state, title, lines: [], zones: [] });
+  if (d == null) return error ? none("error", `Structure: the read failed (${error})`) : none("unread", "Structure: not read yet");
+  if (smcIntelOff(d)) return none("off", "Structure: intel views are off");
+  if (d?.status === "not_found") return none("missing", "Structure: no structure view yet");
+  if (!smcReady(d)) return none("error", "Structure: the structure view answered an error");
+  if (smcMode(d) === "off") return none("off", "Structure: market structure is off");
+  const tf = WAR_ROOM_SMC_TF[chartTf];
+  const label = tf ? CHART_TF_LABEL[tf] : chartTf;
+  const ch = tf ? obj(d?.charts)?.[tf] : null;
+  const o = ch ? buildSmcOverlays(ch, WAR_ROOM_SMC_LAYERS, bars) : { lines: [], zones: [] };
+  const zones = o.zones.map(({ vol: _vol, ...z }) => z);
+  return o.lines.length || zones.length
+    ? { state: "ok", title: `Structure: BOS / CHoCH, order blocks, breakers and FVGs of the ${label} chart`, lines: o.lines, zones }
+    : none("empty", `Structure: no BOS / CHoCH, order block or FVG on the ${label} chart`);
 }

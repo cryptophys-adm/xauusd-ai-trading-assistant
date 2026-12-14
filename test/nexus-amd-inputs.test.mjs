@@ -191,7 +191,7 @@ test("AMDIN-6 no new price: the variant shows only its own plan levels, in the p
   assert.doesNotMatch(block, /price\(|toFixed\(|Intl\./, "the variant formats no price itself: PlanCard does");
   assert.equal((amd.match(/<PlanCard /g) ?? []).length, 4, "two sides of the base agent, two of the variant");
   assert.match(page(u, F.booleans), />feed scale<\/span>/);
-  assert.ok(page(u, F.booleans).includes(">feed scale · OANDA:XAUUSD</span>"), "the heading's scale chip is kept");
+  assert.ok(page(u, F.booleans).includes(">feed scale · XAUUSD</span>"), "the heading's scale chip is kept, with no venue");
 });
 
 test("AMDIN-7 the old static chip is gone; VAL1's gate still shows \"not computed yet\" if it is ever off", { skip: NO_UI_DEPS }, async () => {

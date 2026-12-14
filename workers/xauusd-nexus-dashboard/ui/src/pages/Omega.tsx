@@ -1183,8 +1183,8 @@ export default function Omega() {
                 onClick={() => setShowKeyLevels((v) => !v)}
                 // The legend lives here, not over the chart's volume (owner 2026-11-12: "hilangkan label yang menutupi volume").
                 title={keySel.mode === "smc_ict"
-                  ? `Key levels that meet an SMC/ICT zone (order block, breaker, FVG), overlapping bands merged; each labelled with its basis and timeframe, worn when price has worn it; green support, red resistance, cyan at price; on feed prices (OANDA); broker prices may differ${keySel.note ? `. Now: ${keySel.note}` : ""}`
-                  : "All: the six nearest key-level zones: green support, red resistance, cyan at price; on feed prices (OANDA); broker prices may differ"}
+                  ? `Key levels that meet an SMC/ICT zone (order block, breaker, FVG), overlapping bands merged; each labelled with its basis and timeframe, worn when price has worn it; green support, red resistance, cyan at price; on feed prices; broker prices may differ${keySel.note ? `. Now: ${keySel.note}` : ""}`
+                  : "All: the six nearest key-level zones: green support, red resistance, cyan at price; on feed prices; broker prices may differ"}
                 className={`rounded border px-2 py-0.5 text-[11px] transition ${
                   showKeyLevels
                     ? "border-violet-400/35 bg-violet-500/10 text-violet-200"

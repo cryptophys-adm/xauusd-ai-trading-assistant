@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from "react";
 import { CandlestickChart } from "lucide-react";
 import { Panel, PollError, Skeleton, phaseOf } from "../components/ui";
 import IntelChart, { type IntelBar, type IntelMarker } from "../components/IntelChart";
+import { pollReadOk } from "../lib/liveTick";
 import { DivergingBar, leanColor } from "../components/charts";
 import { ShareBar } from "../components/PartShares";
 import type { ChartLine } from "../lib/lines-primitive";
@@ -237,7 +238,7 @@ export function TfChartView({ tf, rows, views, poll }: { tf: WitnessTf; rows: Pa
     <Panel title={`${tf} chart`} className="min-w-0" poll={poll}>
       <div data-tf-chart={tf}>
         <IntelChart bars={bars} zones={d.zones} lines={d.lines} boxes={d.boxes} markers={d.markers} fit={d.fit} label={`${tf} candles with what each technical part read`}
-          intervalS={INTERVAL_S[tf]} timeVisible={tf !== "1D"} emptyTitle={`No ${tf} candles yet`} emptyWhen="The Harmonics and Chart Patterns views carry the closed candles." />
+          intervalS={INTERVAL_S[tf]} readOk={pollReadOk(poll)} timeVisible={tf !== "1D"} emptyTitle={`No ${tf} candles yet`} emptyWhen="The Harmonics and Chart Patterns views carry the closed candles." />
         <Legend rows={d.legend} />
       </div>
     </Panel>

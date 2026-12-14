@@ -11,6 +11,7 @@ import { trendContinuationMode } from "../src/trend-continuation.mjs";
 import { slLiquidityBufferMode, limitFirstDisciplineMode, scalpHorizonWeightsMode } from "../src/execution-gating.mjs";
 import test from "node:test";
 import { quorumDiscountMode } from "../src/quorum-discount.mjs";
+import { outcomeScoringV4Mode } from "../src/outcome-scoring-v4.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
@@ -246,6 +247,7 @@ const ACCESSOR = {
   HARMONIC_1M_PRZ_MODE: (env) => harmonic1mPrzMode(env),
   RSI_MODE: (env) => rsiMode(env),
   TAU_CLOCK_MODE: (env) => tauClockMode(env),
+  OUTCOME_SCORING_V4_MODE: (env) => outcomeScoringV4Mode(env),
   RSI_META_MODE: (env) => rsiMetaMode(env),
   RSI_BREAKER_MODE: (env) => rsiBreakerMode(env),
   TECH_CONFLUENCE_MODE: (env) => techConfluenceMode(env),

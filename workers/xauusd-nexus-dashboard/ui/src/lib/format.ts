@@ -57,6 +57,15 @@ export function idLabel(id?: string | null): string {
   return (sym >= 0 ? parts.slice(sym + 1) : parts).join(":") || "—";
 }
 
+/**
+ * Text as the page shows it, without the venue a symbol is keyed by (owner rule: no broker or venue name on screen):
+ * "OANDA:XAUUSD" → "XAUUSD", "TVC:DXY|4h" → "DXY|4h", "…/OANDA:XAUUSD:15:<ms>" → "…/XAUUSD:15:<ms>". Only a
+ * "<VENUE>:" prefix right before a symbol (three capitals or more) goes; the rest of the text stays as it is.
+ */
+export function noVenue(s?: string | null): string {
+  return String(s ?? "").replace(/\b[A-Z][A-Z0-9_]*:(?=[A-Z][A-Z0-9]{2,}\b)/g, "");
+}
+
 /** Trading and system acronyms that stay in capitals in a label made from a key (codes as written). */
 const ACRONYMS = new Set(["atr", "mfe", "mae", "sl", "tp", "tv", "ev", "r", "pf", "dd", "ema", "vwap", "poc", "vah", "val", "kww", "utc", "ea", "id"]);
 

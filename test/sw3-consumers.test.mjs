@@ -44,5 +44,6 @@ test("SW3C-3 wrangler: every consumer at record through SW3_CONSUMERS, none of t
   // its code (owner 2026-12-12, "Setuju semua", #1008); QUORUM_DISCOUNT_MODE (owner 2026-12-12, record) is the 87th again:
   // 87 vars + 2 deploy --var + 12 secrets = 101 of Cloudflare's 128 (test/text-binding-budget.test.mjs TB-1 and TB-3 keep the
   // hard limit).
-  assert.ok(Object.keys(v).length <= 87, `vars ${Object.keys(v).length}`);
+  // OUTCOME_SCORING_V4_MODE (owner 2026-12-13, record) is the 88th: 102 of 128.
+  assert.ok(Object.keys(v).length <= 88, `vars ${Object.keys(v).length}`);
 });

@@ -5,6 +5,7 @@
 // thresholds per mode, the switch or setting behind each node with where it changes, and the owner's controls: each one
 // an existing write path of the Omega Worker, never a new route (PR-G2.2 added POST /omega/api/council-knobs on the Omega
 // Worker itself, PR-G2.3 POST /omega/api/room-pin; this page only posts to them). No React here.
+import { noVenue } from "./format";
 import { arr, num, obj, str } from "./intel";
 import { gmt7ClockOf, utcClockOf } from "./entryZone";
 import { amdMetricsLine, amdOnCleanLine, amdMetricsOf, FS_PATH, postSwitch, type PostResult, type SwitchValue } from "./featureSwitches";
@@ -558,7 +559,7 @@ export function resultOf(g: any, id: string): Result {
       const t = (k: "long" | "short") => str(obj(side(g, k)?.entry_trigger)?.note);
       return { one: { state: "unread", detail: `the stance is WAIT · ▲ ${t("long") ?? "—"} · ▼ ${t("short") ?? "—"}` }, label: "not evaluated" };
     }
-    return { one: { state: s, detail: str(gate.words) ?? "" }, label: s === "unread" ? "not evaluated" : s === "skip" ? "does not apply" : undefined };
+    return { one: { state: s, detail: noVenue(str(gate.words) ?? "") }, label: s === "unread" ? "not evaluated" : s === "skip" ? "does not apply" : undefined };
   }
   if (id === "final") return { one: { state: "read", detail: eaLine(g) }, label: eaSide(g) };
   if (id === "omega") return { one: { state: "read", detail: `control ${str(obj(g?.execution)?.control_mode) ?? "active"} · ${eaSide(g) === "NONE" ? "nothing to place" : eaSide(g) === "—" ? "the signal not evaluated" : `${eaSide(g)} to place`}` } };
@@ -587,7 +588,7 @@ export function overallOf(r: Result): State {
 }
 
 /** Why the stored signal state does not cover the latest decision (src/gating-view.mjs executionPart), or null. */
-export const unreadReason = (g: any): string | null => str(obj(g?.execution)?.unread_reason);
+export const unreadReason = (g: any): string | null => { const r = str(obj(g?.execution)?.unread_reason); return r ? noVenue(r) : null; };
 /** What the EA receives: BUY, SELL or NONE ("—" without a stored signal for this decision). */
 export function eaSide(g: any): string {
   const s = obj(obj(g?.execution)?.signal);
