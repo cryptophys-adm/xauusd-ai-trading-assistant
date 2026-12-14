@@ -46,7 +46,6 @@
       "participants": [
         "risk",
         "technical",
-        "projection",
         "m15",
         "trade_management",
         "interstellar_eyes"
@@ -72,11 +71,10 @@
         "m15",
         "chronos_matrix",
         "technical",
-        "trade_management",
-        "projection"
+        "trade_management"
       ],
       "calls": 11,
-      "reason": "no quorum (3 of 6 spoke)",
+      "reason": "no quorum (3 of 5 spoke)",
       "created_ms": 1795860000000,
       "updated_ms": 1795862400000,
       "pack_refs": 72,
@@ -96,8 +94,7 @@
         "m15",
         "chronos_matrix",
         "technical",
-        "trade_management",
-        "projection"
+        "trade_management"
       ],
       "calls": 11,
       "reason": null,
@@ -120,8 +117,7 @@
         "m15",
         "chronos_matrix",
         "technical",
-        "trade_management",
-        "projection"
+        "trade_management"
       ],
       "calls": 11,
       "reason": "accepted task by council",
@@ -144,8 +140,7 @@
         "m15",
         "chronos_matrix",
         "technical",
-        "trade_management",
-        "projection"
+        "trade_management"
       ],
       "calls": 11,
       "reason": "accepted task by council",
@@ -190,8 +185,7 @@
         "h1",
         "risk",
         "technical",
-        "news",
-        "projection"
+        "news"
       ],
       "calls": 3,
       "reason": "the daily council budget is used up",
@@ -212,7 +206,6 @@
       "participants": [
         "risk",
         "technical",
-        "projection",
         "m15",
         "trade_management",
         "interstellar_eyes"
@@ -236,7 +229,6 @@
       "participants": [
         "risk",
         "technical",
-        "projection",
         "m15",
         "trade_management",
         "news"
@@ -260,7 +252,6 @@
       "participants": [
         "risk",
         "technical",
-        "projection",
         "m15",
         "trade_management",
         "news"

@@ -22,6 +22,15 @@
 export const CHART_PATTERNS_VERSION = "cryptophys.chart-patterns.v1";
 export const MAX_PATTERNS_PER_CHART = 5;
 
+/**
+ * The chart patterns' switch: CHART_PATTERNS_MODE = "on" (default) | "off". Read by the strategy engine, the patterns
+ * view and the public patterns page (it lived in src/projection-agent.mjs until the Projection Agent left the rooms,
+ * 2026-12-14).
+ */
+export function chartPatternsMode(env) {
+  return String(env?.CHART_PATTERNS_MODE ?? "on").trim().toLowerCase() === "off" ? "off" : "on";
+}
+
 const C = (n, id, name, group, sides, extra = {}) => Object.freeze({ n, id, name, part: n <= 53 ? "chart" : "event", group, sides, applies: true, ...extra });
 /** Every pattern of the book, by chapter. `sides`: the breakout directions the pattern is traded in. */
 export const PATTERN_CATALOG = Object.freeze([

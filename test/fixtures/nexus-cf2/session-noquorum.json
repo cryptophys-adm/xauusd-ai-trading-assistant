@@ -32,11 +32,6 @@
         "id": "trade_management",
         "name": "Trade Management",
         "role": "the Trade Management HUD reading of the room's chart"
-      },
-      {
-        "id": "projection",
-        "name": "Projection Agent",
-        "role": "where a move projects on the 15m chart: Fibonacci, the probability cone, trendlines and the chart patterns, each pattern with its record on gold"
       }
     ],
     "calls": 11,
@@ -68,7 +63,7 @@
         }
       ]
     },
-    "reason": "no quorum (3 of 6 spoke)",
+    "reason": "no quorum (3 of 5 spoke)",
     "pack_hash": "996d631209ed32102d8a4c98e76b3799feafcb49df1cc5de7b3f1db49a382724",
     "created_by": "owner",
     "created_ms": 1795860000000,

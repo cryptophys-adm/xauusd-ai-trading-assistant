@@ -30,7 +30,8 @@ async function ui() {
     stdin: {
       contents: [
         'export { burnOf, cellsOf } from "./src/lib/neuronCockpit";',
-        'export { WITNESS_WORD } from "./src/lib/gating";'
+        'export { WITNESS_WORD } from "./src/lib/gating";',
+        'export { changesHint } from "./src/pages/Neurons";'
       ].join("\n"),
       resolveDir: UI, loader: "tsx"
     },
@@ -90,6 +91,24 @@ test("CA3 Neuron Budget neither shows nor needs the model arena: the page works 
   assert.deepEqual(u.burnOf(old), u.burnOf(body), "a body that still carries it reads the same: the gauge");
   assert.deepEqual(u.cellsOf(old), u.cellsOf(body), "and the cells");
   assert.deepEqual(Object.keys(u.burnOf(body)).sort(), ["avg", "day", "scale", "today"]);
+});
+
+test("CA3b the allocation is frozen (owner 2026-12-14): the Allocation changes hint says so; the shadow switch gates only the notes under test", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const body = JSON.parse(fixture("neurons/neuron-allocation.json"));
+  assert.equal(body.rules.frozen, true);
+  const frozen = u.changesHint(body.rules);
+  assert.equal(frozen, `The allocation is frozen since ${body.rules.frozen_since}: no agent is demoted or promoted; benched agents stay benched and no longer answer in shadow. The changes below are those up to the freeze.`);
+  // A body without the freeze keeps the rules' own wording, with no shadow turn.
+  const live = u.changesHint({ demote_below: 0.45, promote_at: 0.5, min_scored: 60, min_live: 4 });
+  assert.match(live, /below 45% over at least 60 decided calls/);
+  assert.doesNotMatch(live, /answers every|shadow_every|frozen/);
+  assert.doesNotMatch(src("pages/Neurons.tsx"), /shadow_every/);
+  // The shadow kill switch: the learned notes under test only; no metric format, no benched agents' turns.
+  const card = src("components/ShadowSwitchCard.tsx");
+  assert.ok(card.includes("Off stops the shadow model calls of the learned notes under test."));
+  assert.ok(card.includes('"15m room (notes under test)"') && card.includes('"1H-D1 rooms (notes under test)"'));
+  assert.ok(!card.includes("benched agents' turns") && !card.includes("notes / benched") && !card.includes("metric format, notes under test"));
 });
 
 test("CA4 Aether's witness rows use the shared witness words: the macro calendar and every technical witness have one", { skip: NO_UI_DEPS }, async () => {

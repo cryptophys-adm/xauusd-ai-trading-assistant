@@ -323,7 +323,7 @@
     {
       "key": "CHART_PATTERNS_MODE",
       "label": "Chart patterns",
-      "description": "The Projection Agent's chart patterns in its reading and in the strategy; off leaves them out.",
+      "description": "The chart patterns in the strategy, the patterns view and the public patterns page; off leaves them out.",
       "group": "plans",
       "worker": "ai",
       "values": [

@@ -115,7 +115,7 @@
           "step": "rebuttals",
           "positions": {
             "done": 5,
-            "expected": 6
+            "expected": 5
           },
           "rebuttals": 2,
           "answers": 0,
@@ -159,13 +159,13 @@
         "created_at": "2026-11-28T10:00:00.000Z",
         "updated_at": "2026-11-28T10:40:00.000Z",
         "started_by": "owner",
-        "reason": "no quorum (3 of 6 spoke)",
+        "reason": "no quorum (3 of 5 spoke)",
         "reopened_as": null,
         "progress": {
           "step": "awaiting_owner",
           "positions": {
             "done": 3,
-            "expected": 6
+            "expected": 5
           },
           "rebuttals": 0,
           "answers": 0,
@@ -257,7 +257,7 @@
           "step": "awaiting_owner",
           "positions": {
             "done": 6,
-            "expected": 6
+            "expected": 5
           },
           "rebuttals": 0,
           "answers": 0,
@@ -421,7 +421,7 @@
           "step": "decided",
           "positions": {
             "done": 6,
-            "expected": 6
+            "expected": 5
           },
           "rebuttals": 4,
           "answers": 0,

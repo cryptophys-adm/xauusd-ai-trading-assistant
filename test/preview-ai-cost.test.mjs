@@ -13,7 +13,7 @@ import { MODELS } from "../src/model-text.mjs";
 import { shadowKnowledgeEnabled } from "../src/shadow-knowledge.mjs";
 import { knowledgeVerdictPostsEnabled } from "../src/knowledge-verdicts.mjs";
 import { routerMode } from "../src/provider-router.mjs";
-import { shadowAllowed, gateShadowTurns } from "../src/shadow-switch.mjs";
+import { shadowAllowed } from "../src/shadow-switch.mjs";
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const parseJsonc = (t) => JSON.parse(t.replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m, s) => s ?? "").replace(/,(\s*[}\]])/g, "$1"));
@@ -47,10 +47,9 @@ test("PAC-2 preview: every shadow that calls a model is off, explicitly", async 
   assert.equal("CLAUDE_SHADOW" in PV || "COUNCIL_SHADOW_MODELS" in PV, false);
   assert.equal(routerMode(PV, "decision"), "off");
   assert.equal(routerMode(PV, "text"), "off");
-  // The kill switch off stops every gated arm and the benched agents' shadow turns, with no KV read.
+  // The kill switch off stops every gated arm, with no KV read (the benched agents' shadow turns left with the
+  // allocation's freeze, 2026-12-14).
   assert.equal(await shadowAllowed({ ...PV }), false);
-  const split = await gateShadowTurns({ ...PV }, { live: ["a"], shadow: ["b"] });
-  assert.deepEqual([split.shadow, split.shadow_off], [[], true]);
 });
 
 test("PAC-3 production: the moderator on gemma-4 with gpt-oss-120b as its fallback (owner 2026-12-13); the news chain and the Reasoner stay on gpt-oss-120b; the shadows keep their production values", () => {

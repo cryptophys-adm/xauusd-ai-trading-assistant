@@ -44,13 +44,10 @@ import { closedHtfCandleKeys, OBSERVED_PREFIX } from "./parity-sweep.mjs";
 import { newsDeskEvidence } from "./news-daily.mjs";
 import { roomContextLine, roomConditionsLine } from "./lens-steps.mjs";
 import { chartDeskReading, chartDeskLabel } from "./timeframe-desk.mjs";
-import { projectionReading, chartPatternsMode } from "./projection-agent.mjs";
-import { readPatternCalibration } from "./pattern-calibration.mjs";
 import { H1_ROOM_LOCK_PREFIX } from "./h1-consensus.mjs";
 import { buildCrowdLine, finalEntries, crowdRule, roomReputation, stuckCautions, ROOM_TIMEFRAME, quorumAllows, quorumRule } from "./reputation.mjs";
 import { agentReputation, listStuckStates } from "./outcome-scoring.mjs";
 import { readAllocationState, rosterSplit } from "./agent-allocation.mjs";
-import { gateShadowTurns } from "./shadow-switch.mjs";
 import { metricMenu } from "./metric-shadow.mjs";
 import { roomWeighting } from "./weighting.mjs";
 import { shadowKnowledgeEnabled, shadowItems, planShadowCalls, runShadowCalls } from "./shadow-knowledge.mjs";
@@ -78,8 +75,7 @@ export const TF_DESKS = Object.freeze({
   d1: { name: "D1 Desk", role: "the local Prophet (signal, direction, structure, trade management) and GMI computation of the daily candle that just closed: this timeframe's own signal" },
   news: { name: "News Analyst", role: "the fundamental news of the last 24 hours: the daily bias for gold and the headlines behind it" },
   technical: { name: "Technical Analyst", role: "price action only: the last closed candles of this chart" },
-  risk: { name: "Risk Manager", role: "risk only: the volatility of this chart, this chart's own indicator readings and economic calendar, and what would invalidate a move" },
-  projection: { name: "Projection Agent", role: "where a move projects on this chart: Fibonacci, the probability cone, trendlines and the chart patterns, each pattern with its record on gold" }
+  risk: { name: "Risk Manager", role: "risk only: the volatility of this chart, this chart's own indicator readings and economic calendar, and what would invalidate a move" }
 });
 export const TF_ROOM_MAX_REBUTTALS = 8;
 const CLAIM_MAX = 320;
@@ -107,8 +103,10 @@ export function tfThreadsEnabled(env) {
 
 export function tfAgentName(id) {
   if (TF_DESKS[id]) return TF_DESKS[id].name;
-  // Retired 2026-11-09 (independent rooms): kept only to name the agent in stored rooms.
+  // Retired, kept only to name the agent in stored rooms: the Higher-Timeframe Desk (2026-11-09, independent rooms) and
+  // the Projection Agent (2026-12-14, owner 2026-12-13: "setuju, hapus projection").
   if (id === "htf") return "Higher-Timeframe Desk";
+  if (id === "projection") return "Projection Agent";
   if (HUD_NAMES[id]) return HUD_NAMES[id];
   return id === "moderator" ? "Moderator" : String(id);
 }
@@ -266,11 +264,7 @@ export async function tfEvidence(env, chart, candleKey) {
   return {
     chart, candle_key: candleKey, bar_open: last.open_time, bar_close: last.close_time,
     technical: { candles, average_range_14: round(ranges.reduce((a, b) => a + b, 0) / Math.max(ranges.length, 1)) },
-    hud, confirmations, higher, news, desk, event_risk: eventRiskNow,
-    // The Projection Agent (owner 2026-11-12): this chart's patterns and projection levels, no price.
-    projection: await (async () => {
-      try { return projectionReading({ bars, plane: snapshot?.chart_plane ?? null, calibration: await readPatternCalibration(env), timeframe: spec.label, patterns: chartPatternsMode(env) }); } catch { return null; }
-    })()
+    hud, confirmations, higher, news, desk, event_risk: eventRiskNow
   };
 }
 
@@ -278,7 +272,6 @@ function agentData(agent, ev, spec, conditions = null) {
   switch (agent) {
     case "h1": case "h4": case "d1": return { timeframe: spec.label, reading: ev.desk.reading, approved_by_parity: ev.desk.approved_by_parity };
     case "news": return ev.news;
-    case "projection": return ev.projection ?? { available: false };
     case "technical": return { timeframe: spec.label, closed_candles: ev.technical.candles };
     case "risk": return {
       timeframe: spec.label, ranges: ev.technical.candles.map((c) => round(c.h - c.l)), average_range_14: ev.technical.average_range_14,
@@ -409,13 +402,12 @@ export async function runTimeframeThread(env, { chart, candleKey }, { clock = ()
   // The room's own timeframe desk first: the 1H, 4H or D1 Desk with the local records of the bar.
   const ownDesk = ev.desk?.available ? { H1: "h1", H4: "h4", D1: "d1" }[chart] : null;
   const fullRoster = [
-    ...(ownDesk ? [ownDesk] : []), ...(ev.news ? ["news"] : []), "technical", "risk", ...(ev.projection?.available ? ["projection"] : []),
+    ...(ownDesk ? [ownDesk] : []), ...(ev.news ? ["news"] : []), "technical", "risk",
     ...hudAgentsIn(chart).filter((id) => ev.hud?.readings?.[id]?.available)
   ];
-  // Neuron allocation by reputation (src/agent-allocation.mjs): an agent in shadow in this room answers beside
-  // the bus on every fourth bar, never in it.
-  // Off by the shadow kill switch (src/shadow-switch.mjs): no shadow turn; the benched agents stay benched.
-  const allocation = await gateShadowTurns(env, rosterSplit(fullRoster, (await readAllocationState(env)).rooms?.[chart], { room: chart, barTime: ev.bar_close }));
+  // Neuron allocation by reputation (src/agent-allocation.mjs), frozen since 2026-12-14: an agent benched in this
+  // room stays out of the bus and no longer answers in shadow.
+  const allocation = rosterSplit(fullRoster, (await readAllocationState(env)).rooms?.[chart]);
   const roster = allocation.live;
   const calibration = Object.fromEntries(fullRoster.map((id) => {
     const lines = ev.hud?.readings?.[id]?.lines;
@@ -444,7 +436,7 @@ export async function runTimeframeThread(env, { chart, candleKey }, { clock = ()
     try { lensContext = await roomContextLine(env, chart, { now: clock() }); } catch { lensContext = null; }
     await writeMessage(db, { ...base("brief", "system"), ts: new Date(clock()).toISOString(), status: "info", body: {
       ...(lensContext ? { context: lensContext } : {}),
-      chart, candle_key: candleKey, roster, ...(allocation.benched.length ? { benched: allocation.benched, shadow: allocation.shadow } : {}), calibration, confirmations: ev.confirmations, bar: ev.technical.candles.at(-1) ?? null,
+      chart, candle_key: candleKey, roster, ...(allocation.benched.length ? { benched: allocation.benched } : {}), calibration, confirmations: ev.confirmations, bar: ev.technical.candles.at(-1) ?? null,
       hud_snapshot: Boolean(ev.hud),
       // Which learned pack and notes the room saw (RFC §10); recorded only when the notes are on.
       ...(learnedKnowledgeEnabled(env) ? { learned_pack: learnedPackInfo(env, { roster, ...learnedCtx, pack: learnedPack }) } : {}),
@@ -481,13 +473,11 @@ export async function runTimeframeThread(env, { chart, candleKey }, { clock = ()
     toBody: (o) => ({ body: { claim: clip(o.claim, CLAIM_MAX), bias: o.bias, metrics: o.metrics, name: tfAgentName(agent) }, refs: [] })
     };
   };
-  const shadowOpenings = Promise.all(allocation.shadow.map((agent) => existing.get("shadow:" + agent)?.status === "ok" ? null : open(base("shadow:" + agent, agent), openingOpts(agent)).catch(() => null)));
   const openings = await Promise.all(roster.map((agent) => {
     const prior = existing.get("open:" + agent);
     if (prior?.status === "ok") return prior;
     return open(base("open:" + agent, agent), openingOpts(agent));
   }));
-  await shadowOpenings;
   const answered = openings.filter((m) => m?.status === "ok");
   if (!answered.length) return { status: "no_openings", calls };
   const young = clock() - Date.parse(ev.bar_close) < TF_QUORUM_WAIT_MS;

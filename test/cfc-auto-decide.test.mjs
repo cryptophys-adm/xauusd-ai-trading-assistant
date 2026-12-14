@@ -17,7 +17,7 @@ async function setup(over = {}) {
   return env;
 }
 const enqueue = async () => {};
-// Seats: the Risk Manager opposes, the rest support (5 of 6), unless `oppose` names more. The moderator's options come
+// Seats (five since the Projection Agent left the rooms, 2026-12-14): the Risk Manager opposes, the rest support (4 of 5), unless `oppose` names more. The moderator's options come
 // from `options`.
 function model({ options, oppose = ["Risk"], silent = [] } = {}) {
   return async (_env, o) => {
@@ -80,14 +80,14 @@ test("AD-2 auto: the council picks a task; it waits 2 h for the owner's veto, th
   const p = await proposalOf(env, session_id);
   assert.deepEqual([p.state, p.accepted_by], ["veto_window", "council"]);
   const d = JSON.parse(p.decision_json);
-  assert.deepEqual([d.option_id, d.decided_by, d.tally.support, d.tally.oppose, d.spoke, d.need], ["wider_lock", "council", 5, 1, 6, 4]);
+  assert.deepEqual([d.option_id, d.decided_by, d.tally.support, d.tally.oppose, d.spoke, d.need], ["wider_lock", "council", 4, 1, 5, 4]);
   // Before the window ends the hourly retry sends nothing; after it, the task is handed off.
   assert.equal((await retryProposalHandoffs(env, { publish, now: t0 + VETO_WINDOW_MS - 60_000 })).pending, 0);
   const r = await retryProposalHandoffs(env, { publish, now: t0 + VETO_WINDOW_MS + 1 });
   assert.deepEqual([r.pending, r.sent], [1, 1]);
   const body = published.at(-1).report.body;
   assert.deepEqual([body.schema, body.state, body.chosen_by, body.topic_approved_by, body.session_id], ["typed_proposal.v1", "handed_off", "council", "owner", session_id]);
-  assert.deepEqual([body.council_decision.tally.support, body.council_decision.need], [5, 4]);
+  assert.deepEqual([body.council_decision.tally.support, body.council_decision.need], [4, 4]);
   assert.equal((await proposalOf(env, session_id)).state, "handed_off");
   assert.ok(!JSON.stringify(body).includes("@"), "no email in the hand-off");
 });
@@ -115,14 +115,14 @@ test("AD-4 auto: a knob goes to its shadow test at once; too little support is n
   const env = await setup();
   const k = await runToSynthesis(env, { options: KNOB });
   assert.deepEqual([k.syn.pick, k.syn.proposal.state], ["rrr", "queued_shadow"], "a knob change is harmless in shadow: no veto window");
-  const n = await runToSynthesis(env, { options: TASK, oppose: ["Risk", "Technical", "Projection"] });
+  const n = await runToSynthesis(env, { options: TASK, oppose: ["Risk", "Technical"] });
   assert.deepEqual([n.syn.pick, n.syn.proposal.state], ["no_change", "closed"]);
-  assert.match(JSON.parse((await proposalOf(env, n.session_id)).decision_json).rationale, /^no_change: 3 of 6 seats support \(needs 4\)/);
-  // Only 3 of the 6 seats speak: no quorum, so no auto-decision; the session waits for the owner and says why.
-  const q = await runToSynthesis(env, { options: TASK, silent: ["Projection", "Trade", "Interstellar"] });
+  assert.match(JSON.parse((await proposalOf(env, n.session_id)).decision_json).rationale, /^no_change: 3 of 5 seats support \(needs 4\)/);
+  // Only 3 of the 5 seats speak: no quorum, so no auto-decision; the session waits for the owner and says why.
+  const q = await runToSynthesis(env, { options: TASK, silent: ["Trade", "Interstellar"] });
   assert.deepEqual([q.syn.status, q.syn.pick, q.syn.quorum, q.syn.spoke], ["awaiting_owner", null, false, 3]);
   const qs = await readSession(env, q.session_id);
-  assert.deepEqual([qs.state, qs.reason], ["awaiting_owner", "no quorum (3 of 6 spoke)"]);
+  assert.deepEqual([qs.state, qs.reason], ["awaiting_owner", "no quorum (3 of 5 spoke)"]);
   assert.equal(await proposalOf(env, q.session_id), null, "no proposal: the owner picks");
   const qa = await readCouncilArchive(env, { scope: "active" });
   assert.equal(qa.items.find((c) => c.chain_id === `session:${q.session_id}`).next_actor, "owner");
@@ -135,7 +135,7 @@ test("AD-4 auto: a knob goes to its shadow test at once; too little support is n
 test("AD-5 the archive: scope active | archive, a status filter, counts over the window; the council's decision on its proposal", async () => {
   const env = await setup();
   const a = await runToSynthesis(env, { options: TASK });
-  const b = await runToSynthesis(env, { options: TASK, oppose: ["Risk", "Technical", "Projection"] });
+  const b = await runToSynthesis(env, { options: TASK, oppose: ["Risk", "Technical"] });
   const all = await readCouncilArchive(env);
   assert.deepEqual([all.total, all.counts.total, all.counts.active, all.counts.archive], [2, 2, 1, 1]);
   assert.deepEqual(all.counts.by_status, { veto_window: 1, no_change: 1 });

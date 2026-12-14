@@ -4,7 +4,7 @@
   "agents_inventory": {
     "href": "/api/agents/inventory",
     "schema": "xauusd-agents-inventory.v1",
-    "count": 28
+    "count": 27
   },
   "organs": [
     {

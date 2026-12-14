@@ -10,4 +10,3 @@ export function readShadowMode(env: unknown, options?: { now?: number }): Promis
 export function setShadowMode(env: unknown, input?: { mode?: string; reason?: string; actor?: string }, options?: { now?: number }): Promise<Record<string, any>>;
 export function shadowModeMessage(result: Record<string, any>, options?: { reason?: string; spend?: number | null; budget?: number | null }): string;
 export function checkShadowBudget(env: unknown, options?: { now?: number; send?: ((text: string) => Promise<unknown>) | null }): Promise<Record<string, any>>;
-export function gateShadowTurns<T extends { shadow?: string[] }>(env: unknown, allocation: T): Promise<T & { shadow_off?: boolean }>;

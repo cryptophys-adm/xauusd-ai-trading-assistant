@@ -27,7 +27,6 @@ import ez1Global from "../../../../test/fixtures/nexus-ez1/conclusion-global.jso
 import ez1Overview from "../../../../test/fixtures/nexus-ez1/omega-overview.json";
 import chartPatterns from "../../../../test/fixtures/nexus-intel/chart-patterns.json";
 import strategyAgents from "../../../../test/fixtures/nexus-intel/strategy-agents.json";
-import neuronAllocation from "../../../../test/fixtures/nexus-intel/neuron-allocation.json";
 import { LensHeader, LensView } from "../src/components/LensPanel";
 import { LEVEL_MOVES_HINT, LiquidityView } from "../src/pages/Liquidity";
 import { PatternsUnread, PatternsView } from "../src/pages/Patterns";
@@ -364,15 +363,15 @@ export const LIVE_EFFECTS = { effects: { blocks: [], makers: [{ at_ms: (liquidit
  * The Chart patterns page (Track C3) over its reads. /api/chart-patterns is backend B9's contract
  * (test/fixtures/nexus-intel/chart-patterns.json, byte for byte): two plans (the 15m ascending triangle's pattern_lines
  * plan, armed, with its entry zone; the 1H rectangle top's pattern_inside plan, shadow, without one), and every field a
- * later backend PR fills null. /api/strategy-agents and /api/neuron-allocation are sample bodies built with the routes'
- * own code (strategy-agents.json, neuron-allocation.json). PATTERNS_LATER is the page's own stand-in for the later
+ * later backend PR fills null. /api/strategy-agents is a sample body built with the route's own code
+ * (strategy-agents.json); the page reads no /api/neuron-allocation (the Projection Agent's seat left with the agent). PATTERNS_LATER is the page's own stand-in for the later
  * fields (the mockup's "all backend PRs deployed" board); it is not a contract. The clock is two minutes after the
  * fixture's decision (Monday 15:02 UTC, the market open).
  */
 export const PATTERNS_NOW = Date.parse((chartPatterns as any).decision.bar_close) + 2 * 60_000;
 const P = chartPatterns as any;
 const laterPattern = (p: any) => p.status === "forming" ? {} : { held: true, breakout_bars_ago: 3, bars_since_breakout: 3, horizon_bars: 19, bars_left: 16, ...(p.plan ? { plan: { reach: "continuation" } } : {}) };
-export const PATTERNS_LATER = { patterns: P.patterns.map((p: any) => merged(p, laterPattern(p))), seat: { horizon_bars: 19 } };
+export const PATTERNS_LATER = { patterns: P.patterns.map((p: any) => merged(p, laterPattern(p))) };
 export const PATTERNS_FULL = merged(P, PATTERNS_LATER);
 /** No plan: the latest decision without a trade agent (WAIT) and no pattern agent plan. */
 export const PATTERNS_NO_PLAN = merged(P, { decision: { trade_agent: null, council_strategy: null }, patterns: P.patterns.map((p: any) => ({ ...p, plan: null })) });
@@ -380,9 +379,9 @@ export const PATTERNS_NO_PLAN = merged(P, { decision: { trade_agent: null, counc
 export const PATTERNS_OFF = merged(P, { mode: "off", patterns: [], far_targets: [] });
 const NO_CALIBRATION = { version: null, computed_at: null, base_rate: null, resolved: null, pending: null, patterns: null, by_tf: null, open: null };
 const unread = (code: string): Poll => ({ data: null, error: code, loading: false, refresh: () => {}, lastOk: null, lastFail: 1, failures: 1, stale: false, intervalMs: 120_000 });
-const PATTERN_PANELS = ["Lines on the chart", "Patterns on this chart", "Measured targets, every chart", "Measured record per chart", "Projection seat", "Pattern agents"];
+const PATTERN_PANELS = ["Lines on the chart", "Patterns on this chart", "Measured targets, every chart", "Measured record per chart", "Pattern agents"];
 const PATTERN_HINT = "A plan&#x27;s TP1 is the nearest key zone at 1R or more; its TP2 is the measured target when that lies beyond TP1.";
-const patternsView = (props: Record<string, unknown> = {}) => ({ d }: { d: any }) => <PatternsView d={d} agents={strategyAgents} alloc={neuronAllocation} now={PATTERNS_NOW} {...props} />;
+const patternsView = (props: Record<string, unknown> = {}) => ({ d }: { d: any }) => <PatternsView d={d} agents={strategyAgents} now={PATTERNS_NOW} {...props} />;
 
 /**
  * The Opening range page (Track C4) over its reads. /api/orb is backend B14's contract (test/fixtures/nexus-intel/
@@ -797,7 +796,7 @@ export const CF2_VIEWS: Entry[] = [
   { name: "Cf2CardExpired", View: ({ d }) => { const x = suggestionsOf(d, CF2_NOW).recent.find((y) => y.status === "expired"); return x ? <SuggestionCard s={x} now={CF2_NOW} canControl /> : <span>none</span>; }, fixture: cf2Suggestions, shows: [">expired<", "expired, not decided"], hides: [">Approve<", "expires in"] },
   ...Object.keys(CF2_DECIDE_SHOWS).map((k) => ({ name: `Cf2Decide_${k}`, View: cf2Card(k), fixture: CF2_REPLIES[k], shows: CF2_DECIDE_SHOWS[k] })),
   { name: "Cf2SessionsOwner", View: ({ d }) => <SessionsView sessions={sessionsOf(d, CF2_NOW)} archive={CF2_ARCHIVE} now={CF2_NOW} details={{ [(cf2Running as any).session.id]: detailOf((cf2Running as any).session) }} />, fixture: cf2Sessions,
-    shows: ["Running", "running", "responses", "9/16 calls", "Risk Manager", "responded", "The Interstellar Eyes", "waiting", "not yet", "awaiting pick", "Waiting for the owner&#x27;s pick: no quorum (3 of 6 spoke)", "Ended", ">decided<", ">aborted<", ">closed<", "council", "4 agree", "1 change",
+    shows: ["Running", "running", "responses", "9/16 calls", "Risk Manager", "responded", "The Interstellar Eyes", "waiting", "not yet", "awaiting pick", "Waiting for the owner&#x27;s pick: no quorum (3 of 5 spoke)", "Ended", ">decided<", ">aborted<", ">closed<", "council", "4 agree", "1 change",
       "Raise the intraday reward floor", "Skip the first London hour after a range night", "veto 22m", "the daily council budget is used up"], hides: ["example.com", "Accept"] },
   { name: "Cf2SessionsAuto", View: ({ d }) => <SessionsView sessions={sessionsOf(d, CF2_NOW)} archive={CF2_ARCHIVE} now={CF2_NOW} />, fixture: cf2SessionsAuto, shows: ["Running", "Ended", "veto 22m"] },
   { name: "Cf2SessionsOff", View: ({ d }) => <SessionsView sessions={sessionsOf(d, CF2_NOW)} archive={null} now={CF2_NOW} />, fixture: cf2SessionsOff, shows: ["Running", "Ended", ">closed<"] },
@@ -809,7 +808,7 @@ export const CF2_VIEWS: Entry[] = [
   { name: "Cf2DetailPick", View: cf2Detail(CF2_OWNER, true, CF2_ACTIONS), fixture: cf2Pick,
     shows: ["awaiting pick", "Waiting for the owner&#x27;s pick.", "Skip the first New York hour", "Ask more reward intraday", ">Accept<", "The owner picks one; the session ends with it.", ">Close<", "Write to the agents"], hides: ["&#x27;s pick<", "Decided by council", ">Veto<"] },
   { name: "Cf2DetailPickViewer", View: cf2Detail(CF2_VIEWER, false, CF2_ACTIONS), fixture: cf2Pick, shows: ["Waiting for the owner&#x27;s pick.", "Skip the first New York hour"], hides: [">Accept<", ">Close<"] },
-  { name: "Cf2DetailNoQuorum", View: cf2Detail(CF2_OWNER, true, CF2_ACTIONS), fixture: cf2NoQuorum, shows: ["Waiting for the owner&#x27;s pick: no quorum (3 of 6 spoke).", ">Accept<", "Widen the intraday stop after a range night"], hides: ["Decided by council"] },
+  { name: "Cf2DetailNoQuorum", View: cf2Detail(CF2_OWNER, true, CF2_ACTIONS), fixture: cf2NoQuorum, shows: ["Waiting for the owner&#x27;s pick: no quorum (3 of 5 spoke).", ">Accept<", "Widen the intraday stop after a range night"], hides: ["Decided by council"] },
   { name: "Cf2DetailVeto", View: cf2Detail(CF2_OWNER, true, CF2_ACTIONS), fixture: cf2Veto,
     shows: [">veto_window<", "next owner", "veto ends in 22m · 15:10 UTC · 22:10 GMT+7", "It is handed to the platform at 15:10 UTC · 22:10 GMT+7 unless the owner vetoes it.", ">Veto<", "btn-danger", "Decided by council", "task: 4 of 4 seats support (needs 4); the task has a spec", "council&#x27;s pick"], hides: [">Accept<", ">Close<"] },
   { name: "Cf2DetailVetoViewer", View: cf2Detail(CF2_VIEWER, false, CF2_ACTIONS), fixture: cf2Veto, shows: ["veto ends in 22m", "unless the owner vetoes it"], hides: [">Veto<"] },
@@ -1923,17 +1922,18 @@ export const VIEWS: Entry[] = [
   {
     name: "PatternsView", View: patternsView(), fixture: chartPatterns,
     shows: [...PATTERN_PANELS, PATTERN_HINT, "patterns on", "calibration auto", "calibrated 22m ago", "price 4,100.00 · feed scale", "ATR (1H) 2.19",
-      "Agent plan", "armed", "Charts by TradingView", "zone 4,098.12–4,098.92", "TP2 of the plan", "No held breakouts yet", "No horizon yet", "No plan reach yet", "No horizon for the seat yet", "No filled mean R yet", "No higher-chart pattern agent yet"],
+      "Agent plan", "armed", "Charts by TradingView", "zone 4,098.12–4,098.92", "TP2 of the plan", "No held breakouts yet", "No horizon yet", "No plan reach yet", "No filled mean R yet", "No higher-chart pattern agent yet"],
+    hides: ["Projection seat", "No horizon for the seat yet", "/api/neuron-allocation", "Neuron Budget"],
     missing: [NOT_FOUND]
   },
   { name: "PatternsView1H", View: patternsView({ tf: "60" }), fixture: chartPatterns, shows: ["Inside the pattern", "▼ short", "shadow", "not the measured target", "last 60 closed bars"] },
   { name: "PatternsView4H", View: patternsView({ tf: "240" }), fixture: chartPatterns, shows: ["The agent plans&#x27; lines show on the 15m and 1H charts, where their patterns are.", "pattern agents trade the 15m and 1H charts only"] },
   { name: "PatternsViewDaily", View: patternsView({ tf: "D" }), fixture: chartPatterns, shows: ["(daily) · last 60 closed bars", "inverted descending scallop"] },
-  { name: "PatternsViewLater", View: patternsView(), fixture: PATTERNS_FULL, shows: ["Since breakout", "held", "at price (continuation)", "judged on its horizon (19 bars)", "No filled mean R yet"] },
-  { name: "PatternsViewModeOff", View: patternsView(), fixture: PATTERNS_OFF, shows: ["patterns off", "Chart patterns off", "Measured record per chart", "Pattern agents"] },
+  { name: "PatternsViewLater", View: patternsView(), fixture: PATTERNS_FULL, shows: ["Since breakout", "held", "at price (continuation)", "No filled mean R yet"], hides: ["Projection seat", "judged on its horizon"] },
+  { name: "PatternsViewModeOff", View: patternsView(), fixture: PATTERNS_OFF, shows: ["patterns off", "Chart patterns off", "Switched off by the owner: no chart pattern is read.", "Measured record per chart", "Pattern agents"], hides: ["Projection seat", "the Projection Agent reads no chart pattern"] },
   // Chart Patterns' switch card (owner 2026-12-11: 1 row, so a card) under the heading, so with patterns off the owner turns
   // them back on from the page that says they are off; a viewer sees the value.
-  { name: "PatternsViewOffSwitches", View: ({ d }) => <PatternsView d={PATTERNS_OFF} agents={strategyAgents} alloc={neuronAllocation} now={PATTERNS_NOW} switches={<SwitchCard page="patterns" id="patterns-switches" title="Switches" fs={d} />} />, fixture: fs1Owner,
+  { name: "PatternsViewOffSwitches", View: ({ d }) => <PatternsView d={PATTERNS_OFF} agents={strategyAgents} now={PATTERNS_NOW} switches={<SwitchCard page="patterns" id="patterns-switches" title="Switches" fs={d} />} />, fixture: fs1Owner,
     shows: ["Chart patterns off", 'id="patterns-switches-title"', 'data-switch-card="CHART_PATTERNS_MODE"', ">CHART_PATTERNS_MODE<"],
     hides: ["switches not read", "not a switch yet", "read only"] },
   { name: "PatternsUnreadSwitchesViewer", View: ({ d }) => <PatternsUnread poll={unread("/api/chart-patterns 500 chart_patterns_unavailable")} switches={<SwitchCard page="patterns" id="patterns-switches" title="Switches" fs={d} />} />, fixture: fs1Viewer,
@@ -1945,8 +1945,7 @@ export const VIEWS: Entry[] = [
   { name: "PatternsViewNoCandles", View: patternsView({ tf: "60" }), fixture: merged(P, { charts: { "60": { ohlcv: [] } } }), shows: ["No 1H candles yet", "The chart&#x27;s closed bars come with /api/chart-patterns every 2 minutes."] },
   { name: "PatternsViewMarketClosed", View: patternsView({ now: Date.parse("2026-11-21T15:00:00Z") }), fixture: chartPatterns, shows: ["market closed", "Market closed", "Patterns read closed bars. The next 15m bar closes Sun 18:15 New York · Sun 23:15 UTC"] },
   { name: "PatternsViewIntelOff", View: patternsView(), fixture: NOT_FOUND, shows: ["intel_views_off", "The Intelligence views are off on the AI Worker."] },
-  { name: "PatternsViewAgents", View: ({ d }) => <PatternsView d={chartPatterns} agents={d} alloc={neuronAllocation} now={PATTERNS_NOW} />, fixture: strategyAgents, shows: ["Reversal tops and bottoms", "1 held back", "suspended", "double top (Adam &amp; Adam)"] },
-  { name: "PatternsViewSeat", View: ({ d }) => <PatternsView d={chartPatterns} agents={strategyAgents} alloc={d} now={PATTERNS_NOW} />, fixture: neuronAllocation, shows: ["shadow", "n 4 / 60"] },
+  { name: "PatternsViewAgents", View: ({ d }) => <PatternsView d={chartPatterns} agents={d} now={PATTERNS_NOW} />, fixture: strategyAgents, shows: ["Reversal tops and bottoms", "1 held back", "suspended", "double top (Adam &amp; Adam)"] },
   { name: "PatternsUnread500", View: ({ d }) => <PatternsUnread poll={unread(`/api/chart-patterns 500 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { status: "error", error: "chart_patterns_unavailable" }, shows: ["/api/chart-patterns 500 chart_patterns_unavailable"] },
   { name: "PatternsUnread404", View: ({ d }) => <PatternsUnread poll={unread(`/api/chart-patterns 404 ${typeof d?.error === "string" ? d.error : "read failed"}`)} />, fixture: { error: "Not found" }, shows: ["/api/chart-patterns 404 Not found"] },
   {

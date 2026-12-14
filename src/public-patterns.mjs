@@ -27,10 +27,9 @@
 //     the stored at_close_ms it answers { unchanged: true } without the patterns.
 // The patterns are publicAnalysis().patterns' shape: no decision, plan, entry, stop, trade target, account or price
 // beyond each pattern's own lines and projection.
-import { detectPatterns, normBars, meanRange } from "./chart-patterns.mjs";
+import { detectPatterns, normBars, meanRange, chartPatternsMode } from "./chart-patterns.mjs";
 import { barAfterPause } from "./market-hours.mjs";
 import { publicPatterns } from "./public-analysis.mjs";
-import { chartPatternsMode } from "./projection-agent.mjs";
 import { recentReleases } from "./econ-releases.mjs";
 
 export const PATTERNS_VERSION = "cryptophys.public-patterns.v1";

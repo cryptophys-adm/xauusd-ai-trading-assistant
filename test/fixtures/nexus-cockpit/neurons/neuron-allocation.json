@@ -820,10 +820,11 @@
     }
   ],
   "rules": {
+    "frozen": true,
+    "frozen_since": "2026-12-14",
     "demote_below": 0.45,
     "promote_at": 0.5,
     "min_scored": 60,
-    "shadow_every": 4,
     "min_live": 4,
     "exempt": [
       "moderator"

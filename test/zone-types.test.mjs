@@ -20,8 +20,7 @@ import {
   ZONE_TF_WEIGHT, ZONE_TREND_LEAN, ZONE_NEED, ZONE_RULES, ZONE_SOURCE_WEIGHT,
   ZONE_SOURCES, ZONE_PROPHET_WEIGHT, zoneSourcesOffMode, zoneSourcesList, zoneSourcesModes, ZONE_GMI_OB_WEIGHT, ZONE_SAME_BLOCK_TOL, ZONE_SOURCE_LABELS_MAX, dsSourceLabels
 } from "../src/zone-types.mjs";
-import { readPlane, prophetZoneBoxes, aegisZoneBoxes } from "../src/level-readers.mjs";
-import { projectionReading } from "../src/projection-agent.mjs";
+import { readPlane, projectionLevels, prophetZoneBoxes, aegisZoneBoxes } from "../src/level-readers.mjs";
 import { zoneScenario, zoneInputs, PROPHET_ZONES, AEGIS_ZONES, CLOSE, NOW } from "./support/zone-types-fixture.mjs";
 import { d1, kv } from "./fixtures/mode-shadow.mjs";
 import { withoutAtrRangeRatio } from "./support/zone-aim-inert.mjs";
@@ -524,12 +523,12 @@ test("Z1a-7 on: guardrails, council, EA signal, management fields, public output
   assert.deepEqual(zoneAhead({ entry: t.entry, stop: t.stop }, on.record.key_levels, { dir: 1, atrH1: on.record.strategy.atr_h1, trend: t.opposing_ahead.trend_lean }), t.opposing_ahead);
 });
 
-test("Z1a-8 the readers and the rooms: readPlane and the Projection Agent read the plane as before; no new label reads like a price", async () => {
+test("Z1a-8 the readers and the rooms: readPlane and the projection levels (src/level-readers.mjs; the Projection Agent left the rooms on 2026-12-14) read the plane as before; no new label reads like a price", async () => {
   const rich = zoneInputs(undefined, { prophet: true }), plain = zoneInputs();
   for (const k of ["m15Snapshot", "h1Snapshot", "h4Snapshot", "d1Snapshot"]) {
     const tf = rich[k].timeframe;
     assert.deepEqual(readPlane(rich[k].chart_plane, tf), readPlane(plain[k].chart_plane, tf), `${k}: no level from the zones`);
-    assert.equal(JSON.stringify(projectionReading({ bars: rich.m15Bars, plane: rich[k].chart_plane, timeframe: "15 minutes" })), JSON.stringify(projectionReading({ bars: plain.m15Bars, plane: plain[k].chart_plane, timeframe: "15 minutes" })), `${k}: the room's projection evidence`);
+    assert.equal(JSON.stringify(projectionLevels(rich[k].chart_plane)), JSON.stringify(projectionLevels(plain[k].chart_plane)), `${k}: the room's projection evidence`);
   }
   const { record, strategy } = await zoneScenario(mods, { db: d1, kv, prophet: true });
   const leaves = [...z0Leaves(record), ...z0Leaves(strategy)];
@@ -710,12 +709,12 @@ test("Z1b-6 the scenario: gmi_ob off is Z1a's record and everything downstream; 
   for (const s of [...z0Leaves(on.record), ...z0Leaves(on.strategy)]) assert.doesNotMatch(s, pp.PRICE_LIKE, s);
 });
 
-test("Z1b-7 the readers: readPlane and the Projection Agent read a plane with aegis boxes as before; the hashes are Z0's", async () => {
+test("Z1b-7 the readers: readPlane and the projection levels read a plane with aegis boxes as before; the hashes are Z0's", async () => {
   const rich = zoneInputs(undefined, { aegis: true }), plain = zoneInputs();
   for (const k of ["m15Snapshot", "h1Snapshot", "h4Snapshot", "d1Snapshot"]) {
     const tf = rich[k].timeframe;
     assert.deepEqual(readPlane(rich[k].chart_plane, tf), readPlane(plain[k].chart_plane, tf), `${k}: no level from the zones`);
-    assert.equal(JSON.stringify(projectionReading({ bars: rich.m15Bars, plane: rich[k].chart_plane, timeframe: "15 minutes" })), JSON.stringify(projectionReading({ bars: plain.m15Bars, plane: plain[k].chart_plane, timeframe: "15 minutes" })), k);
+    assert.equal(JSON.stringify(projectionLevels(rich[k].chart_plane)), JSON.stringify(projectionLevels(plain[k].chart_plane)), k);
   }
   assert.equal(await sha256Hex(engineCodeSource()), ENGINE_CODE_HASH);
   assert.equal(ENGINE_CODE_HASH, "c4460dcd850eb47a3aec264e7772d2e5f5b8773e9ed906ff3c66d16169582d92");

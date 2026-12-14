@@ -17,6 +17,7 @@ import { buildEvidencePack, parseTopicKey, evRef } from "./cfc-pack.mjs";
 import { parseRef, refCarriesPrice } from "./owner-corrections.mjs";
 import { cfcMode, cfcSessionsMode, cfcAutoMode } from "./cfc-triggers.mjs";
 import { agentRoster } from "./agent-inventory.mjs";
+import { manifestOf } from "./indicator-manifests.mjs";
 import { publishToPlatform } from "./platform-reports.mjs";
 import { knobMenu, checkKnobValue, readKnobOverrides } from "./council-knobs.mjs";
 
@@ -40,16 +41,16 @@ export const maskActor = (s) => (s == null ? s : String(s).replace(/\S+@\S+/g, "
 
 /** Seats per topic type (RFC §2), the first six that exist in the roster. */
 export const SEATS_BY_TYPE = Object.freeze({
-  strategy: ["risk", "technical", "projection", "m15", "trade_management", "interstellar_eyes"],
-  engine: ["m15", "h1", "risk", "technical", "news", "projection"],
-  risk: ["risk", "m15", "chronos_matrix", "technical", "trade_management", "projection"],
+  strategy: ["risk", "technical", "m15", "trade_management", "interstellar_eyes"],
+  engine: ["m15", "h1", "risk", "technical", "news"],
+  risk: ["risk", "m15", "chronos_matrix", "technical", "trade_management"],
   news: ["news", "calendar", "dollar", "rates", "risk", "m15"],
   execution: ["trade_management", "risk", "m15", "technical"],
   data: ["technical", "risk"],
   cost: ["risk"],
   seat: ["risk", "technical", "m15"],
   knowledge: ["risk", "technical", "m15"],
-  free: ["risk", "technical", "projection", "m15", "trade_management", "news"]
+  free: ["risk", "technical", "m15", "trade_management", "news"]
 });
 
 const SCHEMA_SQL = [
@@ -100,6 +101,8 @@ export async function setSessionsSwitch(env, { on, actor, now = Date.now() }) {
 }
 
 const roster = () => Object.fromEntries(agentRoster({}).map((a) => [a.id, { name: a.name, role: a.role }]));
+/** A seat that left the rooms (a dismantled manifest, e.g. the Projection Agent on 2026-12-14) keeps its name on stored sessions. */
+const retiredName = (id) => (manifestOf(id)?.dismantled ? manifestOf(id).name : null);
 /** Pure: a free-text topic's key slug. */
 export function slugOf(text) {
   return clip(text, 200).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "topic";
@@ -584,7 +587,7 @@ export async function readSession(env, id) {
     ? { ...options, options: options.options.map((o) => (o && typeof o === "object" ? { ...o, ev_ref: optionRef(s.id, o.option_id) } : o)) }
     : options;
   return { ...s, reason: maskActor(s.reason), created_by: maskActor(s.created_by), pack_stale: Number(s.pack_refs) === 0 || Date.now() - Number(s.created_ms) > PACK_STALE_MS, terminal: TERMINAL_STATES.includes(s.state),
-    participants: parse(s.participants, []).map((x) => ({ id: x, ...(names[x] ?? { name: x, role: "" }) })), options: withRefs,
-    messages: msgs.map((m) => ({ ...m, name: m.seat === "owner" ? "Owner" : names[m.seat]?.name ?? m.seat, reply_to: parse(m.reply_to, []), refs: parse(m.refs, []), at: new Date(Number(m.ms)).toISOString(), ev_ref: evRef("council_messages", m.id) })),
+    participants: parse(s.participants, []).map((x) => ({ id: x, ...(names[x] ?? { name: retiredName(x) ?? x, role: "" }) })), options: withRefs,
+    messages: msgs.map((m) => ({ ...m, name: m.seat === "owner" ? "Owner" : names[m.seat]?.name ?? retiredName(m.seat) ?? m.seat, reply_to: parse(m.reply_to, []), refs: parse(m.refs, []), at: new Date(Number(m.ms)).toISOString(), ev_ref: evRef("council_messages", m.id) })),
     ev_ref: evRef("council_sessions", s.id) };
 }

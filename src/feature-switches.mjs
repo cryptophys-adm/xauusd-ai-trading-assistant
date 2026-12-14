@@ -170,7 +170,7 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["off", "record", "signal"], default_value: "off", config_value: "signal",
     read: (raw) => { const v = s(raw); return v === "record" || v === "signal" ? v : "off"; }
   }),
-  // ---- Plans, entries and targets (src/strategy-engine.mjs, src/grid-adapt.mjs, src/projection-agent.mjs)
+  // ---- Plans, entries and targets (src/strategy-engine.mjs, src/grid-adapt.mjs, src/chart-patterns.mjs)
   entry({
     key: "ENTRY_ZONE_MODE", label: "Entry zone", group: "plans",
     description: "EZ1: the band beside the plan's entry where Omega may rest its limit; edge also uses the zone's near edge when the plan's level is out of the placement band, on is EZ1 alone, off sends no zone.",
@@ -183,7 +183,7 @@ export const FEATURE_SWITCHES = Object.freeze([
   }),
   entry({
     key: "CHART_PATTERNS_MODE", label: "Chart patterns", group: "plans",
-    description: "The Projection Agent's chart patterns in its reading and in the strategy; off leaves them out.",
+    description: "The chart patterns in the strategy, the patterns view and the public patterns page; off leaves them out.",
     values: ["on", "off"], default_value: "on", config_value: null, read: onUnlessOff
   }),
   entry({

@@ -19,7 +19,7 @@
     {
       "id": "projection",
       "name": "Projection Agent",
-      "role": "where a move projects on the 15m chart: Fibonacci, the probability cone, trendlines and the chart patterns, each pattern with its record on gold"
+      "role": ""
     }
   ],
   "calls": 8,

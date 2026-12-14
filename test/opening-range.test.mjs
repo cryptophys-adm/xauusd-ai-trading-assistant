@@ -389,7 +389,7 @@ test("ORB-20 the War Room: the Technical Analyst's data and one rule line while 
   assert.equal(JSON.stringify(openingMessages("technical", plain)).includes("session_opening_range"), false);
   // The other agents' data does not change.
   assert.equal("session_opening_range" in agentData("risk", evidence, null, null, { available: false, reading: [] }), false);
-  assert.deepEqual(Object.keys(DESK_AGENTS), ["m15", "news", "technical", "risk", "projection"], "no new seat");
+  assert.deepEqual(Object.keys(DESK_AGENTS), ["m15", "news", "technical", "risk"], "no new seat (the Projection Agent left on 2026-12-14)");
   const answer = { agent: "technical", stance: "WAIT", bias: "BULLISH", confidence: 0.55, claim: "Price broke above the London opening range and is retesting the broken edge; the break has held so far.", metrics: ["the London opening range breakout", "the closed 15m candles"] };
   assert.equal(validateOpening(answer, "technical").valid, true);
   assert.ok(!/\d{3,5}/.test(TECHNICAL_RANGE_RULE));

@@ -19,11 +19,6 @@
         "role": "price action only: the closed 15m candles"
       },
       {
-        "id": "projection",
-        "name": "Projection Agent",
-        "role": "where a move projects on the 15m chart: Fibonacci, the probability cone, trendlines and the chart patterns, each pattern with its record on gold"
-      },
-      {
         "id": "m15",
         "name": "15m Desk",
         "role": "the local Prophet (signal, direction, structure, trade management) and GMI computation of the 15m candle that just closed: this timeframe's own signal"
