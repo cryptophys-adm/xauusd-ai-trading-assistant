@@ -5,6 +5,7 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-14
+- fix(cfc): the execution packs match a fill to its ledger trade by the position ticket (`src/signal-fill-join.mjs`, `deal-link.v1`): `ea_deals.position_ticket` → the Omega open/limit intent's result ticket → its `decision_key` → `signal_ledger.candle_key`. The executor's `signal_id` never matched (0 of 228) and is kept beside it as `matching_by_signal_id`. D1 2026-12-14: 144 of 152 Omega deals reach their intent; 23 reach a ledger trade (only intents stamped with a decision key can). Server side, read-only, counts only; no EA or executor change, no decision path; ENGINE hashes c4460dcd / 88a589e8 unchanged. Tests SF-1..4.
 - config(models): the moderator role (the decision council, the war/tf/macro room conclusions) on `@cf/google/gemma-4-26b-a4b-it`, fallback `@cf/openai/gpt-oss-120b` (owner 2026-12-13 "lanjutkan, pakai gemma-4-26b"; the roles swapped). Two wrangler values, no code, no new binding. The news chain and the H1 Reasoner stay on gpt-oss-120b. ~72% fewer neurons per council call (preview, #1016: 18 gemma council decisions, 0 errors, 0 fallbacks). Rollback: the two values back. Tests: MG-1..3; PAC-3 and AR-3 updated.
 
 ## 2026-12-13

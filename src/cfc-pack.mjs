@@ -419,7 +419,7 @@ export function recordSection(state, t, statuses) {
 
 const HELD_SQL = "SELECT h.decision_key, h.held_at, h.reason, json_extract(e.decision_json, '$.trade.agent') AS agent, json_extract(e.decision_json, '$.trade.strategy') AS strategy FROM signal_ledger_held h LEFT JOIN engine_decisions e ON e.decision_key = h.decision_key WHERE h.held_at >= ? ORDER BY h.held_at DESC LIMIT ?";
 const SCORES_SQL = (n) => `SELECT candle_key, stance, result, session, brier FROM outcome_scores WHERE subject = ? AND timeframe = '15' AND candle_key IN (${Array(n).fill("?").join(", ")})`;
-const DEALS_SQL = "SELECT signal_id, reason, source, side, mode, opened_ms, closed_ms FROM ea_deals WHERE closed_ms >= ? ORDER BY closed_ms DESC LIMIT ?";
+const DEALS_SQL = "SELECT deal_ticket, position_ticket, signal_id, reason, source, side, mode, opened_ms, closed_ms FROM ea_deals WHERE closed_ms >= ? ORDER BY closed_ms DESC LIMIT ?";
 const RELEASES_SQL = "SELECT release_key, title, kind, time, surprise_z, gold_direction FROM econ_releases WHERE time >= ? AND time <= ? ORDER BY time LIMIT ?";
 
 /** The 4-bar outcome of the Decision Engine's own stance on the trades' bars (outcome_scores, engine:15). */
@@ -724,7 +724,12 @@ async function executionPack(env, t, { now, asOf, refs }) {
     const rows = ((await db.prepare(DEALS_SQL).bind(since, PACK_LIMITS.deals).all()).results) || [];
     const keys = new Set(trades.map((x) => x.key));
     const count = (k) => Object.entries(rows.reduce((a, r) => { const v = String(r[k] ?? "unknown"); a[v] = (a[v] || 0) + 1; return a; }, {})).sort((a, b) => b[1] - a[1]).map(([value, n]) => ({ value, n }));
-    return { deals: rows.length, with_a_signal: rows.filter((r) => r.signal_id).length, matching_a_ledger_trade: rows.filter((r) => keys.has(r.signal_id)).length, by_reason: count("reason"), by_source: count("source"), by_mode: count("mode"), note: "real fills, last 7 days; never money, volume or a price" };
+    // The signal <-> fill join (src/signal-fill-join.mjs): by the position ticket to the Omega intent and its decision
+    // key, not by the executor's signal_id (which never matches); counts only, no ticket leaves the pack.
+    // Imported here, not at the top: the lines above are cited by number (REF_RE at :201, HC3).
+    const { readDealLinks, dealLinkSummary } = await import("./signal-fill-join.mjs");
+    const link = dealLinkSummary(rows, await readDealLinks(db, rows), keys);
+    return { deals: rows.length, with_a_signal: rows.filter((r) => r.signal_id).length, matching_a_ledger_trade: link.matching_a_ledger_trade, link, by_reason: count("reason"), by_source: count("source"), by_mode: count("mode"), note: "real fills, last 7 days; never money, volume or a price" };
   });
   const omegaTrades = trades.filter((x) => x.omega).slice(0, PACK_LIMITS.trades);
   refs.push(...tradeRefs(omegaTrades, asOf));
