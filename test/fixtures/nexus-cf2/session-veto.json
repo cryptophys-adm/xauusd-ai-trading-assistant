@@ -68,7 +68,7 @@
     "terminal": true,
     "messages": [
       {
-        "id": 35,
+        "id": 34,
         "round": "position",
         "seat": "trade_management",
         "stance": "support",
@@ -81,10 +81,10 @@
         "ms": 1795869000000,
         "name": "Trade Management",
         "at": "2026-11-28T12:30:00.000Z",
-        "ev_ref": "ev:xauusd/council_messages/35"
+        "ev_ref": "ev:xauusd/council_messages/34"
       },
       {
-        "id": 36,
+        "id": 35,
         "round": "position",
         "seat": "risk",
         "stance": "support",
@@ -97,10 +97,10 @@
         "ms": 1795869060000,
         "name": "Risk Manager",
         "at": "2026-11-28T12:31:00.000Z",
-        "ev_ref": "ev:xauusd/council_messages/36"
+        "ev_ref": "ev:xauusd/council_messages/35"
       },
       {
-        "id": 37,
+        "id": 36,
         "round": "position",
         "seat": "m15",
         "stance": "support",
@@ -113,10 +113,10 @@
         "ms": 1795869120000,
         "name": "15m Desk",
         "at": "2026-11-28T12:32:00.000Z",
-        "ev_ref": "ev:xauusd/council_messages/37"
+        "ev_ref": "ev:xauusd/council_messages/36"
       },
       {
-        "id": 38,
+        "id": 37,
         "round": "position",
         "seat": "technical",
         "stance": "support",
@@ -129,7 +129,7 @@
         "ms": 1795869180000,
         "name": "Technical Analyst",
         "at": "2026-11-28T12:33:00.000Z",
-        "ev_ref": "ev:xauusd/council_messages/38"
+        "ev_ref": "ev:xauusd/council_messages/37"
       }
     ],
     "ev_ref": "ev:xauusd/council_sessions/cfc_mx0dyoao_2u6l02"

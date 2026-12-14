@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { seedEnv, seedTrades } from "./support/cfc-fixtures.mjs";
-import { startSession, closeSession, runSessionStep, readSession, setSessionsSwitch, retryProposalHandoffs, councilPick, resetSessionSchemaForTests, VETO_WINDOW_MS, OPTIONS_SCHEMA, OPTIONS_SCHEMA_LEGACY, COUNCIL_QUORUM } from "../src/cfc-session.mjs";
+import { startSession, closeSession, runSessionStep, readSession, setSessionsSwitch, retryProposalHandoffs, councilPick, councilQuorum, COUNCIL_QUORUM_SHARE, resetSessionSchemaForTests, VETO_WINDOW_MS, OPTIONS_SCHEMA, OPTIONS_SCHEMA_LEGACY, COUNCIL_QUORUM } from "../src/cfc-session.mjs";
 import { chainState, readCouncilArchive, ARCHIVE_SCOPES } from "../src/cfc-lifecycle.mjs";
 import { resetAiUsageSchemaCacheForTests } from "../src/ai-usage.mjs";
 
@@ -29,8 +29,8 @@ function model({ options, oppose = ["Risk"], silent = [] } = {}) {
 }
 const TASK = [{ option_id: "wider_lock", kind: "repository_task", title: "Lock SL+ one level later", hypothesis: "fewer early exits", change: "SL+ after the second key level", risk: "give-backs", spec: "move the SL+ lock to the second key level; measure R per trade" }];
 const KNOB = [{ option_id: "rrr", kind: "policy_parameter", title: "Ask more reward intraday", hypothesis: "h", change: "c", risk: "r", knob: "decision.min_rrr.intraday", value: 1.8 }];
-async function runToSynthesis(env, { options, oppose, silent, now = Date.now() } = {}) {
-  const { session_id } = await startSession(env, { topic_key: "strategy:zone_pullback:exits", enqueue, now });
+async function runToSynthesis(env, { options, oppose, silent, seats = null, now = Date.now() } = {}) {
+  const { session_id } = await startSession(env, { topic_key: "strategy:zone_pullback:exits", enqueue, now, ...(seats ? { seats } : {}) });
   const published = [];
   const publish = async (_e, agent, report) => { published.push({ agent, report }); return { outcome: "success", report_id: `rpt_${published.length}` }; };
   const call = model({ options, oppose, silent });
@@ -66,6 +66,29 @@ test("AD-1 councilPick: a quorum of 4 seats; the top option when support >= max(
   const p = councilPick([nc, task], seats(4, 2));
   assert.deepEqual([p.option_id, p.top, p.decided_by, p.tally.support, p.spoke], ["t", "t", "council", 4, 6], "the top option other than no_change, whatever its place");
   assert.match(p.rationale, /^t: 4 of 6 seats support \(needs 4\); the task has a spec$/);
+});
+
+test("AD-Q the quorum is seat-relative (owner 2026-12-14: \"Turunkan ke 3 dari 5\"): 3 of 5 reaches it, 2 of 5 does not; a six-seat session keeps 4", () => {
+  const seats = (support, other = 0) => [...Array(support).fill({ stance: "support" }), ...Array(other).fill({ stance: "oppose" })];
+  const task = { option_id: "t", kind: "repository_task", spec: "build it" };
+  const nc = { option_id: "no_change", kind: "no_change" };
+  assert.equal(COUNCIL_QUORUM_SHARE, 0.6);
+  assert.deepEqual([4, 5, 6, 7].map(councilQuorum), [3, 3, 4, 5], "ceil(0.6 x seats)");
+  assert.deepEqual([councilQuorum(null), councilQuorum(0), councilQuorum(undefined)], [4, 4, 4], "an unknown seat count keeps the six-seat rule");
+  // Five seats: 3 spoke is a quorum (all three must support: max(3, ceil(2)) = 3); 2 spoke is not.
+  const three = councilPick([task, nc], seats(3), null, { seats: 5 });
+  assert.deepEqual([three.quorum, three.option_id, three.need], [true, "t", 3]);
+  const split = councilPick([task, nc], seats(2, 1), null, { seats: 5 });
+  assert.deepEqual([split.quorum, split.option_id, split.need], [true, "no_change", 3], "3 spoke, 2 support: quorum, too little support");
+  const two = councilPick([task, nc], seats(2), null, { seats: 5 });
+  assert.deepEqual([two.quorum, two.option_id], [false, null]);
+  assert.match(two.rationale, /^no quorum \(2 spoke; needs 3\)$/);
+  // All five spoke: the 2/3 rule still asks 4 supports (max(3, ceil(10/3)) = 4).
+  assert.equal(councilPick([task, nc], seats(4, 1), null, { seats: 5 }).need, 4);
+  assert.equal(councilPick([task, nc], seats(3, 2), null, { seats: 5 }).option_id, "no_change");
+  // A six-seat session (before the change) is judged under its own rule: 3 of 6 is still no quorum, 4 of 6 is one.
+  assert.equal(councilPick([task, nc], seats(3), null, { seats: 6 }).quorum, false);
+  assert.deepEqual([councilPick([task, nc], seats(4), null, { seats: 6 }).quorum, councilPick([task, nc], seats(4), null, { seats: 6 }).need], [true, 4]);
 });
 
 test("AD-2 auto: the council picks a task; it waits 2 h for the owner's veto, then goes to the platform as chosen_by council", async () => {
@@ -118,11 +141,17 @@ test("AD-4 auto: a knob goes to its shadow test at once; too little support is n
   const n = await runToSynthesis(env, { options: TASK, oppose: ["Risk", "Technical"] });
   assert.deepEqual([n.syn.pick, n.syn.proposal.state], ["no_change", "closed"]);
   assert.match(JSON.parse((await proposalOf(env, n.session_id)).decision_json).rationale, /^no_change: 3 of 5 seats support \(needs 4\)/);
-  // Only 3 of the 5 seats speak: no quorum, so no auto-decision; the session waits for the owner and says why.
-  const q = await runToSynthesis(env, { options: TASK, silent: ["Trade", "Interstellar"] });
+  // Five seats (since 2026-12-14): 3 speaking is a quorum (owner: "Turunkan ke 3 dari 5"); with the Risk Manager against,
+  // 2 of 3 support is too little (all three are needed), so the council's answer is no_change.
+  const t = await runToSynthesis(env, { options: TASK, silent: ["Trade", "Interstellar"] });
+  assert.deepEqual([t.syn.status, t.syn.pick, t.syn.decided_by], ["decided", "no_change", "council"]);
+  assert.match(JSON.parse((await proposalOf(env, t.session_id)).decision_json).rationale, /^no_change: 2 of 3 seats support \(needs 3\)/);
+  // A six-seat session keeps its own rule (4): only 3 of the 6 speak, so there is no quorum and no auto-decision; the
+  // session waits for the owner and says why.
+  const q = await runToSynthesis(env, { options: TASK, silent: ["Trade", "Interstellar", "News"], seats: ["risk", "technical", "m15", "trade_management", "interstellar_eyes", "news"] });
   assert.deepEqual([q.syn.status, q.syn.pick, q.syn.quorum, q.syn.spoke], ["awaiting_owner", null, false, 3]);
   const qs = await readSession(env, q.session_id);
-  assert.deepEqual([qs.state, qs.reason], ["awaiting_owner", "no quorum (3 of 5 spoke)"]);
+  assert.deepEqual([qs.state, qs.reason], ["awaiting_owner", "no quorum (3 of 6 spoke)"]);
   assert.equal(await proposalOf(env, q.session_id), null, "no proposal: the owner picks");
   const qa = await readCouncilArchive(env, { scope: "active" });
   assert.equal(qa.items.find((c) => c.chain_id === `session:${q.session_id}`).next_actor, "owner");

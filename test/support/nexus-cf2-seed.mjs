@@ -266,17 +266,16 @@ export async function seedCf2() {
     addSuggestion(db, { topic: "execution:recoveries", rule: "recoveries_per_day", summary: "4 self-healing recoveries of the terminal in 24 hours.", created: NOW - 3 * DAY + 40 * M, seen: NOW + 42 * M - 48 * H });
     const sOpenB = addSuggestion(db, { topic: "strategy:zone_pullback:exits", rule: "stop_share", summary: "Ended at the stop or SL+: 13 of the last 20.", created: NOW - 20 * H, seen: NOW + 3 * H + 12 * M - 48 * H });
     const sOpenC = addSuggestion(db, { topic: "engine:model", rule: "gate_drift", summary: "The self-trained baseline's gate passed 30% fewer setups this week.", created: NOW - 13 * H, seen: NOW + 11 * H + 5 * M - 48 * H });
-    // Today, in auto: a session where only 3 seats spoke (no quorum: it waits for the owner), and a code task the council
+    // Today, in auto: a session where only 2 of its 5 seats spoke (no quorum: 3 are needed since 2026-12-14; it waits for the owner), and a code task the council
     // picked at 13:10, in its veto window until 15:10.
     at(Date.parse("2026-11-28T10:00:00Z"));
     const sNoQ = addSuggestion(db, { topic: "risk:intraday", rule: "mode_negative", summary: "-0.18R per trade over 22 intraday trades.", created: Date.parse("2026-11-28T06:00:00Z") });
     const noQ = ok(await decide(sNoQ, "approve", "decide:seed:noq"), "approve no quorum").session_id;
     await speak(env, noQ, [
       ["position", "risk", { stance: "support", opinion: "The intraday stops sit too close for this volatility.", proposal: "Widen the intraday stop.", refs: [0] }, Date.parse("2026-11-28T10:02:00Z")],
-      ["position", "m15", { stance: "support", opinion: "The 15m swings are wider this week.", proposal: null, refs: [1] }, Date.parse("2026-11-28T10:03:00Z")],
-      ["position", "technical", { stance: "amend", opinion: "Only after a range night.", proposal: null, refs: [2] }, Date.parse("2026-11-28T10:04:00Z")]
+      ["position", "m15", { stance: "support", opinion: "The 15m swings are wider this week.", proposal: null, refs: [1] }, Date.parse("2026-11-28T10:03:00Z")]
     ]);
-    const noQuorum = await synth(noQ, "Three seats spoke; the rest did not answer.", [
+    const noQuorum = await synth(noQ, "Two seats spoke; the rest did not answer.", [
       { option_id: "wider_stop", kind: "repository_task", title: "Widen the intraday stop after a range night", hypothesis: "Fewer stops inside the noise.", change: "small", risk: "medium", dissent: null, spec: "Widen the intraday stop by 0.2 ATR after a range night; measure R per trade." },
       { option_id: "no_change", kind: "no_change", title: "No change", hypothesis: "What runs today stays.", change: "none", risk: "none", dissent: null }
     ], Date.parse("2026-11-28T10:40:00Z"));

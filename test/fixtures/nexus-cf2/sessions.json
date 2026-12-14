@@ -74,7 +74,7 @@
         "trade_management"
       ],
       "calls": 11,
-      "reason": "no quorum (3 of 5 spoke)",
+      "reason": "no quorum (2 of 5 spoke)",
       "created_ms": 1795860000000,
       "updated_ms": 1795862400000,
       "pack_refs": 72,
