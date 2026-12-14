@@ -105,7 +105,18 @@ function drawColumn(ctx: CanvasRenderingContext2D, rows: { z: ChartZone & { vol:
 }
 
 class ZonesRenderer implements ISeriesPrimitivePaneRenderer {
+  private readonly widths = new Map<string, number>();
   constructor(private readonly owner: ZonesPrimitive) {}
+  private measure(ctx: CanvasRenderingContext2D, text: string): number {
+    const key = `${ctx.font}\0${text}`;
+    let w = this.widths.get(key);
+    if (w === undefined) {
+      if (this.widths.size > 256) this.widths.clear();
+      w = ctx.measureText(text).width;
+      this.widths.set(key, w);
+    }
+    return w;
+  }
   /**
    * The anchored labels, above the candles (the "first" mode draws its labels with the bands, behind them). With order
    * block volume (`vol`, the Market structure page): first the distribution column at the right edge, then each box's
@@ -170,7 +181,7 @@ class ZonesRenderer implements ISeriesPrimitivePaneRenderer {
           ctx.font = `${edgeFs}px ui-monospace, JetBrains Mono, monospace`;
           const tryEdge = (txt: string, xPos: number, yPos: number) => {
             if (!txt) return false;
-            const bw = ctx.measureText(txt).width;
+            const bw = this.measure(ctx, txt);
             const bx = Math.max(3, Math.min(xPos, zRight - bw - 4));
             if (yPos - edgeFs < 1 || yPos > H - 2) return false;
             const box = { x0: bx - 1, y0: yPos - edgeFs - 1, x1: bx + bw + 1, y1: yPos + 0.3 * edgeFs + 1 };
@@ -180,12 +191,12 @@ class ZonesRenderer implements ISeriesPrimitivePaneRenderer {
             return true;
           };
           if (h >= 24 && v.highText && v.lowText) {
-            const hw = ctx.measureText(v.highText).width;
-            const lw = ctx.measureText(v.lowText).width;
+            const hw = this.measure(ctx, v.highText);
+            const lw = this.measure(ctx, v.lowText);
             tryEdge(v.highText, meterRight - hw, g.top - 2);
             tryEdge(v.lowText, meterRight - lw, g.bottom + edgeFs + 1);
           } else if (rangeTxt) {
-            const rw = ctx.measureText(rangeTxt).width;
+            const rw = this.measure(ctx, rangeTxt);
             if (!tryEdge(rangeTxt, meterRight - rw, g.top - 2)) {
               tryEdge(rangeTxt, meterRight - rw, g.bottom + edgeFs + 1);
             }
@@ -194,7 +205,7 @@ class ZonesRenderer implements ISeriesPrimitivePaneRenderer {
           // Single clean combined OB tag + Buy%/Sell% label sitting just left of the meter (in open space, clear of candles).
           const combined = g.z.label ? `${g.z.label} · ${v.text}` : v.text;
           ctx.font = `600 ${fs}px ui-monospace, JetBrains Mono, monospace`;
-          const cw = ctx.measureText(combined).width;
+          const cw = this.measure(ctx, combined);
           const yMid = Math.round((g.top + g.bottom) / 2 + fs * 0.35);
           const spots = [
             { x: meterLeft - cw - 8, y: yMid },
@@ -220,7 +231,7 @@ class ZonesRenderer implements ISeriesPrimitivePaneRenderer {
         }
         const barH = h >= 8 ? 3 : 2;
         const x0 = Math.max(0, g.left) + 6;
-        const w = ctx.measureText(v.text).width;
+        const w = this.measure(ctx, v.text);
         let span: [number, number] | null = null, yBar = Math.max(0, Math.min(H - barH, (g.top + g.bottom) / 2 - barH / 2));
         // The volume label inside the box, just above its split bar, when the box is tall and wide enough and in view.
         if (h >= fs + barH + 5 && g.top >= 0 && g.bottom <= H && x0 + w <= right - 4) {
@@ -254,10 +265,10 @@ class ZonesRenderer implements ISeriesPrimitivePaneRenderer {
         let spot: ReturnType<typeof placeLabel> = null;
         if (z.vol && !inside.has(z) && wide) {
           const merged = `${z.label} · ${z.vol.text}`;
-          const s2 = placeLabel({ top, bottom, left }, ctx.measureText(merged).width, fs, right, H, placed);
+          const s2 = placeLabel({ top, bottom, left }, this.measure(ctx, merged), fs, right, H, placed);
           if (s2 && !placed.some((p) => hit(p, s2.box))) { text = merged; spot = s2; }
         }
-        spot ??= placeLabel({ top, bottom, left }, ctx.measureText(text).width, fs, right, H, placed);
+        spot ??= placeLabel({ top, bottom, left }, this.measure(ctx, text), fs, right, H, placed);
         if (!spot) continue;
         placed.push(spot.box);
         halo(text, spot.x, spot.y, z.text ?? z.color);

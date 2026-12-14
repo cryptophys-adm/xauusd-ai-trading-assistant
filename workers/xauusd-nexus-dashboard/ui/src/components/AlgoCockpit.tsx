@@ -4,7 +4,7 @@
 // shadow's ΔR, the switch rack). No price here: only the chart panel carries prices. The pure helpers are
 // lib/algoCockpit.ts. The rack's one write is a confirmed switch change through lib/featureSwitches.ts postSwitch, the
 // same flow as System › Master Switch (pages/Switches.tsx).
-import { useState, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
 import clsx from "clsx";
 import { ChevronRight, Lock } from "lucide-react";
 import { useConfirm } from "./ConfirmDialog";
@@ -86,7 +86,7 @@ function Empty({ label }: { label: string }) {
 
 // ── Instruments ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-function SignalInst({ data }: { data: any }) {
+const SignalInst = memo(function SignalInst({ data }: { data: any }) {
   const s = signalOf(data);
   const lastClose = num(data?.last_close_s) ? data.last_close_s * 1000 : null;
   const word = s.dir === 1 ? "▲ BUY" : s.dir === -1 ? "▼ SELL" : "◆ WAIT";
@@ -108,9 +108,9 @@ function SignalInst({ data }: { data: any }) {
       </div>
     </Inst>
   );
-}
+});
 
-function AttitudeInst({ mtf }: { mtf: unknown }) {
+const AttitudeInst = memo(function AttitudeInst({ mtf }: { mtf: unknown }) {
   const tfs = attitudeOf(mtf);
   return (
     <Inst id="attitude" title="Attitude" right={<span className="text-muted">premium · discount</span>}>
@@ -139,7 +139,7 @@ function AttitudeInst({ mtf }: { mtf: unknown }) {
       </div>
     </Inst>
   );
-}
+});
 
 function Annunciator({ code, tone, lit, title }: { code: string; tone: LampTone; lit: boolean; title: string }) {
   const c = TONE_VAR[tone];
@@ -151,7 +151,7 @@ function Annunciator({ code, tone, lit, title }: { code: string; tone: LampTone;
   );
 }
 
-function ChecksInst({ validators }: { validators: unknown }) {
+const ChecksInst = memo(function ChecksInst({ validators }: { validators: unknown }) {
   const v = checkLampsOf(validators);
   return (
     <Inst id="checks" title="Checks">
@@ -166,9 +166,9 @@ function ChecksInst({ validators }: { validators: unknown }) {
       ) : <Empty label="no checks read" />}
     </Inst>
   );
-}
+});
 
-function NoiseInst({ noise }: { noise: unknown }) {
+const NoiseInst = memo(function NoiseInst({ noise }: { noise: unknown }) {
   const n = noiseGaugesOf(noise);
   return (
     <Inst id="noise" title="Noise" right={<Lamp label="Chaos" value={n.chaos == null ? "—" : n.chaos ? "on" : "off"} tone={n.chaos ? "fault" : "off"} title="Entropy chaos flag, 15m or 1H" />}>
@@ -191,7 +191,7 @@ function NoiseInst({ noise }: { noise: unknown }) {
       </div>
     </Inst>
   );
-}
+});
 
 function TradeInst({ active, liveR }: { active: unknown; liveR: number | null }) {
   const t = openTradeOf(active, liveR);
@@ -241,7 +241,7 @@ function TradeInst({ active, liveR }: { active: unknown; liveR: number | null })
   );
 }
 
-function EquityInst({ paper }: { paper: unknown }) {
+const EquityInst = memo(function EquityInst({ paper }: { paper: unknown }) {
   const e = equityOf(paper);
   if (e.state === "collecting") {
     return <Inst id="equity" title="Equity · cumulative R" wide><Empty label={`collecting ${e.n}/20`} /></Inst>;
@@ -261,9 +261,9 @@ function EquityInst({ paper }: { paper: unknown }) {
       </svg>
     </Inst>
   );
-}
+});
 
-function PerfInst({ stats, grad }: { stats: unknown; grad: unknown }) {
+const PerfInst = memo(function PerfInst({ stats, grad }: { stats: unknown; grad: unknown }) {
   const rings = perfRingsOf(stats, grad);
   const closed = num(obj(stats)?.closed_trades) ? (stats as any).closed_trades : 0;
   return (
@@ -278,9 +278,9 @@ function PerfInst({ stats, grad }: { stats: unknown; grad: unknown }) {
       </div>
     </Inst>
   );
-}
+});
 
-function GradInst({ grad, stats }: { grad: unknown; stats: unknown }) {
+const GradInst = memo(function GradInst({ grad, stats }: { grad: unknown; stats: unknown }) {
   const g = gradBarsOf(grad, stats);
   return (
     <Inst id="graduation" title="Graduation to demo" wide right={<Lamp label="Ready" value={g.ready == null ? "—" : g.ready ? "yes" : "no"} tone={g.ready ? "ok" : "off"} />}>
@@ -301,9 +301,9 @@ function GradInst({ grad, stats }: { grad: unknown; stats: unknown }) {
       ) : <Empty label="graduation not read" />}
     </Inst>
   );
-}
+});
 
-function PmInst({ pm }: { pm: unknown }) {
+const PmInst = memo(function PmInst({ pm }: { pm: unknown }) {
   const v = pmShadowOf(pm);
   const link = <a href="/#/algo-labs/pm-shadow" className="mt-auto inline-flex items-center gap-0.5 self-start text-[11px] text-ok hover:underline" data-pm-records>Records<ChevronRight className="h-3 w-3" /></a>;
   if (!v || v.mode === "off") return <Inst id="pm" title="PM shadow · ΔR vs Omega" wide><Empty label={v ? "pm shadow off" : "pm shadow not read"} />{link}</Inst>;
@@ -330,7 +330,7 @@ function PmInst({ pm }: { pm: unknown }) {
       {link}
     </Inst>
   );
-}
+});
 
 // ── The switch rack ────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -431,7 +431,7 @@ const SIGNAL_OMEGA = (
  * still for a render check). A change is confirmed as on System › Master Switch, then saved through postSwitch, then
  * read again. `master` links to Master Switch when the rack mirrors a master row (Algo Labs' ALGO_LABS_MODE).
  */
-export function SwitchRack({ data, fs, rackOf = switchRackOf, id = "switches", title = "Switches", lead, foot = SIGNAL_OMEGA, master = true }: {
+export const SwitchRack = memo(function SwitchRack({ data, fs, rackOf = switchRackOf, id = "switches", title = "Switches", lead, foot = SIGNAL_OMEGA, master = true }: {
   data: any; fs?: unknown;
   /** Another rack (the War Room's plan switches): the same lines, confirm and write; `lead` and `foot` sit above and below. */
   rackOf?: (fs: unknown, d: any) => { read: boolean; rows: RackRow[] }; id?: string; title?: string; lead?: ReactNode; foot?: ReactNode;
@@ -465,7 +465,7 @@ export function SwitchRack({ data, fs, rackOf = switchRackOf, id = "switches", t
       {dialog}
     </Inst>
   );
-}
+});
 
 /** The cockpit under the 5m chart: the lamp rail, then the instruments. */
 export function AlgoCockpit({ data, tickAgeS, liveR, fs }: { data: any; tickAgeS: number | null; liveR: number | null; fs?: unknown }) {

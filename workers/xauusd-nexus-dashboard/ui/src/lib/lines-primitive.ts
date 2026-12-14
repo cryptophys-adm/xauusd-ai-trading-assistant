@@ -40,7 +40,18 @@ export function firstClear(spots: { x: number; y: number }[], w: number, fs: num
 }
 
 class LinesRenderer implements ISeriesPrimitivePaneRenderer {
+  private readonly widths = new Map<string, number>();
   constructor(private readonly owner: LinesPrimitive) {}
+  private measure(ctx: CanvasRenderingContext2D, text: string): number {
+    const key = `${ctx.font}\0${text}`;
+    let w = this.widths.get(key);
+    if (w === undefined) {
+      if (this.widths.size > 256) this.widths.clear();
+      w = ctx.measureText(text).width;
+      this.widths.set(key, w);
+    }
+    return w;
+  }
   draw(target: CanvasRenderingTarget2D): void {
     const series = this.owner.series, ts = this.owner.chart?.timeScale();
     if (!series || !ts || !this.owner.lines.length) return;
@@ -71,7 +82,7 @@ class LinesRenderer implements ISeriesPrimitivePaneRenderer {
         // A start label belongs at the line's start: when that is off the plot's left edge (the line began before the
         // first bar in view) it is left out, rather than stacked at the edge where it reads as a different bar's.
         if (!startLabelInView(l.place, x0)) continue;
-        const w = ctx.measureText(l.label).width;
+        const w = this.measure(ctx, l.label);
         const left = Math.min(x0, x1), top = Math.min(y0, y1), bottom = Math.max(y0, y1);
         const spots = l.place === "start"
           ? [{ x: x0, y: y0 - 5 }, { x: x0, y: y0 + fs + 3 }, { x: x0 - w - 4, y: y0 - 5 }, { x: x0 - w - 4, y: y0 + fs + 3 }, { x: x0, y: y0 - fs - 8 }, { x: x0, y: y0 + 2 * fs + 6 }]

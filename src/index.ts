@@ -1820,11 +1820,11 @@ async function publishOmegaOverview(env: Env, state: unknown = null): Promise<vo
 let lastAlgoFeedTickMs = 0;
 async function publishAlgoTick(env: Env, state: unknown = null, source: "feed" | "bridge" = "feed"): Promise<void> {
   try {
+    if (source !== "feed") return;
     const now = Date.now();
-    if (source === "bridge" && now - lastAlgoFeedTickMs < 20_000) return;
     const tick = extractAlgoTick(state, { source, now });
     if (!tick) return;
-    if (source === "feed") lastAlgoFeedTickMs = now;
+    lastAlgoFeedTickMs = now;
     if (!(await hubSubscribers(env, "algo-tick"))) return;
     await publishSnapshot(env, "algo-tick", tick);
   } catch (e) {
@@ -2126,7 +2126,6 @@ export class OmegaGateway extends WorkerEntrypoint<Env> {
     // The bridge gets its answer at once; the open Omega pages get the new state after it.
     if (result?.ok !== false) {
       this.ctx.waitUntil(publishOmegaOverview(this.env, input?.state ?? null));
-      this.ctx.waitUntil(publishAlgoTick(this.env, input?.state ?? null, "bridge"));
       this.ctx.waitUntil(maybeRunAlgoPaperOnSync(this.env, input?.state ?? null, "bridge"));
     }
     // A soft downgrade waiting for the profile council (ADR-0020 Amendment 5, about 2 minutes): convened now, after the

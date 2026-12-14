@@ -99,8 +99,12 @@ const wantListeners = new Set<Listener>();
 
 /** The page's tick store: lib/warroom.tsx writes each algo-tick snapshot; the charts read and listen. */
 export const tickStore = {
-  /** A new algo-tick snapshot from the socket (null: the topic was dropped from the socket). */
-  set(s: Snapshot | null): void { latest = s; tickListeners.forEach((f) => f()); },
+  /** A new algo-tick snapshot from the socket (null: the topic was dropped from the socket; non-feed snapshots ignored). */
+  set(s: Snapshot | null): void {
+    if (s !== null && !feedTick(s.data)) return;
+    latest = s;
+    tickListeners.forEach((f) => f());
+  },
   get(): Snapshot | null { return latest; },
   listen(f: Listener): () => void { tickListeners.add(f); return () => { tickListeners.delete(f); }; },
   /** A chart wants ticks while mounted: the socket carries the topic while any does (and the tab is visible). */
