@@ -68,7 +68,7 @@ test("GT1 NAV and PAGES: Execution › Risk Gates at /#/gating, key gating, icon
   assert.match(exec, /\{ label: "Risk Gates", href: "\/#\/gating", key: "gating", icon: Network \}/);
   assert.match(shell, /import \{[^}]*\bNetwork\b[^}]*\} from "lucide-react";/);
   const app = src("App.tsx");
-  assert.match(app, /import Gating from "\.\/pages\/Gating";/);
+  assert.match(app, /const Gating = lazy\(\(\) => import\("\.\/pages\/Gating"\)\);/);
   assert.match(app, /omega: Omega, gating: Gating, model: Model,/);
 });
 

@@ -234,8 +234,8 @@ export default function IntelChart({ poll, bars, zones, markers = [], fit = [], 
           : <Empty when={emptyWhen}>{emptyTitle}</Empty>
       ) : null}
       <div className={empty ? "hidden" : "relative pt-6"}>
-        {/* The price axis' scale in every state (mockup review, rule 7), over the axis; the time axis' zone below it. */}
-        <span className="mono pointer-events-none absolute right-1 top-0 z-10 text-left text-[9px] leading-tight text-fg">{[...caption.split(" "), ...(live ? ["+ live"] : [])].map((w, i) => <span key={i} className="block">{w}</span>)}</span>
+        {/* The price axis' scale in every state (mockup review, rule 7), horizontally above the axis; the time axis' zone below it. */}
+        <span className="mono pointer-events-none absolute right-1 top-0.5 z-10 whitespace-nowrap text-right text-[9px] leading-tight text-fg">{[caption, ...(live ? ["+ live"] : [])].join(" ")}</span>
         <div ref={el} role="img" aria-label={label} className="h-[340px] w-full sm:h-[440px]" />
         <span className="mono pointer-events-none absolute bottom-1 right-1 z-10 text-[9px] text-muted">GMT+7</span>
       </div>

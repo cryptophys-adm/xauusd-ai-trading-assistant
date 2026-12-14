@@ -86,15 +86,16 @@ test("SR-5 the engine hashes stand: no ENGINE_CODE function changed (c4460dcd / 
   assert.equal(ENGINE_BEHAVIOUR_HASH.slice(0, 8), "88a589e8");
 });
 
-test("SR-6 bindings: MODEL_ARENA left wrangler; METRIC_SHADOW and METRIC_REBUTTAL left with the metric arm; OUTCOME_SCORING_V4_MODE joined: 86 vars (100 of 128 with 2 deploy vars and 12 secrets)", () => {
+test("SR-6 bindings: MODEL_ARENA left wrangler; METRIC_SHADOW and METRIC_REBUTTAL left with the metric arm; OUTCOME_SCORING_V4_MODE joined: 86 vars (100 of 128 with 2 deploy vars and 12 secrets); COUNCIL_SUBSTITUTE_GATE_MODE makes 87 (101 of 128)", () => {
   const w = read("wrangler.jsonc");
   const top = w.slice(w.indexOf('"vars"'), w.indexOf('"routes"'));
   assert.equal(/^\s*"MODEL_ARENA[A-Z0-9_]*":/m.test(top), false, "MODEL_ARENA left");
   // QUORUM_DISCOUNT_MODE (owner 2026-12-12, record) made 87 (101 of 128); METRIC_SHADOW and METRIC_REBUTTAL left with the
   // metric shadow arm (owner 2026-12-13: "yg diterminate semua shadow yang menggunakan Ai Worker"): 85 vars + 2 deploy
-  // --var + 12 secrets = 99 of 128; OUTCOME_SCORING_V4_MODE (owner 2026-12-13, record) makes 86 (100 of 128).
+  // --var + 12 secrets = 99 of 128; OUTCOME_SCORING_V4_MODE (owner 2026-12-13, record) makes 86 (100 of 128);
+  // COUNCIL_SUBSTITUTE_GATE_MODE (owner 2026-12-14 "Buat gate pengganti", record) makes 87 (101 of 128).
   for (const k of ["METRIC_SHADOW", "METRIC_REBUTTAL"]) assert.equal(new RegExp(`^\\s*"${k}":`, "m").test(top), false, `${k} left`);
-  assert.equal((top.match(/^\s*"[A-Z0-9_]+":/gm) || []).length, 86);
+  assert.equal((top.match(/^\s*"[A-Z0-9_]+":/gm) || []).length, 87);
 });
 
 test("SR-7 the harness pins one scenario the same way it pins all", async () => {

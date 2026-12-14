@@ -189,6 +189,7 @@ export function NewsSourcesView({ shadow, poll }: { shadow: any; poll?: Paramete
 export default function Status() {
   return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
+      <h1 className="sr-only">System Health</h1>
       <Overview />
       <ModelRouterCard />
       <PriorityQueue />

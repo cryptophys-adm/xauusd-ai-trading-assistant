@@ -96,7 +96,7 @@ test("F4-2 NAV: System › Data Feeds last in System (NO1), at /#/feeds, key fee
   assert.match(live, /\{ label: "Data Feeds", href: "\/#\/feeds", key: "feeds", icon: RadioTower \}/);
   assert.match(shell, /import \{[^}]*\bRadioTower\b[^}]*\} from "lucide-react";/);
   const app = src("App.tsx");
-  assert.match(app, /import Feeds from "\.\/pages\/Feeds";/);
+  assert.match(app, /const Feeds = lazy\(\(\) => import\("\.\/pages\/Feeds"\)\);/);
   assert.match(app, /status: Status, feeds: Feeds,/);
   const omega = src("pages/Omega.tsx");
   for (const t of ["feed-connection", "Data feeds", "broker.feeds", "Feeds"]) assert.equal(omega.includes(t), false, `Omega.tsx: ${t}`);

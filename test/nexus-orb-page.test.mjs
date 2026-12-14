@@ -58,7 +58,7 @@ test("OR1 NAV and PAGES: Opening Range (ORB) at /#/orb, key orb, icon Sunrise; t
   assert.match(intel, /\{ label: "Opening Range \(ORB\)", href: "\/#\/orb", key: "orb", icon: Sunrise \}/);
   assert.match(shell, /import \{[^}]*\bSunrise\b[^}]*\} from "lucide-react";/);
   const app = src("App.tsx");
-  assert.match(app, /import Orb from "\.\/pages\/Orb";/);
+  assert.match(app, /const Orb = lazy\(\(\) => import\("\.\/pages\/Orb"\)\);/);
   assert.match(app, /strategy: Strategy, orb: Orb, patterns: Patterns, liquidity: Liquidity,/);
 });
 
@@ -293,7 +293,7 @@ test("OR11 every price carries its scale (the feed's); every time is New York's 
     // Each panel that shows a price names the feed scale in its header (a chip) or its chart's axis caption.
     for (const panel of html.split("<section").slice(1).filter((p) => PRICE.test(p.replace(/aria-label="[^"]*"/g, "")))) {
       const head = panel.slice(0, panel.indexOf("</h2>") + 600);
-      assert.ok(/feed scale/.test(head) || panel.includes(">feed</span><span class=\"block\">scale<"), `a price panel without its scale: ${textOf(panel)[0]}`);
+      assert.ok(/feed scale/.test(head) || panel.includes(">feed scale<"), `a price panel without its scale: ${textOf(panel)[0]}`);
     }
   }
   assert.match(src("components/IntelChart.tsx"), /caption = "feed scale"/, "the chart's axis caption");

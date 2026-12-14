@@ -63,6 +63,7 @@ export function WarRoomView({ initialTab = "cockpit", tab: tabProp, onTab, cockp
   const pickTab = (t: WarTab) => { setTabState(t); onTab?.(t); };
   return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-3 px-3 py-3 sm:px-6 sm:py-5" data-war-room={tab}>
+      <h1 className="sr-only">XAUUSD War Room</h1>
       <div className="flex items-center justify-end"><Tabs tab={tab} onTab={pickTab} /></div>
       <div role="tabpanel" id={`wr-panel-${tab}`} aria-labelledby={`wr-tab-${tab}`} className="min-w-0">
         {tab === "cockpit" ? cockpit : records}

@@ -231,7 +231,7 @@ function PlanInst({ e, s }: { e: any; s: any }) {
     return (
       <Inst id="plan" title="Plan in R" wide right={<Lamp label="plan" value="none" tone="off" attr="plan-none" />}>
         <div className="flex flex-1 items-center gap-3 text-[12.5px] text-fg-2" data-plan="none">
-          <span className="truncate" title={s?.headline ?? undefined}>{s?.headline ?? "No trade on this decision."}</span>
+          <span className="line-clamp-4 leading-relaxed" title={s?.headline ?? undefined}>{s?.headline ?? "No trade on this decision."}</span>
         </div>
       </Inst>
     );

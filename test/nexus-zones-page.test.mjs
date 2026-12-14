@@ -51,7 +51,7 @@ test("ZN1 NAV and PAGES: Supply & Demand (N1; was Zones) at /#/zones, key zones,
   assert.match(intel, /\{ label: "Supply & Demand", href: "\/#\/zones", key: "zones", icon: Layers \}/);
   assert.match(shell, /import \{[^}]*\bLayers\b[^}]*\} from "lucide-react";/);
   const app = src("App.tsx");
-  assert.match(app, /import Zones from "\.\/pages\/Zones";/);
+  assert.match(app, /const Zones = lazy\(\(\) => import\("\.\/pages\/Zones"\)\);/);
   assert.match(app, /liquidity: Liquidity, zones: Zones, neurons: Neurons,/);
 });
 

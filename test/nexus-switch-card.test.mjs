@@ -328,7 +328,7 @@ test("SC15 Economic Calendar: its 4 rows (a small page, so a card) under the hea
   // BLACKOUT_BEFORE_MINUTES' fifteen values wrap inside the row on a phone instead of running off its edge (one row
   // component for every card and Master Switch).
   const sw = read("workers/xauusd-nexus-dashboard/ui/src/pages/Switches.tsx");
-  assert.match(sw, /<div role="group" aria-label=\{`\$\{r\.label\} \(\$\{r\.key\}\)`\} className="inline-flex min-w-0 max-w-full flex-wrap gap-0\.5 /);
+  assert.match(sw, /<div role="group" aria-label=\{`\$\{r\.label\} \(\$\{r\.key\}\)`\}\s+className=\{clsx\("inline-flex min-w-0 max-w-full flex-wrap gap-0\.5 /);
   const keys = ["CALENDAR_CONTRARIAN", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES", "EVENT_TRIGGER_MODE"];
   assert.deepEqual(u.homeKeys("calendar"), keys);
   assert.ok(keys.length < 8, "a card: under 8 rows and one card");
@@ -456,7 +456,7 @@ test("SC20 Model Lab: its 7 rows (a large page, so a tab) on Setup beside Models
   }
   // The last page: only the master rows stay on Master Switch, and TP_PARTIAL_1R_MODE and QUORUM_DISCOUNT_MODE (2026-12-12, added without a UI
   // change) until a UI PR gives it a page.
-  assert.deepEqual(u.masterPayload(FS1).switches.map((r) => r.key).sort(), ["ALGO_LABS_MODE", "QUORUM_DISCOUNT_MODE", "RSI_BREAKER_MODE", "TP_PARTIAL_1R_MODE"]);
+  assert.deepEqual(u.masterPayload(FS1).switches.map((r) => r.key).sort(), ["ALGO_LABS_MODE", "COUNCIL_SUBSTITUTE_GATE_MODE", "QUORUM_DISCOUNT_MODE", "RSI_BREAKER_MODE", "TP_PARTIAL_1R_MODE"]);
   const owner = await html({ d: FS1, keys });
   assert.match(owner, new RegExp(`data-switch-card="${keys.join(",")}"`));
   const viewer = await html({ d: FS1_VIEWER, keys });

@@ -931,6 +931,7 @@ export default function Omega() {
 
   return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
+      <h1 className="sr-only">Omega Execution Terminal</h1>
       {/* Top Status Banner */}
       <Panel
         title="Omega"
@@ -1319,8 +1320,8 @@ export default function Omega() {
                 <tbody className="mono divide-y divide-white/5">
                   <tr className="bg-cyan-500/5">
                     <td className="py-1.5 font-bold text-cyan-300">{symbolName}</td>
-                    <td className="py-1.5 text-right text-bull">{num(br.bid, digits)}</td>
-                    <td className="py-1.5 text-right text-bear">{num(br.ask, digits)}</td>
+                    <td className="py-1.5 text-right text-bear">{num(br.bid, digits)}</td>
+                    <td className="py-1.5 text-right text-bull">{num(br.ask, digits)}</td>
                     <td className="py-1.5 text-right text-amber-200">{br.spread_points ?? "—"}</td>
                   </tr>
                   {s.market_price ? (

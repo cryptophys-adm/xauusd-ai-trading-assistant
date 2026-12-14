@@ -239,6 +239,7 @@ export function ModelTabs({ tab, onPick }: { tab: ModelTab; onPick: (t: ModelTab
 export function ModelSetup({ tabs, fs }: { tabs?: ReactNode; fs?: unknown }) {
   return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
+      <h1 className="sr-only">Model Lab</h1>
       {tabs}
       <SwitchCard page="model" id="model-switches" title="Model switches" fs={fs} />
     </div>
@@ -284,6 +285,7 @@ function ModelPanels({ tabs }: { tabs: ReactNode }) {
   const wide = Object.fromEntries((d?.wide_by_status ?? []).map((s: any) => [s.status ?? "pending", s.n]));
   return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
+      <h1 className="sr-only">Model Lab</h1>
       {tabs}
       <Cockpit id="model" beat={[dataset, baseline, gbm, tuning, calibration]} beatLabel="Model Lab flow">
         <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_320px]">

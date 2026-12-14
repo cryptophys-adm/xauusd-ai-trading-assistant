@@ -7,6 +7,7 @@
 // ROOM_RUNS_READ); the other readers still read the messages, and no room changes.
 // The full transcript (R2, transcript_key) is added once the bucket is bound; until then transcript_key is null.
 import { warRoomThreadIds } from "./thread-windows.mjs";
+import { roomWouldSkip } from "./would-skip.mjs";
 
 // v2 (owner 2026-11-16, "lanjutkan semua pembaca ke room_runs"): the document also carries every step of its run as
 // stored (all columns, ordered by id), so each reader can rebuild the exact message rows (docRows) it reads today.
@@ -351,10 +352,28 @@ export async function deriveRoomRuns(env, { now = Date.now(), backfill = false, 
   const backfilling = backfill && !(await db.prepare("SELECT value FROM room_runs_meta WHERE key = ?").bind(BACKFILL_KEY).first());
   const pending = await pendingRuns(db, { now, windowMs: backfilling ? BACKFILL_WINDOW_MS : DERIVE_WINDOW_MS, limit });
   let derived = 0, skipped = 0;
+  const built = new Map();
   for (const { threadId, runId } of pending) {
     const rows = (await db.prepare("SELECT * FROM agent_thread_messages WHERE thread_id = ? AND run_id = ? ORDER BY id").bind(threadId, runId).all()).results || [];
     const doc = buildRunDoc(rows, { threadId, runId });
     if (!doc) { skipped += 1; continue; }
+    // would_skip B and C (src/would-skip.mjs; record only): against the War Room's run of the bar before, from this pass
+    // or the stored documents. Never fails the derive.
+    if (doc.room === "warroom") {
+      try {
+        const prevMs = Date.parse(doc.bar_close) - RUN_ROOMS.warroom.ms;
+        let prev = Number.isFinite(prevMs) ? built.get(prevMs) ?? null : null;
+        if (!prev && Number.isFinite(prevMs)) {
+          const iso = new Date(prevMs).toISOString();
+          const r = await db.prepare("SELECT run_id, bar_close, status, stance, bias, body_json FROM room_runs WHERE room = 'warroom' AND bar_close IN (?, ?) ORDER BY concluded_at DESC LIMIT 1").bind(iso, iso.replace(".000Z", "Z")).first();
+          if (r) prev = { room: "warroom", run_id: r.run_id, bar_close: r.bar_close, status: r.status, stance: r.stance, bias: r.bias, body: parse(r.body_json, {}) || {} };
+        }
+        const ws = roomWouldSkip(doc, prev);
+        if (ws) doc.body.would_skip = ws;
+      } catch { /* the stamp is optional */ }
+      const ms = Date.parse(doc.bar_close);
+      if (Number.isFinite(ms)) built.set(ms, doc);
+    }
     await db.prepare("INSERT INTO room_runs (room, run_id, timeframe, candle_key, bar_close, status, stance, bias, confidence, agents_heard, agents_failed, shadow_seats, model_calls, fallbacks, tokens, opened_at, concluded_at, transcript_key, doc_version, body_json, derived_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(room, run_id) DO UPDATE SET timeframe = excluded.timeframe, candle_key = excluded.candle_key, bar_close = excluded.bar_close, status = excluded.status, stance = excluded.stance, bias = excluded.bias, confidence = excluded.confidence, agents_heard = excluded.agents_heard, agents_failed = excluded.agents_failed, shadow_seats = excluded.shadow_seats, model_calls = excluded.model_calls, fallbacks = excluded.fallbacks, tokens = excluded.tokens, opened_at = excluded.opened_at, concluded_at = excluded.concluded_at, transcript_key = excluded.transcript_key, doc_version = excluded.doc_version, body_json = excluded.body_json, derived_at = excluded.derived_at")
       .bind(doc.room, doc.run_id, doc.timeframe, doc.candle_key, doc.bar_close, doc.status, doc.stance, doc.bias, doc.confidence, doc.agents_heard, doc.agents_failed, doc.shadow_seats, doc.model_calls, doc.fallbacks, doc.tokens, doc.opened_at, doc.concluded_at, doc.transcript_key, doc.doc_version, JSON.stringify(doc.body), new Date(now).toISOString()).run();
     derived += 1;

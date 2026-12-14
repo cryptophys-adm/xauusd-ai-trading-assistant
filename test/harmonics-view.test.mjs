@@ -124,7 +124,7 @@ test("HV4: backend route /api/harmonics and Nexus Intelligence > Harmonics nav/r
   assert.match(shell, /\{ label: "Harmonics", href: "\/#\/harmonics", key: "harmonics", icon: Triangle \}/);
 
   const app = read("workers/xauusd-nexus-dashboard/ui/src/App.tsx");
-  assert.match(app, /import Harmonics from "\.\/pages\/Harmonics";/);
+  assert.match(app, /const Harmonics = lazy\(\(\) => import\("\.\/pages\/Harmonics"\)\);/);
   assert.match(app, /harmonics: Harmonics/);
 
   const page = read("workers/xauusd-nexus-dashboard/ui/src/pages/Harmonics.tsx");
