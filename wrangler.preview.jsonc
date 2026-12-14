@@ -61,16 +61,14 @@
     "MODERATOR_MODEL": "@cf/google/gemma-4-26b-a4b-it",
     "MODERATOR_FALLBACK_MODEL": "@cf/openai/gpt-oss-20b",
     // Every shadow that calls a model is off in the preview, explicitly (matching production or stricter): the shadow
-    // kill switch, the metric arm, the learned-note arm, the news comparison, the shadow model router, the Claude shadows
-    // and the provider router. preview-e2e asserts none of them.
+    // kill switch, the metric arm, the learned-note arm, the news comparison, the shadow model router and the provider
+    // router (the Claude shadows were removed with Anthropic on 2026-12-14). preview-e2e asserts none of them.
     "SHADOW_MODE": "off",
     "METRIC_SHADOW": "off",
     "METRIC_REBUTTAL": "off",
     "SHADOW_KNOWLEDGE_ENABLED": "false",
     "NEWS_SHADOW_COMPARE": "off",
     "SHADOW_MODEL_ROUTER": "off",
-    "CLAUDE_SHADOW": "off",
-    "COUNCIL_SHADOW_MODELS": "off",
     "ROUTER_DECISION": "off",
     "ROUTER_TEXT": "off",
     "LIVE_ROOM_ENABLED": "true",

@@ -237,9 +237,9 @@ export function rowToThreadMessage(row) {
 }
 
 /** One model step → a stored message. Never throws for model/output problems. */
-/** Steps that conclude a room speak on the moderator model; every other step on the agent model. */
+/** Steps that conclude a room speak on the moderator model, the News Daily TLDR on the text model (gemma-4); every other step on the agent model. */
 export function stepRole(step) {
-  return step === "conclusion" || step === "moderator" || step === "tldr" ? "moderator" : "agent";
+  return step === "tldr" ? "text" : step === "conclusion" || step === "moderator" ? "moderator" : "agent";
 }
 
 async function runStep(env, db, base, { messages, schemaName, schema, maxTokens, effort, deadline, clock, runState, validate, toBody, budgetOk, role = stepRole(base?.step), inferMetrics = null, evidence = null }) {
@@ -339,7 +339,7 @@ async function runStepCall(env, db, base, { ts, messages, schemaName, schema, ma
   // moderator answer stayed invalid after its correction). A moderator answer that is still
   // rejected is asked once more from the role's fallback model, within the deadline and budget.
   const roleFallback = roleModels(env, role).fallback;
-  if (!validation.valid && role === "moderator" && !finalCall.fallback_used && roleFallback && roleFallback !== call.model && clock() < deadline && (await budgetOk())) {
+  if (!validation.valid && (role === "moderator" || role === "text") && !finalCall.fallback_used && roleFallback && roleFallback !== call.model && clock() < deadline && (await budgetOk())) {
     const alt = await callBusModel(env, { messages, schemaName, schema, maxTokens, effort, deadline, clock, runState, role, meterSource, affinity, skipPrimary: `invalid_output (${(validation.errors || []).slice(0, 4).join(", ") || "unparseable"})` });
     if (alt.calls) corrections += 1;
     meta.usage_tokens = sumOrNull(meta.usage_tokens, alt.usage_tokens);

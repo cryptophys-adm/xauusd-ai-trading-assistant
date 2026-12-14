@@ -19,7 +19,6 @@
   },
   "chain": [
     "beam",
-    "claude",
     "workers_ai"
   ],
   "limits": {
@@ -28,11 +27,9 @@
       "tokens_out_day": 600000,
       "rpm": 30
     },
-    "claude_usd_per_day": 1,
-    "claude_rpm_per_role": 4,
+    "claude_usd_per_day": 0,
     "timeouts_ms": {
-      "beam": 20000,
-      "claude": 20000
+      "beam": 20000
     },
     "workers_ai_reserve_ms": 35000
   },
@@ -47,10 +44,6 @@
   "today": {
     "day": "2026-11-28",
     "resets_at": "2026-11-29T00:00:00.000Z",
-    "claude": {
-      "usd": 0,
-      "cap_usd": 1
-    },
     "beam": {
       "tokens_in": 0,
       "tokens_out": 0,
@@ -59,7 +52,6 @@
       "exhausted_at": null
     }
   },
-  "breaker": null,
   "rollbacks": [],
   "council": {
     "switch_on_at": "2026-11-28T00:05:00.000Z",

@@ -75,8 +75,6 @@ import { calendarContrarianMode } from "../src/econ-releases.mjs";
 import { shadowKnowledgeEnabled } from "../src/shadow-knowledge.mjs";
 import { shadowModelRouterMode } from "../src/model-router.mjs";
 import { modelGbmConnectMode } from "../src/model-gbm.mjs";
-import { claudeShadowMode } from "../src/claude-shadow.mjs";
-import { councilShadowMode } from "../src/council-shadow.mjs";
 import { calibrationMode } from "../src/confidence-calibration.mjs";
 import { routerDecisionMode, routerTextMode } from "../src/provider-router.mjs";
 import { knowledgeVerdictPostsEnabled } from "../src/knowledge-verdicts.mjs";
@@ -164,7 +162,7 @@ test("FS-1 the registry: every switch's config_value is wrangler.jsonc's, read f
   // The keys the orchestrator listed, all present; ZONE_SOURCES_OFF, three lens/calendar switches and H3f's OWNER_CORRECTIONS added.
   for (const k of ["ZONE_PRIORITY", "ZONE_AHEAD_MODE", "KEY_LEVEL_ZONE_TYPES", "ZONE_AIM_OFF", "ZONE_AIM_TP", "AGENT_VETO_RULE", "SHADOW_KNOWLEDGE_ENABLED", "KNOWLEDGE_VERDICT_POSTS",
     "MODE_SHADOW_EVIDENCE", "MODE_PROBATION", "GRID_ADAPT_MODE", "ENTRY_ZONE_MODE", "TP1_KEY_ZONE_MODE", "CHART_PATTERNS_MODE", "METRIC_REBUTTAL", "CFC_MODE",
-    "profit_lock_gate", "change_thresholds", "pm_fast_1m", "reentry_1m", "limit_supersede", "ZONE_SOURCES_OFF", "LIQUIDITY_WITNESS", "LENS_ROOM_LINE", "LENS_LEVEL_READINGS", "CALENDAR_CONTRARIAN", "OWNER_CORRECTIONS", "SHADOW_MODEL_ROUTER", "SD_LEVELS", "zone_sd", "MODEL_GBM_CONNECT", "CLAUDE_SHADOW", "CONFIDENCE_CALIBRATION_MODE", "COUNCIL_SHADOW_MODELS", "ROUTER_DECISION", "ROUTER_TEXT", "HARMONIC_PATTERNS_MODE"]) assert.ok(switchByKey(k), k);
+    "profit_lock_gate", "change_thresholds", "pm_fast_1m", "reentry_1m", "limit_supersede", "ZONE_SOURCES_OFF", "LIQUIDITY_WITNESS", "LENS_ROOM_LINE", "LENS_LEVEL_READINGS", "CALENDAR_CONTRARIAN", "OWNER_CORRECTIONS", "SHADOW_MODEL_ROUTER", "SD_LEVELS", "zone_sd", "MODEL_GBM_CONNECT", "CONFIDENCE_CALIBRATION_MODE", "ROUTER_DECISION", "ROUTER_TEXT", "HARMONIC_PATTERNS_MODE"]) assert.ok(switchByKey(k), k);
   // Excluded: secrets, bindings, the engine switch, the kill switch, arms, LIVE and profile.
   for (const k of ["OMEGA_ENGINE_ENABLED", "EA_SIGNALS_ENABLED", "STRATEGY_ARM_MODE", "STRATEGY_COUNCIL_ARM", "live_armed", "enabled", "OWNER_ACCESS_SUB", "TELEGRAM_BOT_TOKEN", "WEBHOOK_SECRET", "DB", "SIGNAL_CACHE", "AGENTS", "AETHER", "risk_pct", "max_positions"]) assert.equal(switchByKey(k), null, `${k} is not a panel switch`);
   // era_switch: exactly ERA_SWITCHES' members (a parity era starts on change).
@@ -175,7 +173,7 @@ test("FS-1 the registry: every switch's config_value is wrangler.jsonc's, read f
   // PR-G2.5: TP1_MIN_R too (any value but 1 adds "+tp1_min_r:<value>", test/gating-phase2-tp1.test.mjs G25-2).
   // PR-G2.6: STRATEGY_VETOES_OFF too (a veto off adds "+vetoes_off:<tokens>", test/gating-phase2-vetoes.test.mjs G26-2).
   for (const e of FEATURE_SWITCHES) assert.equal(e.restarts_mode_evidence, e.key === "TP1_KEY_ZONE_MODE" || e.key === "KEY_LEVEL_ZONE_TYPES" || e.key === "SQUEEZE_GUARD" || e.key === "TP1_MIN_R" || e.key === "MSS_WITNESS_MODE" || e.key === "QUORUM_DISCOUNT_MODE" || e.key === "TECH_CONFLUENCE_MODE" || e.key === "TC_KEY_LEVEL_MODE" || e.key === "TC_STRATEGY_MODE" || e.key === "KEY_LEVEL_SET" || e.key === "WORN_ZONE_OBSTACLE_MODE" || e.key === "STRATEGY_VETOES_OFF" || (e.key.startsWith("ZONE_") && e.key !== "ZONE_READINGS"), e.key);
-  assert.deepEqual(FEATURE_SWITCHES.filter((e) => e.emergency_stop).map((e) => e.key), ["ZONE_PRIORITY", "KEY_LEVEL_ZONE_TYPES", "SQUEEZE_GUARD", "RANGE_CELL_GATE", "STRATEGY_VETOES_OFF", "SHADOW_KNOWLEDGE_ENABLED", "CLAUDE_SHADOW", "COUNCIL_SHADOW_MODELS", "ROUTER_DECISION", "ROUTER_TEXT"]);
+  assert.deepEqual(FEATURE_SWITCHES.filter((e) => e.emergency_stop).map((e) => e.key), ["ZONE_PRIORITY", "KEY_LEVEL_ZONE_TYPES", "SQUEEZE_GUARD", "RANGE_CELL_GATE", "STRATEGY_VETOES_OFF", "SHADOW_KNOWLEDGE_ENABLED", "ROUTER_DECISION", "ROUTER_TEXT"]);
   // Algo Labs cockpit (owner 2026-12-10): AL_INTEGRATION is writable (off | record | on per surface); "on" is "record" in
   // effect until a stage's on-path ships (test/algo-labs-switches.test.mjs ALS-2).
   assert.deepEqual(FEATURE_SWITCHES.filter((e) => e.read_only).map((e) => e.key), ["METRIC_REBUTTAL"]);
@@ -284,9 +282,7 @@ const ACCESSOR = {
   OWNER_CORRECTIONS: (env) => (correctionsEnabled(env) ? "on" : "off"),
   SHADOW_MODEL_ROUTER: (env) => shadowModelRouterMode(env),
   MODEL_GBM_CONNECT: (env) => modelGbmConnectMode(env),
-  CLAUDE_SHADOW: (env) => claudeShadowMode(env),
   CONFIDENCE_CALIBRATION_MODE: (env) => calibrationMode(env),
-  COUNCIL_SHADOW_MODELS: (env) => councilShadowMode(env),
   ROUTER_DECISION: (env) => routerDecisionMode(env),
   ROUTER_TEXT: (env) => routerTextMode(env)
 };

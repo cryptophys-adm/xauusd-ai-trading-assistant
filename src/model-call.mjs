@@ -17,17 +17,26 @@ export const BUS_DEFAULT_MODEL = MODELS.GEMMA_4;
 export const BUS_DEFAULT_FALLBACK_MODEL = MODELS.GPT_OSS_20B;
 export const MODERATOR_DEFAULT_MODEL = MODELS.GPT_OSS_120B;
 export const MODERATOR_DEFAULT_FALLBACK_MODEL = MODELS.GEMMA_4;
+/**
+ * The text role (owner 2026-12-13 via the orchestrator, with the Claude Haiku router step's removal): the News Daily TLDR
+ * and the plain-language rewrite of a decision speak on gemma-4-26b (fallback gpt-oss-20b), never gpt-oss-120b. Before,
+ * the TLDR ran on the moderator model (gpt-oss-120b) unless the router's Claude step answered.
+ */
+export const TEXT_DEFAULT_MODEL = MODELS.GEMMA_4;
+export const TEXT_DEFAULT_FALLBACK_MODEL = MODELS.GPT_OSS_20B;
 
 /**
  * The model of each role. Per-role variables win; MULTI_AGENT_MODEL / MULTI_AGENT_FALLBACK_MODEL
  * still override every role when set (tests, rollback); otherwise the defaults above. An empty
  * fallback ("") turns the fallback off.
  *   agent      ROOM_AGENT_MODEL, ROOM_AGENT_FALLBACK_MODEL (openings, Consensus Discussion, tags)
- *   moderator  MODERATOR_MODEL, MODERATOR_FALLBACK_MODEL (conclusions, the News Daily TLDR)
+ *   moderator  MODERATOR_MODEL, MODERATOR_FALLBACK_MODEL (conclusions, the decision council)
+ *   text       TEXT_MODEL, TEXT_FALLBACK_MODEL (the News Daily TLDR, the plain-language rewrite); not set anywhere, so gemma-4
  */
 export const ROLE_MODEL_VARS = Object.freeze({
   agent: { primary: "ROOM_AGENT_MODEL", fallback: "ROOM_AGENT_FALLBACK_MODEL", defaults: [BUS_DEFAULT_MODEL, BUS_DEFAULT_FALLBACK_MODEL] },
-  moderator: { primary: "MODERATOR_MODEL", fallback: "MODERATOR_FALLBACK_MODEL", defaults: [MODERATOR_DEFAULT_MODEL, MODERATOR_DEFAULT_FALLBACK_MODEL] }
+  moderator: { primary: "MODERATOR_MODEL", fallback: "MODERATOR_FALLBACK_MODEL", defaults: [MODERATOR_DEFAULT_MODEL, MODERATOR_DEFAULT_FALLBACK_MODEL] },
+  text: { primary: "TEXT_MODEL", fallback: "TEXT_FALLBACK_MODEL", defaults: [TEXT_DEFAULT_MODEL, TEXT_DEFAULT_FALLBACK_MODEL] }
 });
 export function roleModels(env, role = "agent") {
   const r = ROLE_MODEL_VARS[role] || ROLE_MODEL_VARS.agent;

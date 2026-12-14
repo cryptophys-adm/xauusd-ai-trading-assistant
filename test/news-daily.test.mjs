@@ -138,3 +138,21 @@ test("off behind the flag; no article means no call; batches hold at most 20 hea
   assert.equal(ai.calls.length, 0);
   assert.equal(NEWS_DAILY_BATCH, 20);
 });
+
+// Anthropic removed (owner 2026-12-13 via the orchestrator: "news_daily_tldr (and plain_decision) must land on gemma-4-26b"):
+// the TLDR speaks on the text role, gemma-4-26b, even with production's moderator (gpt-oss-120b) set and ROUTER_TEXT on
+// (Beam unavailable here, and there is no Claude step any more).
+test("TLDR-G the TLDR runs on gemma-4-26b (the text role), never gpt-oss-120b, with the router on and no Claude step", async () => {
+  const models = [];
+  const ai = fakeAI();
+  const run = ai.run;
+  ai.run = async (model, request) => { models.push({ model, tldr: /Write the TLDR/.test(request.messages[0].content + request.messages[1].content) }); return run(model, request); };
+  const e = { ...env(ai), MODERATOR_MODEL: "@cf/openai/gpt-oss-120b", ROOM_AGENT_MODEL: "@cf/google/gemma-4-26b-a4b-it", ROUTER_TEXT: "on", ANTHROPIC_API_KEY: "sk-ant-test" };
+  const r = await runNewsDaily(e, { now: NOW, clock: () => NOW });
+  assert.equal(r.status, "complete");
+  const tldr = models.filter((m) => m.tldr);
+  assert.deepEqual(tldr.map((m) => m.model), ["@cf/google/gemma-4-26b-a4b-it"]);
+  assert.equal(models.some((m) => m.model === "@cf/openai/gpt-oss-120b"), false);
+  const d = await readNewsDaily(e.DB);
+  assert.equal(d.tldr.status, "ok");
+});

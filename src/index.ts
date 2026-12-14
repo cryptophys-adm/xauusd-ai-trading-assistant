@@ -28,15 +28,7 @@ export interface Env {
   AMD_MODE?: string;
   SMC_STRUCTURE_MODE?: string;
   HARMONIC_PATTERNS_MODE?: string;
-  /** CL1 (src/claude-shadow.mjs): the owner's FS1 switch "shadow" | "off" (default off) and the Worker secret the owner sets; no key, no call. */
-  CLAUDE_SHADOW?: string;
-  CLAUDE_SHADOW_USD_PER_DAY?: string;
-  ANTHROPIC_API_KEY?: string;
-  /** The shadow council (src/council-shadow.mjs): the owner's FS1 switch "off" | "sonnet" | "opus" | "both" (default off); caps may only be lowered. */
-  COUNCIL_SHADOW_MODELS?: string;
   CONFIDENCE_CALIBRATION_MODE?: string;
-  COUNCIL_SHADOW_USD_SONNET?: string;
-  COUNCIL_SHADOW_USD_OPUS?: string;
   /** "off" turns the Decision Engine off: the EA, Telegram and the ledger follow the H1 decision again. */
   DECISION_ENGINE?: string;
   /** AU1 (d) council skip: "on" skips the decision_council call when both sides fail guardrails. */
@@ -225,8 +217,6 @@ function asText(value: unknown): string {
 
 import { m5ParityApproved, verifiedM5Reading, M5_VERIFIED_LABEL, M5_UNVERIFIED_LABEL } from "./m5-verification.mjs";
 import { TRUSTED_IDENTITIES } from "./trusted-identities.mjs";
-import { readClaudeShadow } from "./claude-shadow.mjs";
-import { readCouncilShadow, pruneCouncilShadow } from "./council-shadow.mjs";
 import { readCalibrationView, refreshCalibration } from "./confidence-calibration.mjs";
 import { readModelRouter, evaluateRouterRollback } from "./provider-router.mjs";
 import { storeHudSnapshot, loadHudSnapshot, hudReadings, approvedComparable, barsVerified } from "./hud-store.mjs";
@@ -243,7 +233,7 @@ import { agentPolicyMode, agentPolicyStep, readAgentPolicy, policyView, policySt
 import { runModelDataset, readModelDataset, readModelDatasetSummary, loadLabeledRows } from "./model-dataset.mjs";
 import { runModelBaseline, readBaseline, baselineStatus, prospectiveRecord } from "./model-baseline.mjs";
 import { readGbm, gbmStatus, readGbmPromotion } from "./model-gbm.mjs";
-import { runDecisionEngine, runPendingDecision, runCouncilShadowSweep, decisionEngineEnabled, readLatestDecision, readDecisions, tradingMode, setTradingMode } from "./decision-engine.mjs";
+import { runDecisionEngine, runPendingDecision, decisionEngineEnabled, readLatestDecision, readDecisions, tradingMode, setTradingMode } from "./decision-engine.mjs";
 import { decisionPartsOf } from "./composite-witness.mjs";
 import { runComplianceChecks, readCompliance } from "./compliance.mjs";
 import { pushDecisionCards, aetherPushStatus, pushWeightingReport, pushWitnessTuningReport, pushExecutionReport, pushModelReport } from "./aether-push.mjs";
@@ -2810,24 +2800,6 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
       return dashboardJson({ status: "error", error: "confidence_calibration_unavailable" }, 500);
     }
   }
-  if (url.pathname === "/api/council-shadow") {
-    // The shadow council (src/council-shadow.mjs): Sonnet 5.5 / Opus 5.5 against the live council; read-only, price-free.
-    try {
-      return dashboardJson({ status: "ok", ...(await readCouncilShadow(env, { days: Math.min(90, Math.max(1, Number(url.searchParams.get("days") || "14") || 14)) })) });
-    } catch (error) {
-      console.error("council_shadow_read_failed", error instanceof Error ? error.message : String(error));
-      return dashboardJson({ status: "error", error: "council_shadow_unavailable" }, 500);
-    }
-  }
-  if (url.pathname === "/api/claude-shadow") {
-    // CL1: the Claude Haiku shadow against the live callers (src/claude-shadow.mjs); read-only, the key's presence only.
-    try {
-      return dashboardJson({ status: "ok", ...(await readClaudeShadow(env, { days: Math.min(90, Math.max(1, Number(url.searchParams.get("days") || "14") || 14)) })) });
-    } catch (error) {
-      console.error("claude_shadow_read_failed", error instanceof Error ? error.message : String(error));
-      return dashboardJson({ status: "error", error: "claude_shadow_unavailable" }, 500);
-    }
-  }
   if (url.pathname === "/api/metric-shadow") {
     // Metric interpretations, not prose: the shadow arm's comparison per agent (src/metric-shadow.mjs); read-only.
     try {
@@ -3691,8 +3663,6 @@ export default {
         if (typeof res?.has_active_trade === "boolean") algoPaperHasActiveTrade = res.has_active_trade;
         if (res?.status === "written" || res?.status === "failed") console.log("algo_labs_paper", JSON.stringify(res));
       }).catch((e) => console.error("algo_labs_paper_failed", e instanceof Error ? e.message : String(e))));
-      // The shadow council (src/council-shadow.mjs): the bars the queue stashed, at most two per run, in their own
-      // waitUntil (a slow model holds neither the queue nor the ledger step). Off: nothing read.
       // Per-model confidence calibration (src/confidence-calibration.mjs): refitted once an hour (the first run after
       // the hour), cached in KV for the decision; off reads and writes nothing.
       if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 5) {
@@ -3701,9 +3671,6 @@ export default {
           await rsiRecord(env, "confidence_calibration", r);
         }).catch(e => console.error("confidence_calibration_failed", e instanceof Error ? e.message : String(e))));
       }
-      ctx.waitUntil(runCouncilShadowSweep(env).then(r => {
-        if (r?.status !== "off" && (r?.status !== "ok" || Object.keys(r?.ran ?? {}).length)) console.log("council_shadow", JSON.stringify(r));
-      }).catch(e => console.error("council_shadow_failed", e instanceof Error ? e.message : String(e))));
       return;
     }
     if (event.cron === PARITY_SWEEP_CRON && idle) {
@@ -3978,10 +3945,9 @@ export default {
           // The model arena (AI Neuron B) and MS3's full record (mode_shadow_record) were removed on 2026-12-12 (owner:
           // "Setuju semua"); their tables are left, orphaned, and no longer pruned.
           // MS2: the shadow modes' plans (mode_shadow_plans) older than 90 days dropped, bounded (src/mode-shadow.mjs).
-          // The shadow council (src/council-shadow.mjs): its answers and would-be trades older than 180 days dropped.
           // RSI-1 (src/improvement-ledger.mjs): improvement-ledger rows closed more than 400 days ago dropped; open rows kept.
           // PR-AL2 (src/algo-labs-paper.mjs): algo_labs_paper_trades closed/expired rows older than 90 days dropped; open rows kept.
-          if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 25) { await pruneShadowKnowledge(env); await pruneModeShadowPlans(env); await pruneCouncilShadow(env); await pruneImprovementLedger(env); await pruneAlgoLabsPaperTrades(env); await pruneAlPmShadow(env); await pruneAlZoneLadder(env); }
+          if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 25) { await pruneShadowKnowledge(env); await pruneModeShadowPlans(env); await pruneImprovementLedger(env); await pruneAlgoLabsPaperTrades(env); await pruneAlPmShadow(env); await pruneAlZoneLadder(env); }
           if (captured.status === "captured" || Number(scoredInputs.scored) || Number(replayed.hours) || Number(replayed.failed)) console.log("strategy_inputs", JSON.stringify({ captured, scored: scoredInputs, replayed }));
         } catch (e) { console.error("strategy_inputs_failed", e instanceof Error ? e.message : String(e)); }
         // Agent compliance (RFC_AETHER_KNOWLEDGE_GUARDIAN A1): deterministic rule checks of the room

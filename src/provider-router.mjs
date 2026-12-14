@@ -2,15 +2,13 @@
 // provider chain for the gpt-oss-120b sources and the text roles. Behind two owner FS1 switches, ROUTER_DECISION and
 // ROUTER_TEXT (both "off" by default); off, nothing here runs and every call is today's Workers AI call.
 //
-// The chain per call: Reflection's Beam (the free model the shadow news comparison already uses) → Claude Haiku 5.5
-// (Anthropic API, USD) → the call's Workers AI model as before. Each step falls through on a timeout, a 429, a 5xx, a
-// refusal or cut-off answer, invalid JSON or schema, a paid sign, a cap, a breaker or a rolled-back provider; the last
-// step is today's Workers AI path, so the decision is never empty. Every attempt is metered (ai_usage_daily, under the
+// The chain per call: Reflection's Beam (the free model the shadow news comparison already uses) → the call's Workers AI
+// model as before. The Claude Haiku step was removed on 2026-12-14 (owner 2026-12-13: "anthropic akan dicancel"). Beam
+// falls through on a timeout, a 429, a 5xx, a refusal or cut-off answer, invalid JSON or schema, a paid sign, a cap or a
+// rollback; the last step is today's Workers AI path, so the decision is never empty. Every attempt is metered (ai_usage_daily, under the
 // role's source and the provider's model) and recorded (D1 router_calls, never a prompt or an answer).
-import Anthropic from "@anthropic-ai/sdk";
-import { recordAiUsage, ensureAiUsageSchema } from "./ai-usage.mjs";
+import { recordAiUsage } from "./ai-usage.mjs";
 import { modelRouterConfig, routerKernelStatus, paidSignOf, rateLimitUntil, MODEL_ROUTER_RATE_KEY, readModelRouterPaid, reportRouterPaidSign } from "./model-router.mjs";
-import { CLAUDE_MODEL, CLAUDE_METER_MODEL, CLAUDE_METER_PREFIX, toClaudeRequest, claudeSchema, classifyClaudeError, claudeUsdMicros, readClaudeBreaker, tripClaudeBreaker } from "./claude-shadow.mjs";
 
 export const ROUTER_VERSION = "provider-router-v1";
 /** The routed sources by switch group; nothing else is routed (seats, rebuttals, shadow arms stay on Workers AI). */
@@ -21,33 +19,27 @@ export const ROUTER_GROUPS = Object.freeze({
   text: Object.freeze(["news_daily_tldr", "plain_decision"])
 });
 export const ROUTER_SWITCHES = Object.freeze({ decision: "ROUTER_DECISION", text: "ROUTER_TEXT" });
-export const ROUTER_PROVIDERS = Object.freeze(["beam", "claude"]);
-/**
- * The output cap of each routed role (max_tokens / max_completion_tokens; never above the caller's own budget for Beam).
- * Claude's decision roles think, so their cap holds the thinking too.
- */
+export const ROUTER_PROVIDERS = Object.freeze(["beam"]);
+/** The output cap of each routed role (max_completion_tokens; never above the caller's own budget). */
 export const ROUTER_OUTPUT_CAP = Object.freeze({
   decision_council: 8000, war_room_conclusion: 6000, tf_room_conclusion: 6000, macro_room_conclusion: 6000,
   news_daily_tldr: 2048, plain_decision: 2048
 });
 /**
  * What never leaves the account (orchestrator, CL1 PR2): a prompt that carries any of these JSON keys, or the value of any
- * of the Worker's secrets, is not sent to Beam or Anthropic; the call goes to Workers AI as before. Prices and market
+ * of the Worker's secrets, is not sent to Beam; the call goes to Workers AI as before. Prices and market
  * evidence go out.
  */
 export const OUTBOUND_FORBIDDEN_KEYS = Object.freeze(["account_ref", "account_id", "account_number", "login", "broker_login", "password", "balance", "equity", "free_margin", "margin_level", "lots", "lot_size", "position_size", "owner_email", "email", "api_key", "token", "secret"]);
 const SECRET_NAME = /(KEY|TOKEN|SECRET|PASSWORD|PASS|CREDENTIAL)/i;
 /** Per-call timeouts; a step runs only while the Workers AI step keeps its reserve before the call's deadline. */
-export const ROUTER_TIMEOUT_MS = Object.freeze({ beam: 20_000, claude: 20_000 });
+export const ROUTER_TIMEOUT_MS = Object.freeze({ beam: 20_000 });
 export const WORKERS_AI_RESERVE_MS = 35_000;
 /** A call without a deadline of its own gets one this long. */
 export const ROUTER_TEXT_DEADLINE_MS = 120_000;
 /** Beam: xauusd's share of the org's free beta (10M in / 1M out a day, 60 rpm, shared with CTA). */
 export const BEAM_LIVE_LIMITS = Object.freeze({ tokens_in_day: 6_000_000, tokens_out_day: 600_000, rpm: 30 });
 export const BEAM_METER_PREFIX = "reflection:";
-/** Claude: a hard daily cap for live use (the owner may set ROUTER_CLAUDE_USD_PER_DAY), and calls a minute per role. */
-export const CLAUDE_LIVE_CAP_USD = 1.0;
-export const CLAUDE_LIVE_RPM = 4;
 /** Auto-rollback per role and provider over a rolling day; back only by the owner's flip of the group switch. */
 export const ROUTER_ROLLBACK = Object.freeze({ window_ms: 86_400_000, min_calls: 20, min_validity: 0.95, max_timeout_share: 0.02 });
 export const ROUTER_ROLLBACK_KEY = "provider-router:rollback:v1";
@@ -69,8 +61,7 @@ const dayStart = (ms) => Math.floor(ms / 86_400_000) * 86_400_000;
 const nextDay = (ms) => dayStart(ms) + 86_400_000;
 
 let schemaReady = new WeakSet();
-let rateHeadersLogged = 0;
-export function resetProviderRouterForTests() { schemaReady = new WeakSet(); rateHeadersLogged = 0; }
+export function resetProviderRouterForTests() { schemaReady = new WeakSet(); }
 async function ensureSchema(db) {
   if (!db?.prepare || schemaReady.has(db)) return;
   for (const sql of ROUTER_SQL) await db.prepare(sql).run();
@@ -89,16 +80,6 @@ export function routerMode(env, group) {
 /** FS1's accessors (one reader per key). */
 export function routerDecisionMode(env) { return String(env?.ROUTER_DECISION ?? "").trim().toLowerCase() === "on" ? "on" : "off"; }
 export function routerTextMode(env) { return String(env?.ROUTER_TEXT ?? "").trim().toLowerCase() === "on" ? "on" : "off"; }
-
-/** Pure: the day's Claude cap in USD: the owner's ROUTER_CLAUDE_USD_PER_DAY when set (0 < x <= 20), else 1.00. */
-export function claudeLiveCap(env) {
-  const v = Number(env?.ROUTER_CLAUDE_USD_PER_DAY);
-  return Number.isFinite(v) && v > 0 ? Math.min(v, 20) : CLAUDE_LIVE_CAP_USD;
-}
-export function claudeLiveRpm(env) {
-  const v = Number(env?.ROUTER_CLAUDE_RPM);
-  return Number.isFinite(v) && v >= 1 ? Math.min(Math.floor(v), 60) : CLAUDE_LIVE_RPM;
-}
 
 /** Pure: the first JSON object in a model's text, or null. */
 export function jsonOf(text) {
@@ -160,11 +141,11 @@ export function outboundBlock(env, messages) {
   }
   return null;
 }
-/** Pure: a role's output cap for a call that asked for `asked` tokens (Beam never more than the caller asked). */
-export function outputCap(role, asked, provider) {
+/** Pure: a role's output cap for a call that asked for `asked` tokens (never more than the caller asked). */
+export function outputCap(role, asked) {
   const cap = ROUTER_OUTPUT_CAP[role] ?? 2048;
   const a = Math.max(256, Math.round(Number(asked) || cap));
-  return provider === "beam" ? Math.min(a, cap) : cap;
+  return Math.min(a, cap);
 }
 
 async function record(db, row) {
@@ -202,7 +183,7 @@ async function rolledBack(env, role, provider, group, rollbacks) {
 
 async function beamAttempt(env, ctx) {
   const { role, grp, messages, schema, check, deadline, clock, fetcher, rollbacks } = ctx;
-  const maxTokens = outputCap(role, ctx.maxTokens, "beam");
+  const maxTokens = outputCap(role, ctx.maxTokens);
   const cfg = modelRouterConfig(env);
   const model = `${BEAM_METER_PREFIX}${cfg.model}`;
   const db = env?.DB;
@@ -265,76 +246,12 @@ async function beamAttempt(env, ctx) {
   return { ok: true, provider: "beam", model, text: a.text, obj: a.obj, usage, latency_ms: clock() - t0 };
 }
 
-async function claudeAttempt(env, ctx) {
-  const { role, grp, messages, schema, check, deadline, clock, client, rollbacks } = ctx;
-  const maxTokens = outputCap(role, ctx.maxTokens, "claude");
-  const model = CLAUDE_METER_MODEL;
-  const db = env?.DB;
-  const now = clock();
-  const skip = async (reason) => { await record(db, { at: clock(), role, grp, provider: "claude", model, asked: false, outcome: "skipped", reason }); return { ok: false, asked: false, reason }; };
-  if (!client && !String(env?.ANTHROPIC_API_KEY ?? "").trim()) return skip("no_key");
-  if (await rolledBack(env, role, "claude", grp, rollbacks)) return skip("rolled_back");
-  const breaker = await readClaudeBreaker(env);
-  if (breaker && Number(breaker.until_ms) > now) return skip(`breaker_${word(breaker.reason || "open", 20)}`);
-  // Live spend only: the shadow's rows (claude:<role>) count against its own cap.
-  let spent = Infinity;
-  try {
-    await ensureAiUsageSchema(db);
-    const r = await db.prepare("SELECT COALESCE(SUM(usd_micros), 0) AS u FROM ai_usage_daily WHERE day = ? AND model = ? AND source NOT LIKE ?").bind(dayOf(now), CLAUDE_METER_MODEL, `${CLAUDE_METER_PREFIX}%`).first();
-    spent = (Number(r?.u) || 0) / 1e6;
-  } catch { spent = Infinity; }
-  if (!(spent < claudeLiveCap(env))) return skip("cap_reached");
-  const minute = await one(db, "SELECT COUNT(*) AS n FROM router_calls WHERE provider = 'claude' AND role = ? AND asked = 1 AND at_ms > ?", role, now - 60_000);
-  if (!minute || Number(minute.n) >= claudeLiveRpm(env)) return skip("limit_rpm");
-  const timeout = Math.min(ROUTER_TIMEOUT_MS.claude, deadline - now - WORKERS_AI_RESERVE_MS);
-  if (timeout < 5_000) return skip("no_time");
-
-  const req = toClaudeRequest(messages);
-  if (!req.messages.length) return skip("no_input");
-  const decision = grp === "decision";
-  const params = {
-    model: CLAUDE_MODEL, max_tokens: maxTokens, messages: req.messages, ...(req.system ? { system: req.system } : {}),
-    // The decision and conclusion roles think at effort low (as the 120b did); the text roles do not think.
-    thinking: decision ? { type: "adaptive" } : { type: "disabled" },
-    ...(decision || schema ? { output_config: { ...(decision ? { effort: "low" } : {}), ...(schema ? { format: { type: "json_schema", schema: claudeSchema(schema) } } : {}) } } : {})
-  };
-  const api = client ?? new Anthropic({ apiKey: String(env.ANTHROPIC_API_KEY).trim(), maxRetries: 0, timeout });
-  const t0 = clock();
-  let res = null, headers = null;
-  try {
-    const call = api.messages.create(params, { timeout });
-    if (typeof call?.withResponse === "function") { const w = await call.withResponse(); res = w.data; headers = w.response?.headers ?? null; } else res = await call;
-  } catch (error) {
-    const c = classifyClaudeError(error);
-    if (c.trip) await tripClaudeBreaker(env, c.trip, clock());
-    await recordAiUsage(db, { source: role, model, outcome: c.outcome === "timeout" ? "timeout" : "failed", now: clock() });
-    await record(db, { at: clock(), role, grp, provider: "claude", model, asked: true, outcome: c.outcome === "timeout" ? "timeout" : "failed", reason: c.trip || (c.outcome === "timeout" ? "timeout" : clip(error?.status ?? "error", 20)), latency_ms: clock() - t0 });
-    return { ok: false, asked: true, reason: c.trip || c.outcome };
-  }
-  // The key's rate tier, logged on the first calls of each isolate (owner check of the burst fit).
-  if (headers && rateHeadersLogged < 3) {
-    rateHeadersLogged += 1;
-    const h = (n) => headers.get?.(n) ?? null;
-    console.log("router_claude_rate_limits", JSON.stringify({ requests_limit: h("anthropic-ratelimit-requests-limit"), input_tokens_limit: h("anthropic-ratelimit-input-tokens-limit"), output_tokens_limit: h("anthropic-ratelimit-output-tokens-limit"), requests_remaining: h("anthropic-ratelimit-requests-remaining") }));
-  }
-  const u = res?.usage ?? {};
-  const use = { input: int(u.input_tokens), output: int(u.output_tokens), cacheRead: int(u.cache_read_input_tokens), cacheWrite: int(u.cache_creation_input_tokens) };
-  const usd = claudeUsdMicros(use);
-  await recordAiUsage(db, { source: role, model, outcome: "ok", prompt: use.input + use.cacheRead + use.cacheWrite, completion: use.output, cached: use.cacheRead, cacheWrite: use.cacheWrite, usdMicros: usd, now: clock() });
-  const text = (res?.content ?? []).filter((b) => b?.type === "text").map((b) => b.text).join("");
-  const a = acceptAnswer({ text, schema, check, cutOff: res?.stop_reason === "max_tokens", refused: res?.stop_reason === "refusal" });
-  const row = { at: clock(), role, grp, provider: "claude", model, asked: true, latency_ms: clock() - t0, tokens_in: use.input + use.cacheRead + use.cacheWrite, tokens_out: use.output, usd_micros: usd };
-  if (!a.ok) { await record(db, { ...row, outcome: "invalid", reason: a.reason }); return { ok: false, asked: true, reason: a.reason }; }
-  await record(db, { ...row, outcome: "ok" });
-  return { ok: true, provider: "claude", model, text: a.text, obj: a.obj, usage: { prompt: row.tokens_in, completion: use.output }, latency_ms: clock() - t0 };
-}
-
 /**
- * One routed live call: Beam, then Claude Haiku; null when the source is not routed, its group is off, or neither gave an
- * accepted answer (the caller then runs its Workers AI path as before). Never throws.
+ * One routed live call: Beam; null when the source is not routed, its group is off, or Beam gave no accepted answer (the
+ * caller then runs its Workers AI path as before). Never throws.
  * Returns { provider, model, text, obj, usage: { prompt, completion }, latency_ms, tried }.
  */
-export async function routeLiveCall(env, { source, messages, schema = null, check = null, maxTokens = 4096, deadline = null, clock = () => Date.now(), fetcher = (...a) => fetch(...a), claudeClient = null } = {}) {
+export async function routeLiveCall(env, { source, messages, schema = null, check = null, maxTokens = 4096, deadline = null, clock = () => Date.now(), fetcher = (...a) => fetch(...a) } = {}) {
   const grp = routerGroupOf(source);
   if (!grp || routerMode(env, grp) !== "on") return null;
   try {
@@ -345,9 +262,9 @@ export async function routeLiveCall(env, { source, messages, schema = null, chec
       console.warn("router_outbound_blocked", JSON.stringify({ role: word(source), reason: blocked }));
       return null;
     }
-    const ctx = { role: source, grp, messages, schema, check, maxTokens, deadline: Number.isFinite(deadline) ? deadline : start + ROUTER_TEXT_DEADLINE_MS, clock, fetcher, client: claudeClient, rollbacks: await readRollbacks(env) };
+    const ctx = { role: source, grp, messages, schema, check, maxTokens, deadline: Number.isFinite(deadline) ? deadline : start + ROUTER_TEXT_DEADLINE_MS, clock, fetcher, rollbacks: await readRollbacks(env) };
     const tried = [];
-    for (const step of [beamAttempt, claudeAttempt]) {
+    for (const step of [beamAttempt]) {
       const r = await step(env, ctx);
       if (r.ok) return { ...r, tried };
       tried.push(r.reason);
@@ -446,14 +363,14 @@ const pct = (sorted, p) => (sorted.length ? sorted[Math.min(sorted.length - 1, M
 
 /**
  * GET /api/model-router: the switches, per role and provider over `days` (calls, share, validity, fallbacks, timeouts,
- * p50/p95 latency, USD, Beam output per call), Claude's spend against its cap, Beam's tokens against xauusd's share, the
- * breaker, the rollbacks, and the council's BUY/SELL/WAIT today and in the 7 days before ROUTER_DECISION went on.
+ * p50/p95 latency, USD, Beam output per call), Beam's tokens against xauusd's share, the rollbacks, and the council's BUY/SELL/WAIT today and in the 7 days before ROUTER_DECISION went on.
  */
 export async function readModelRouter(env, { days = 7, now = Date.now() } = {}) {
   const n = Math.min(Math.max(Math.round(Number(days) || 7), 1), 90);
   const out = {
-    version: ROUTER_VERSION, switches: { ROUTER_DECISION: routerDecisionMode(env), ROUTER_TEXT: routerTextMode(env) }, groups: ROUTER_GROUPS, chain: ["beam", "claude", "workers_ai"],
-    limits: { beam: BEAM_LIVE_LIMITS, claude_usd_per_day: claudeLiveCap(env), claude_rpm_per_role: claudeLiveRpm(env), timeouts_ms: ROUTER_TIMEOUT_MS, workers_ai_reserve_ms: WORKERS_AI_RESERVE_MS }, rollback_rule: ROUTER_ROLLBACK, days: n
+    version: ROUTER_VERSION, switches: { ROUTER_DECISION: routerDecisionMode(env), ROUTER_TEXT: routerTextMode(env) }, groups: ROUTER_GROUPS, chain: ["beam", "workers_ai"],
+    // claude_usd_per_day stays, at 0 (no Claude step since 2026-12-14): the Nexus deploy's smoke check reads it as a number.
+    limits: { beam: BEAM_LIVE_LIMITS, claude_usd_per_day: 0, timeouts_ms: ROUTER_TIMEOUT_MS, workers_ai_reserve_ms: WORKERS_AI_RESERVE_MS }, rollback_rule: ROUTER_ROLLBACK, days: n
   };
   if (!env?.DB) return { ...out, error: "unavailable" };
   try {
@@ -481,13 +398,6 @@ export async function readModelRouter(env, { days = 7, now = Date.now() } = {}) 
     }).sort((x, y) => (x.role + x.provider).localeCompare(y.role + y.provider));
     const day0 = dayStart(now);
     const beam = await one(env.DB, "SELECT COALESCE(SUM(tokens_in), 0) AS i, COALESCE(SUM(tokens_out), 0) AS o, MIN(CASE WHEN reason IN ('limit_tokens_in', 'limit_tokens_out') THEN at_ms END) AS out_at FROM router_calls WHERE provider = 'beam' AND at_ms >= ?", day0);
-    let claudeUsd = null;
-    try {
-      await ensureAiUsageSchema(env.DB);
-      const r = await env.DB.prepare("SELECT COALESCE(SUM(usd_micros), 0) AS u FROM ai_usage_daily WHERE day = ? AND model = ? AND source NOT LIKE ?").bind(dayOf(now), CLAUDE_METER_MODEL, `${CLAUDE_METER_PREFIX}%`).first();
-      claudeUsd = (Number(r?.u) || 0) / 1e6;
-    } catch { claudeUsd = null; }
-    const breaker = await readClaudeBreaker(env);
     const rollbacks = await readRollbacks(env);
     const switchAt = await lastSwitchOn(env.DB, "decision");
     const lastOnOf = { decision: switchAt, text: await lastSwitchOn(env.DB, "text") };
@@ -502,10 +412,8 @@ export async function readModelRouter(env, { days = 7, now = Date.now() } = {}) 
       ...out, by_role,
       today: {
         day: dayOf(now), resets_at: new Date(nextDay(now)).toISOString(),
-        claude: { usd: claudeUsd, cap_usd: claudeLiveCap(env) },
         beam: beam ? { tokens_in: int(beam.i), tokens_out: int(beam.o), limit_in: BEAM_LIVE_LIMITS.tokens_in_day, limit_out: BEAM_LIVE_LIMITS.tokens_out_day, exhausted_at: beam.out_at ? new Date(Number(beam.out_at)).toISOString() : null } : null
       },
-      breaker: breaker && Number(breaker.until_ms) > now ? { reason: breaker.reason, until: new Date(Number(breaker.until_ms)).toISOString(), since: breaker.at ?? null } : null,
       rollbacks: Object.entries(rollbacks).map(([k, v]) => ({ role: k.split("|")[0], provider: k.split("|")[1], rolled_back_at: new Date(Number(v.at)).toISOString(), validity: v.validity, timeout_share: v.timeout_share, calls: v.calls, telegram_sent_at: v.telegram_sent_at ?? null, cleared: !rollbackStands(v, lastOnOf[routerGroupOf(k.split("|")[0])] ?? null) })),
       council: { switch_on_at: switchAt ? new Date(switchAt).toISOString() : null, today: await councilCounts(day0, now + 1), before_switch_7d: await councilCounts(ref - 7 * 86_400_000, ref) }
     };

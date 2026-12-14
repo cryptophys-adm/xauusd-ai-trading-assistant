@@ -2184,28 +2184,6 @@
       "write": "feature-switch"
     },
     {
-      "key": "CLAUDE_SHADOW",
-      "label": "Claude Haiku shadow (CL1)",
-      "description": "CL1: after the live call, the same input goes once to Claude Haiku 5.5 (Anthropic API, the Worker secret ANTHROPIC_API_KEY) for the decision council and the 15m War Room conclusion; its answer is only recorded beside the live one (validity, agreement, tokens, USD). Hard cap USD 0.55 a day; a billing, auth or rate-limit error stops it (a breaker). off: no call.",
-      "group": "knowledge",
-      "worker": "ai",
-      "values": [
-        "shadow",
-        "off"
-      ],
-      "value": "off",
-      "source": "default",
-      "config_value": null,
-      "default_value": "off",
-      "set_by": null,
-      "set_at": null,
-      "era_switch": false,
-      "restarts_mode_evidence": false,
-      "emergency_stop": true,
-      "read_only": false,
-      "write": "feature-switch"
-    },
-    {
       "key": "CONFIDENCE_CALIBRATION_MODE",
       "label": "Council confidence calibration (per model)",
       "description": "Owner-approved P0 2026-12-02 (after the council incident since 11-30): each council model's raw confidence is calibrated on its own closed outcomes in the Signal Ledger (Platt scaling, refitted hourly; a model with fewer than 50 outcomes is refused; the newest 30% held out; target ECE at most 0.05; pre-registered). record stores the calibrated value beside the raw one and changes nothing; on makes the confidence guard read the calibrated value, only for a model with at least 50 outcomes and held-out ECE at most 0.05; off computes nothing. decision.min_confidence stays 0.40 in every mode.",
@@ -2229,33 +2207,9 @@
       "write": "feature-switch"
     },
     {
-      "key": "COUNCIL_SHADOW_MODELS",
-      "label": "Shadow council: Claude Sonnet 5.5 / Opus 5.5",
-      "description": "Owner 2026-12-02 (\"Opus & sonnet\"): after the live council answers, the identical evidence and prompt go to Claude Sonnet 5.5 and/or Claude Opus 5.5 (Anthropic API, the Worker secret ANTHROPIC_API_KEY; adaptive thinking at the model's default effort); each answer goes through the same guardrails and is only recorded beside the decision, never executed. Hard daily caps: Opus USD 10, Sonnet USD 5 (UTC); a billing or auth error stops every Claude caller until the next UTC day; the shadow kill switch stops it. off: no call.",
-      "group": "knowledge",
-      "worker": "ai",
-      "values": [
-        "off",
-        "sonnet",
-        "opus",
-        "both"
-      ],
-      "value": "off",
-      "source": "default",
-      "config_value": null,
-      "default_value": "off",
-      "set_by": null,
-      "set_at": null,
-      "era_switch": false,
-      "restarts_mode_evidence": false,
-      "emergency_stop": true,
-      "read_only": false,
-      "write": "feature-switch"
-    },
-    {
       "key": "ROUTER_DECISION",
       "label": "Model router: decision and conclusions (CL1 PR2)",
-      "description": "CL1 PR2: the decision council and the War Room, timeframe-room and Macro Room conclusions ask Reflection's Beam first (free; xauusd's share 6M input and 600k output tokens a day, 30 a minute), then Claude Haiku 5.5 (hard cap USD 1.00 a day, a billing or auth error stops it until the next UTC day), then their Workers AI model as before. Any timeout, 429, 5xx, refusal, cut-off or invalid answer, paid sign or cap goes to the next step, so the decision is never empty. A provider with validity under 95% or timeouts over 2% in a day is rolled back for that role (Telegram) until this switch goes off and on again. off: Workers AI only, as before.",
+      "description": "CL1 PR2: the decision council and the War Room, timeframe-room and Macro Room conclusions ask Reflection's Beam first (free; xauusd's share 6M input and 600k output tokens a day, 30 a minute), then their Workers AI model as before (the Claude Haiku step was removed on 2026-12-14). Any timeout, 429, 5xx, refusal, cut-off or invalid answer, paid sign or cap goes to the next step, so the decision is never empty. A provider with validity under 95% or timeouts over 2% in a day is rolled back for that role (Telegram) until this switch goes off and on again. off: Workers AI only, as before.",
       "group": "knowledge",
       "worker": "ai",
       "values": [
@@ -2277,7 +2231,7 @@
     {
       "key": "ROUTER_TEXT",
       "label": "Model router: news and text roles (CL1 PR2)",
-      "description": "CL1 PR2: the News Daily TLDR and the plain-language rewrite of a decision ask Beam first, then Claude Haiku 5.5 (thinking off), then their Workers AI model as before, with the same caps, fallbacks and rollback as ROUTER_DECISION. off: Workers AI only, as before.",
+      "description": "CL1 PR2: the News Daily TLDR and the plain-language rewrite of a decision ask Beam first, then the text role's Workers AI model (the Claude Haiku step was removed on 2026-12-14), with the same caps, fallbacks and rollback as ROUTER_DECISION. off: Workers AI only, as before.",
       "group": "knowledge",
       "worker": "ai",
       "values": [

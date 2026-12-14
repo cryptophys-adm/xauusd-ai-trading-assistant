@@ -181,7 +181,7 @@
         }
       ]
     },
-    "anthropic:claude-haiku-5-5": {
+    "@cf/openai/gpt-oss-20b": {
       "method": "platt",
       "n": 355,
       "wins": 95,

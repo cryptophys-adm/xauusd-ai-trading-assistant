@@ -4,19 +4,19 @@
 // rename touches this file alone (src/model-router.mjs is SB1, the older news_compare shadow router: not this API).
 // Before #687 deploys the AI Worker answers 404 ({ error: "Not found" }) and the card says "no data yet".
 //
-// The raw fields read (CL1 PR2 at 1cdb4de; #687 was not merged when this was written):
+// The raw fields read (CL1 PR2 at 1cdb4de; the chain is Beam → Workers AI since the paid step was removed, 2026-12-14):
 //   status, version, error (beside the top-level fields when the read failed, e.g. "unavailable" without D1), days
 //   switches.{ ROUTER_DECISION, ROUTER_TEXT } ("on" | "off"); groups.{ decision, text } (role lists)
-//   limits.{ beam.{ tokens_in_day, tokens_out_day, rpm }, claude_usd_per_day, claude_rpm_per_role, timeouts_ms.{ beam, claude } }
+//   limits.{ beam.{ tokens_in_day, tokens_out_day, rpm }, timeouts_ms.{ beam } } (any other limit is not shown)
 //   rollback_rule.{ window_ms, min_calls, min_validity, max_timeout_share }
-//   by_role[].{ role, provider ("beam" | "claude"; "router" for a call the outbound guard kept home), attempts, calls, ok,
-//     invalid, timeouts, reasons, validity_rate, fallbacks, p50_latency_ms, p95_latency_ms, usd, output_per_call }
-//   today.{ day, resets_at, claude.{ usd, cap_usd }, beam.{ tokens_in, tokens_out, limit_in, limit_out, exhausted_at } | null }
-//   breaker.{ reason, until, since } | null (Claude's breaker, shared with the shadow: not per role)
+//   by_role[].{ role, provider ("beam"; "router" for a call the outbound guard kept home), attempts, calls, ok,
+//     invalid, timeouts, reasons, validity_rate, fallbacks, p50_latency_ms, p95_latency_ms, output_per_call }
+//   today.{ day, resets_at, beam.{ tokens_in, tokens_out, limit_in, limit_out, exhausted_at } | null }
 //   rollbacks[].{ role, provider, rolled_back_at, validity, timeout_share, calls, telegram_sent_at, cleared }
 //   council.{ switch_on_at, today.{ BUY, SELL, WAIT }, before_switch_7d.{ BUY, SELL, WAIT } }
-// Workers AI has no row: every routed call Beam and Claude did not answer went to it, so its count is the remainder
-// (the role's routed calls, one Beam row each plus the guard's "router" rows, less Beam's and Claude's answers).
+// Rows and rollbacks of any other provider (an older answer's) are skipped. Workers AI has no row: every routed call
+// Beam did not answer went to it, so its count is the remainder (the role's routed calls, one Beam row each plus the
+// guard's "router" rows, less Beam's answers).
 //
 // Pure and null-safe: any body, null included, gives a state, never a throw. It returns "no_data" (a 404, or a 200 with
 // nothing usable), "error" (a failed read: network, 5xx, not JSON, or the payload's own error, with what it still holds),
@@ -41,15 +41,16 @@ const pos = (v: unknown, fallback: number): number => { const n = num(v); return
 const safe = (v: unknown): string | null => { const s = maskEmail(v); return s ? s.slice(0, 80) : null; };
 
 // ------------------------------------------------------------------ providers and groups
-export type ProviderKey = "beam" | "claude" | "workers_ai";
-/** The order of every routed call: Beam, then Claude Haiku 5.5, then Workers AI (today's path). */
-export const PROVIDERS: ProviderKey[] = ["beam", "claude", "workers_ai"];
-export const PROVIDER_NAME: Record<ProviderKey, string> = { beam: "Beam", claude: "Claude Haiku 5.5", workers_ai: "Workers AI" };
-export const PROVIDER_SHORT: Record<ProviderKey, string> = { beam: "Beam", claude: "Haiku", workers_ai: "Workers AI" };
-export const PROVIDER_SUB: Record<ProviderKey, string> = { beam: "Reflection · free", claude: "paid credit", workers_ai: "today's models" };
-/** Provider swatches: neutral and told apart (muted indigo, sand, steel), never a status or direction colour. */
-export const PROVIDER_FILL: Record<ProviderKey, string> = { beam: "bg-[#8f9ce0]", claude: "bg-[#c7ad84]", workers_ai: "bg-[#6d8aa0]" };
-const providerOf = (v: unknown): ProviderKey | null => (PROVIDERS.includes(v as ProviderKey) ? (v as ProviderKey) : null);
+export type ProviderKey = "beam" | "workers_ai";
+/** The order of every routed call: Beam, then Workers AI (today's path). */
+export const PROVIDERS: ProviderKey[] = ["beam", "workers_ai"];
+export const PROVIDER_NAME: Record<ProviderKey, string> = { beam: "Beam", workers_ai: "Workers AI" };
+export const PROVIDER_SHORT: Record<ProviderKey, string> = { beam: "Beam", workers_ai: "Workers AI" };
+export const PROVIDER_SUB: Record<ProviderKey, string> = { beam: "Reflection · free", workers_ai: "today's models" };
+/** Provider swatches: neutral and told apart (muted indigo, steel), never a status or direction colour. */
+export const PROVIDER_FILL: Record<ProviderKey, string> = { beam: "bg-[#8f9ce0]", workers_ai: "bg-[#6d8aa0]" };
+/** A rollback's provider: only Beam is ever rolled back (Workers AI is the last step). */
+const providerOf = (v: unknown): ProviderKey | null => (v === "beam" ? "beam" : null);
 
 export type GroupKey = "decision" | "text";
 /** The groups as CL1 PR2 defines them (AU1: the text group is News Daily's TLDR and the plain-language rewrite). */
@@ -59,7 +60,7 @@ export const GROUPS: { key: GroupKey; name: string; word: string; switchKey: str
 ];
 
 // ------------------------------------------------------------------ the fallbacks when a field is missing (PR2's values)
-export const DEFAULTS = { claudeCapUsd: 1, claudeRpm: 4, beamIn: 6_000_000, beamOut: 600_000, beamRpm: 30, windowMs: 86_400_000, minCalls: 20, minValidity: 0.95, maxTimeoutShare: 0.02 } as const;
+export const DEFAULTS = { beamIn: 6_000_000, beamOut: 600_000, beamRpm: 30, windowMs: 86_400_000, minCalls: 20, minValidity: 0.95, maxTimeoutShare: 0.02 } as const;
 /** Amber from 80% of a cap (the approved mockup's rule; not a server field). */
 export const WARN_SHARE = 0.8;
 
@@ -90,7 +91,6 @@ export function secText(v: number | null): string {
   return v < 1000 ? `${Math.round(v)} ms` : `${(v / 1000).toFixed(1)} s`;
 }
 export const latencyText = (p50: number | null, p95: number | null): string => (p50 == null && p95 == null ? "—" : `${secText(p50)} / ${secText(p95)}`);
-export const usdText = (v: number | null): string => (v == null ? "—" : v.toFixed(2));
 /** Tokens as "2.41M", "296k", "512", "—". */
 export function tokenText(v: number | null): string {
   if (v == null) return "—";
@@ -116,7 +116,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const windowText = (hours: number) => (hours % 24 === 0 && hours > 24 ? `${hours / 24} days` : `${hours} h`);
 
 // ------------------------------------------------------------------ the view types
-export type Stats = { calls: number | null; validity: Cell; fallbacks: string; timeouts: Cell; usd: string };
+export type Stats = { calls: number | null; validity: Cell; fallbacks: string; timeouts: Cell };
 export type ShareSeg = { key: ProviderKey; name: string; pct: number };
 export type ProviderRow = Stats & { key: ProviderKey; name: string; share: string; latency: string; outPerCall: string; derived: boolean; fellThrough: string | null };
 export type Condition = { key: "validity" | "timeouts"; label: string; value: string; fired: boolean };
@@ -128,15 +128,14 @@ export type RoleView = {
 };
 export type GroupView = Stats & { key: GroupKey; name: string; on: boolean; roles: string[]; shares: ShareSeg[] };
 export type Meter = { label: string; value: string; cap: string; pct: number; tone: Tone; sub: string };
-export type SpendView = { haiku: Meter; beamIn: Meter; beamOut: Meter; limits: string };
+export type SpendView = { beamIn: Meter; beamOut: Meter; limits: string };
 export type Mix = { buy: number; sell: number; wait: number; n: number };
 export type CouncilView = { today: Mix | null; before: Mix | null; window: string; switchAt: string | null; change: { buy: string; sell: string; wait: string } | null };
 export type SwitchView = { key: string; label: string; chip: Cell; meta: string | null };
 export type ChainStep = { key: ProviderKey; n: number; name: string; sub: string; state: Cell };
-export type BreakerView = { chip: Cell; text: string };
 export type Rule = { windowHours: number; minCalls: number; minValidity: number; maxTimeoutShare: number };
 export type RouterView = {
-  badge: Cell; chain: ChainStep[]; groups: GroupView[]; spend: SpendView; roles: RoleView[]; council: CouncilView; breaker: BreakerView;
+  badge: Cell; chain: ChainStep[]; groups: GroupView[]; spend: SpendView; roles: RoleView[]; council: CouncilView;
   switches: SwitchView[]; rearm: string[]; window: string; rule: Rule; timeouts: string;
 };
 export type RouterState =
@@ -176,33 +175,31 @@ const statTones = (validity: number | null, timeouts: number | null, calls: numb
   };
 };
 
-type Raw = { beam: Record<string, any> | null; claude: Record<string, any> | null; router: Record<string, any> | null };
-const NO_ROWS: Raw = { beam: null, claude: null, router: null };
-/** One role's routed calls by provider: Beam's and Claude's answers, the rest Workers AI. */
+type Raw = { beam: Record<string, any> | null; router: Record<string, any> | null };
+const NO_ROWS: Raw = { beam: null, router: null };
+/** One role's routed calls by provider: Beam's answers, the rest Workers AI. */
 function routedOf(rows: Raw) {
   const att = (r: Record<string, any> | null) => num(r?.attempts) ?? 0;
-  const okOf = (r: Record<string, any> | null) => num(r?.ok) ?? 0;
-  const routed = rows.beam ? att(rows.beam) + att(rows.router) : rows.claude ? att(rows.claude) + att(rows.router) : att(rows.router);
-  const beam = okOf(rows.beam), claude = okOf(rows.claude);
-  return { routed, counts: { beam, claude, workers_ai: Math.max(0, routed - beam - claude) } as Record<ProviderKey, number> };
+  const routed = att(rows.beam) + att(rows.router);
+  const beam = num(rows.beam?.ok) ?? 0;
+  return { routed, counts: { beam, workers_ai: Math.max(0, routed - beam) } as Record<ProviderKey, number> };
 }
 
-/** Totals over roles' rows: routed calls, validity over the answers, the calls Beam did not answer, timeouts, USD. */
+/** Totals over roles' rows: routed calls, validity over Beam's answers, the calls Beam did not answer, timeouts. */
 function totalsOf(list: Raw[], rule: Rule): { stats: Stats; counts: Record<ProviderKey, number> } {
-  const counts: Record<ProviderKey, number> = { beam: 0, claude: 0, workers_ai: 0 };
-  let routed = 0, ok = 0, invalid = 0, timeouts = 0, usd = 0, any = false;
+  const counts: Record<ProviderKey, number> = { beam: 0, workers_ai: 0 };
+  let routed = 0, ok = 0, invalid = 0, timeouts = 0, any = false;
   for (const rows of list) {
     const r = routedOf(rows);
     routed += r.routed;
     for (const p of PROVIDERS) counts[p] += r.counts[p];
-    for (const x of [rows.beam, rows.claude]) {
-      if (!x) continue;
-      any = true;
-      ok += num(x.ok) ?? 0; invalid += num(x.invalid) ?? 0; timeouts += num(x.timeouts) ?? 0; usd += num(x.usd) ?? 0;
-    }
+    const x = rows.beam;
+    if (!x) continue;
+    any = true;
+    ok += num(x.ok) ?? 0; invalid += num(x.invalid) ?? 0; timeouts += num(x.timeouts) ?? 0;
   }
   const t = statTones(ok + invalid ? ok / (ok + invalid) : null, any ? timeouts : null, routed || null, rule);
-  return { stats: { calls: any ? routed : null, validity: t.validity, fallbacks: any ? String(routed - counts.beam) : "—", timeouts: t.timeouts, usd: any ? usdText(usd) : "—" }, counts };
+  return { stats: { calls: any ? routed : null, validity: t.validity, fallbacks: any ? String(routed - counts.beam) : "—", timeouts: t.timeouts }, counts };
 }
 
 const segs = (counts: Record<ProviderKey, number>): ShareSeg[] => {
@@ -251,25 +248,19 @@ function meter(label: string, used: number | null, cap: number, text: (v: number
 
 function spendOf(raw: Record<string, any>, now: number | null, off: boolean): SpendView {
   const today = obj(raw.today), limits = obj(raw.limits);
-  const c = obj(today.claude), b = today.beam == null ? null : obj(today.beam);
-  const capUsd = pos(c.cap_usd, pos(limits.claude_usd_per_day, DEFAULTS.claudeCapUsd));
-  const usd = num(c.usd);
+  const b = today.beam == null ? null : obj(today.beam);
   const resets = ms(today.resets_at);
   const resetText = resets != null ? `${clock(resets)} UTC · ${clock(resets + 7 * 3_600_000)} GMT+7` : "00:00 UTC · 07:00 GMT+7";
-  const hTone = capTone(usd, capUsd);
-  const haiku = meter("Claude Haiku 5.5", usd, capUsd, (v) => (v == null ? "—" : `USD ${usdText(v)}`), hTone === "fault" ? `cap reached · skipped until ${resetText}` : `amber from ${(capUsd * WARN_SHARE).toFixed(2)} · resets ${resetText}`);
-  haiku.cap = capUsd.toFixed(2);
   const lb = obj(limits.beam);
   const capIn = pos(b?.limit_in, pos(lb.tokens_in_day, DEFAULTS.beamIn)), capOut = pos(b?.limit_out, pos(lb.tokens_out_day, DEFAULTS.beamOut));
   const tin = b ? num(b.tokens_in) : null, tout = b ? num(b.tokens_out) : null;
   const exhaustedAt = b ? ms(b.exhausted_at) : null;
   const usedUp = exhaustedAt != null ? `used up at ${whenText(b?.exhausted_at, now)}` : null;
   const outFirst = exhaustedAt != null && tout != null && tout >= capOut && !(tin != null && tin >= capIn);
-  const beamIn = meter("Beam in", tin, capIn, tokenText, usedUp && !outFirst ? usedUp : "input tokens", exhaustedAt != null && !outFirst);
-  const beamOut = meter("Beam out", tout, capOut, tokenText, usedUp && outFirst ? usedUp : "output tokens", exhaustedAt != null && outFirst);
-  const limitsText = `Beam ${pos(lb.rpm, DEFAULTS.beamRpm)} rpm · Haiku ${pos(limits.claude_rpm_per_role, DEFAULTS.claudeRpm)} a minute per role`;
-  const view: SpendView = { haiku, beamIn, beamOut, limits: limitsText };
-  if (off) for (const m of [view.haiku, view.beamIn, view.beamOut]) m.tone = "off";
+  const beamIn = meter("Beam in", tin, capIn, tokenText, usedUp && !outFirst ? usedUp : `input tokens · resets ${resetText}`, exhaustedAt != null && !outFirst);
+  const beamOut = meter("Beam out", tout, capOut, tokenText, usedUp && outFirst ? usedUp : `output tokens · resets ${resetText}`, exhaustedAt != null && outFirst);
+  const view: SpendView = { beamIn, beamOut, limits: `Beam ${pos(lb.rpm, DEFAULTS.beamRpm)} rpm` };
+  if (off) for (const m of [view.beamIn, view.beamOut]) m.tone = "off";
   return view;
 }
 
@@ -307,15 +298,6 @@ function switchesOf(raw: Record<string, any>): SwitchView[] {
   });
 }
 
-function breakerOf(raw: Record<string, any>, now: number | null, off: boolean): BreakerView & { open: boolean; untilMs: number | null } {
-  const b = raw.breaker == null ? null : obj(raw.breaker);
-  const until = b ? ms(b.until) : null;
-  if (!b || until == null) return { open: false, untilMs: null, chip: off ? { text: "off", tone: "off" } : { text: "closed", tone: "ok" }, text: "Claude's breaker is closed." };
-  const reason = (safe(b.reason) ?? "open").replace(/_/g, " ");
-  const since = ms(b.since) != null ? `since ${whenText(b.since, now)}, ` : "";
-  return { open: true, untilMs: until, chip: { text: "open", tone: "fault" }, text: `Claude's breaker: ${reason} · ${since}until ${whenText(b.until, now)}` };
-}
-
 const knownSwitches = (raw: Record<string, any>) => GROUPS.some((g) => obj(raw.switches)[g.switchKey] === "on" || obj(raw.switches)[g.switchKey] === "off");
 
 /** The view of a body (also a payload that carries an error: whatever fields it still has). */
@@ -340,7 +322,7 @@ export function routerViewOf(body: unknown): { off: boolean; view: RouterView } 
     const r = obj(x);
     const role = str(r.role);
     if (!role || !groupOfRole(role)) continue;
-    const p = r.provider === "beam" || r.provider === "claude" || r.provider === "router" ? (r.provider as keyof Raw) : null;
+    const p = r.provider === "beam" || r.provider === "router" ? (r.provider as keyof Raw) : null;
     if (!p) continue;
     const cur = rows.get(role) ?? { ...NO_ROWS };
     if (!cur[p]) cur[p] = r;
@@ -359,7 +341,7 @@ export function routerViewOf(body: unknown): { off: boolean; view: RouterView } 
     const stand = mine.filter((x) => !x.cleared).sort((a, z) => (z.atMs ?? 0) - (a.atMs ?? 0));
     const providers: ProviderRow[] = PROVIDERS.map((p, i) => {
       if (p === "workers_ai") {
-        return { key: p, name: PROVIDER_NAME[p], calls: routed ? counts.workers_ai : null, share: routed ? `${pct[i]}%` : "—", validity: { text: "—", tone: "plain" }, fallbacks: "—", timeouts: { text: "—", tone: "plain" }, latency: "—", usd: "—", outPerCall: "—", derived: true, fellThrough: null };
+        return { key: p, name: PROVIDER_NAME[p], calls: routed ? counts.workers_ai : null, share: routed ? `${pct[i]}%` : "—", validity: { text: "—", tone: "plain" }, fallbacks: "—", timeouts: { text: "—", tone: "plain" }, latency: "—", outPerCall: "—", derived: true, fellThrough: null };
       }
       const x = raws[p];
       const fired = stand.find((y) => y.provider === p);
@@ -367,7 +349,7 @@ export function routerViewOf(body: unknown): { off: boolean; view: RouterView } 
       const t = statTones(x ? num(x.validity_rate) : null, x ? num(x.timeouts) : null, calls, rule, { validity: fired?.conditions[0].fired, timeouts: fired?.conditions[1].fired });
       return {
         key: p, name: PROVIDER_NAME[p], calls, share: routed ? `${pct[i]}%` : "—", validity: t.validity, fallbacks: countText(x ? num(x.fallbacks) : null), timeouts: t.timeouts,
-        latency: latencyText(x ? num(x.p50_latency_ms) : null, x ? num(x.p95_latency_ms) : null), usd: x ? usdText(num(x.usd)) : "—",
+        latency: latencyText(x ? num(x.p50_latency_ms) : null, x ? num(x.p95_latency_ms) : null),
         outPerCall: countText(x ? num(x.output_per_call) : null), derived: false, fellThrough: x ? reasonsText(x.reasons) : null
       };
     });
@@ -388,40 +370,32 @@ export function routerViewOf(body: unknown): { off: boolean; view: RouterView } 
     return { key: g.key, name: g.name, on: on[g.key], roles: g.roles, ...t.stats, shares: segs(t.counts) };
   });
   const spend = spendOf(raw, now, off);
-  const breaker = breakerOf(raw, now, off);
   const beamOutAt = off ? null : ms(obj(obj(raw.today).beam).exhausted_at);
-  const haikuTone: Tone = off ? "off" : spend.haiku.tone;
+  /** Amber from 80% of either Beam cap (before it is used up). */
+  const beamNear = !off && beamOutAt == null && (spend.beamIn.tone === "late" || spend.beamOut.tone === "late");
   const chain = PROVIDERS.map((p, i): ChainStep => {
     const n = standing.filter((x) => x.provider === p).length;
     let state: Cell;
     if (off) state = p === "workers_ai" ? { text: "all calls", tone: "off" } : { text: "off", tone: "off" };
-    else if (p === "beam") state = beamOutAt != null ? { text: `used up at ${clock(beamOutAt)}`, tone: "fault" } : n ? { text: `off for ${plural(n, "role")}`, tone: "late" } : { text: "first", tone: "ok" };
-    else if (p === "claude") {
-      state = haikuTone === "fault" ? { text: "at cap", tone: "fault" }
-        : breaker.open && breaker.untilMs != null ? { text: `breaker · until ${clock(breaker.untilMs)}`, tone: "fault" }
-          : n ? { text: `off for ${plural(n, "role")}`, tone: "late" }
-            : beamOutAt != null ? { text: "taking Beam's calls", tone: "ok" }
-              : haikuTone === "late" ? { text: "near cap", tone: "late" } : { text: "ok", tone: "ok" };
-    } else state = haikuTone === "fault" || breaker.open ? { text: "taking Haiku's calls", tone: "ok" } : beamOutAt != null || standing.length ? { text: "ok", tone: "ok" } : { text: "standby", tone: "ok" };
+    else if (p === "beam") state = beamOutAt != null ? { text: `used up at ${clock(beamOutAt)}`, tone: "fault" } : n ? { text: `off for ${plural(n, "role")}`, tone: "late" }
+      : beamNear ? { text: "near quota", tone: "late" } : { text: "first", tone: "ok" };
+    else state = beamOutAt != null || standing.length ? { text: "taking Beam's calls", tone: "ok" } : { text: "standby", tone: "ok" };
     return { key: p, n: i + 1, name: PROVIDER_NAME[p], sub: PROVIDER_SUB[p], state };
   });
   const onCount = GROUPS.filter((g) => on[g.key]).length;
   const badge: Cell = off ? { text: "router off", tone: "off" }
     : standing.length ? { text: plural(standing.length, "rollback"), tone: "fault" }
-      : breaker.open ? { text: "Haiku breaker open", tone: "fault" }
-        : haikuTone === "fault" ? { text: "Haiku at cap", tone: "fault" }
-          : beamOutAt != null ? { text: "Beam out of quota", tone: "late" }
-            : haikuTone === "late" ? { text: "Haiku near cap", tone: "late" }
-              : { text: `routing · ${onCount} of ${GROUPS.length} groups`, tone: "ok" };
+      : beamOutAt != null ? { text: "Beam out of quota", tone: "late" }
+        : beamNear ? { text: "Beam near quota", tone: "late" } : { text: `routing · ${onCount} of ${GROUPS.length} groups`, tone: "ok" };
   const days = Math.round(pos(raw.days, 1));
   const tm = obj(obj(raw.limits).timeouts_ms);
   return {
     off,
     view: {
-      badge, chain, groups, spend, roles, council: councilOf(raw), breaker: { chip: breaker.chip, text: breaker.text },
+      badge, chain, groups, spend, roles, council: councilOf(raw),
       switches: switchesOf(raw), rearm: [...new Set(standing.map((x) => x.rearmSwitch).filter((x): x is string => x != null))],
       window: days === 1 ? "last 24 h" : `last ${days} days`, rule,
-      timeouts: `Beam ${secText(pos(tm.beam, 20_000))}, Haiku ${secText(pos(tm.claude, 20_000))}`
+      timeouts: `Beam ${secText(pos(tm.beam, 20_000))}`
     }
   };
 }

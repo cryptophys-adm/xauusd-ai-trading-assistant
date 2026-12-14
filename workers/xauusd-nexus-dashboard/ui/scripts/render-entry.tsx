@@ -216,9 +216,8 @@ import cf2Replies from "../../../../test/fixtures/nexus-cf2/decide-replies.json"
 import { ArchiveUnread, ArchiveView, CouncilHeader, SessionDetailView, SessionsView, SuggestionCard, SuggestionsView, Tabs } from "../src/pages/Councils";
 import { archiveOf, chainFor, decideResult, detailOf, sessionsOf, suggestionsOf, type Decision } from "../src/lib/councilArchive";
 import mr1Healthy from "../../../../test/fixtures/nexus-mr1/healthy.json";
-import mr1Rollback from "../../../../test/fixtures/nexus-mr1/breaker-rollback.json";
-import mr1HaikuNear from "../../../../test/fixtures/nexus-mr1/haiku-near-cap.json";
-import mr1HaikuCap from "../../../../test/fixtures/nexus-mr1/haiku-at-cap.json";
+import mr1Rollback from "../../../../test/fixtures/nexus-mr1/rollback.json";
+import mr1BeamNear from "../../../../test/fixtures/nexus-mr1/beam-near-cap.json";
 import mr1BeamOut from "../../../../test/fixtures/nexus-mr1/beam-exhausted.json";
 import mr1Off from "../../../../test/fixtures/nexus-mr1/router-off.json";
 import mr1Empty from "../../../../test/fixtures/nexus-mr1/empty.json";
@@ -877,26 +876,25 @@ export const MR1_VIEWS: Entry[] = [
   { name: "Mr1NotServed404", View: mr1View(404), fixture: mr1NotFound, shows: [...MR1_NO_DATA, "No router data yet", "GET /api/model-router"], hides: ["Beam", "USD", "rollback"] },
   { name: "Mr1Empty", View: mr1View(), fixture: mr1Empty, shows: [...MR1_NO_DATA, "No routed calls yet", "Fills with the first call after ROUTER_DECISION or ROUTER_TEXT turns on."], hides: ["Beam", "USD"] },
   { name: "Mr1Healthy", View: mr1View(), fixture: mr1Healthy,
-    shows: ["Model router", "routing · 2 of 2 groups", "Route order: Beam, then Claude Haiku 5.5, then Workers AI", ">first<", ">standby<", "Role groups · last 24 h", "Decision roles", "Text roles",
-      "decision_council, war_room_conclusion, tf_room_conclusion, macro_room_conclusion", "news_daily_tldr, plain_decision", ">240<", ">120<", ">96.2%<", ">53<", "Spend today", "USD 0.28",
-      "amber from 0.80 · resets 00:00 UTC · 07:00 GMT+7", "2.41M", "6.00M", "296k", "600k", "Beam 30 rpm · Haiku 4 a minute per role", "Breaker and rollback, per role", ">closed<", ">armed<",
+    shows: ["Model router", "routing · 2 of 2 groups", "Route order: Beam, then Workers AI", ">first<", ">standby<", "Role groups · last 24 h", "Decision roles", "Text roles",
+      "decision_council, war_room_conclusion, tf_room_conclusion, macro_room_conclusion", "news_daily_tldr, plain_decision", ">240<", ">120<", ">96.4%<", ">53<", "Beam quota today",
+      "input tokens · resets 00:00 UTC · 07:00 GMT+7", "2.41M", "6.00M", "296k", "600k", "Beam 30 rpm", "Rollback, per role", ">armed<",
       "00:05 UTC · 07:05 GMT+7", "▲</span> BUY 26%", "▼</span> SELL 19%", "WAIT 55%", "n 31", "n 640", "7 days before the switch · 21 Nov 00:05 – 28 Nov 00:05 UTC",
       "switch time: ROUTER_DECISION on 28 Nov 00:05 UTC · 07:05 GMT+7", "BUY −5 pts", "WAIT +10 pts", "ROUTER_DECISION", "ROUTER_TEXT", "last turned on 28 Nov 00:05 UTC · 07:05 GMT+7", 'href="/#/model/setup"'],
-    hides: ["rolled back for", "Re-arms", "no data yet", "news_analyst", "CLAUDE_SHADOW", "caps: spec"] },
-  { name: "Mr1GroupOpen", View: mr1View(200, { group: "decision" }), fixture: mr1Healthy, shows: ['aria-expanded="true"', "Hide the roles of Decision roles", ">96.8%<", ">93.8%<"] },
-  { name: "Mr1BreakerRollback", View: mr1View(), fixture: mr1Rollback,
-    shows: ["2 rollbacks", "off for 1 role", "breaker · until 08:52", "taking Haiku", ">open<", "rate limited · since 07:52 UTC · 14:52 GMT+7, until 08:52 UTC · 15:52 GMT+7", "Haiku rolled back", "Beam rolled back",
-      "Haiku rolled back for decision_council: validity 93.1% over 24 h, under 95%", "Beam rolled back for war_room_conclusion: timeouts 2.6% over 24 h, over 2%",
+    hides: ["rolled back for", "Re-arms", "no data yet", "news_analyst", "caps: spec", "USD", "reaker", "aiku", "laude"] },
+  { name: "Mr1GroupOpen", View: mr1View(200, { group: "decision" }), fixture: mr1Healthy, shows: ['aria-expanded="true"', "Hide the roles of Decision roles", ">97.4%<", ">92.9%<"] },
+  { name: "Mr1Rollback", View: mr1View(), fixture: mr1Rollback,
+    shows: ["2 rollbacks", "off for 2 roles", "taking Beam", "Beam rolled back",
+      "Beam rolled back for decision_council: validity 93.1% over 24 h, under 95%", "Beam rolled back for war_room_conclusion: timeouts 2.6% over 24 h, over 2%",
       "Beam re-armed after its rollback at 27 Nov 21:40 UTC · 04:40 GMT+7", "sent 07:52", "sent 06:15", "Re-arms when the owner turns ROUTER_DECISION off and on again."],
-    hides: ["Validity under 95%", "Why calls fell through"] },
+    hides: ["Validity under 95%", "Why calls fell through", "reaker", "aiku", "laude", "USD"] },
   { name: "Mr1Detail", View: mr1View(200, { open: "decision_council" }), fixture: mr1Rollback,
-    shows: ["Hide decision_council detail", "by provider · last 24 h", "Output / call", ">68<", ">64%<", ">95.3%<", ">93.1%<", "5.0 s / 6.8 s", ">1038<", "the remainder", ">8%<",
-      "Why calls fell through", "limit_rpm 28 · http_503 3 · schema 3 · timeout 1", "rolled_back 6 · schema 2", "Rollback rule · Haiku on decision_council, over 24 h",
+    shows: ["Hide decision_council detail", "by provider · last 24 h", "Output / call", ">68<", ">64%<", ">95.3%<", "5.0 s / 6.8 s", ">1038<", "the remainder", ">36%<",
+      "Why calls fell through", "limit_rpm 22 · rolled_back 6 · http_503 3 · schema 3 · timeout 1", "Rollback rule · Beam on decision_council, over 24 h",
       "Validity under 95%", "93.1% · fired", "Timeouts over 2%", "0% · not fired", "rolled back 07:52 UTC · 14:52 GMT+7 · 29 calls"],
     hides: ["Shadow comparison"] },
-  { name: "Mr1HaikuNear", View: mr1View(), fixture: mr1HaikuNear, shows: ["Haiku near cap", ">near cap<", "USD 0.85", "text-late"] },
-  { name: "Mr1HaikuCap", View: mr1View(), fixture: mr1HaikuCap, shows: ["Haiku at cap", ">at cap<", "taking Haiku", "USD 1.00", "cap reached · skipped until 00:00 UTC · 07:00 GMT+7"] },
-  { name: "Mr1BeamExhausted", View: mr1View(), fixture: mr1BeamOut, shows: ["Beam out of quota", "used up at 05:20", "taking Beam", "used up at 05:20 UTC · 12:20 GMT+7", "512k", "Workers AI 31%"], hides: ["Haiku at cap"] },
+  { name: "Mr1BeamNearCap", View: mr1View(), fixture: mr1BeamNear, shows: ["Beam near quota", ">near quota<", "4.90M", "text-late", "input tokens · resets 00:00 UTC · 07:00 GMT+7"], hides: ["used up", "aiku", "USD"] },
+  { name: "Mr1BeamExhausted", View: mr1View(), fixture: mr1BeamOut, shows: ["Beam out of quota", "used up at 05:20", "taking Beam", "used up at 05:20 UTC · 12:20 GMT+7", "512k", "text-late", "Workers AI 53%"], hides: ["aiku", "USD"] },
   { name: "Mr1Off", View: mr1View(), fixture: mr1Off, shows: ["router off", ">all calls<", "router off now · every call is Workers AI", 'href="/#/model/setup"', "Model Lab › Setup"], hides: [...MR1_NO_GREEN, "stance", "rolled back for", "border-ok-fill/30"] },
   { name: "Mr1PayloadError", View: mr1View(), fixture: mr1PayloadError, shows: ["/api/model-router unavailable", 'role="alert"', "read failed", "Retry now", "ROUTER_DECISION"], hides: ["no data yet", "standby", ">first<"] },
   { name: "Mr1Error", View: mr1ErrorView, fixture: mr1Bad, shows: [MR1_ERROR, 'role="alert"', "Retry now", ">error<"], hides: ["no data yet", "Beam"] },
@@ -1749,7 +1747,7 @@ export const VIEWS: Entry[] = [
   { name: "MasterSwitchOwner", View: ({ d }) => <MasterSwitchView d={d} tiles={MS_TILES_OWNER} />, fixture: fs1Owner,
     shows: ["Master Switch", ">Master <", "RSI_BREAKER_MODE", "ALGO_LABS_MODE", "data-engine-tiles", 'data-engine="omega" data-tone="ok"', ">active<",
       'data-engine="shadow" data-tone="ok"', 'data-engine="feed" data-tone="ok"', 'href="/#/neurons"', 'href="/#/feeds"', "On their cards", 'data-moved-home="/#/"', 'data-moved-home="/#/councils"', 'data-moved-home="/#/audit"', 'data-moved-home="/#/omega/setup/switches"', 'data-moved-home="/#/gating/setup"', 'data-moved-home="/#/technical-analysis"', 'data-moved-home="/#/algo-labs"', 'data-moved-home="/#/structure"', 'data-moved-home="/#/zones/setup"', 'data-moved-home="/#/liquidity"', 'data-moved-home="/#/amd"', 'data-moved-home="/#/patterns"', 'data-moved-home="/#/harmonics"', 'data-moved-home="/#/orb"', 'data-moved-home="/#/calendar"', 'data-moved-home="/#/news"', 'data-moved-home="/#/shadow"', 'data-moved-home="/#/aether"', 'data-moved-home="/#/strategy"', 'data-moved-home="/#/model/setup"'],
-    hides: ["CFC_MODE", "OWNER_CORRECTIONS", "METRIC_REBUTTAL", ">PRE_COUNCIL_GATES_MODE<", ">COUNCIL_CONF_RETRY<", ">GRID_ADAPT_MODE<", ">STRATEGY_VETOES_OFF<", ">TECH_CONFLUENCE_MODE<", ">TC_PM_MODE<", ">MSS_WITNESS_MODE<", ">SMC_STRUCTURE_MODE<", ">ICT_SETUP_MODE<", ">ZONE_PRIORITY<", ">ZONE_READINGS<", ">WORN_ZONE_OBSTACLE_MODE<", ">LIQUIDITY_WITNESS<", ">LENS_ROOM_LINE<", ">LENS_LEVEL_READINGS<", ">SL_LIQUIDITY_BUFFER_MODE<", ">AMD_MODE<", ">AMD_MANIPULATION_GUARD_MODE<", ">AMD_GUARD_SCOPE<", ">AMD_CORROBORATION_MODE<", ">CHART_PATTERNS_MODE<", ">HARMONIC_PATTERNS_MODE<", ">HARMONIC_PRZ_LEVEL_MODE<", ">HARMONIC_NAV_MODE<", ">HARMONIC_1M_PRZ_MODE<", ">ORB_REGIME_ROUTER_MODE<", ">CALENDAR_CONTRARIAN<", ">BLACKOUT_BEFORE_MINUTES<", ">BLACKOUT_AFTER_MINUTES<", ">EVENT_TRIGGER_MODE<", ">NEWS_GEOPOLITICS_MODE<", 'aria-label="Liquidity lens and calendar"', ">MODE_SHADOW_EVIDENCE<", ">MODE_PROBATION<", 'aria-label="Trading-mode evidence"', ">SHADOW_KNOWLEDGE_ENABLED<", ">KNOWLEDGE_VERDICT_POSTS<", ">STRATEGY_AGENTS_LIVE<", ">AGENT_POLICY_MODE<", ">AGENT_VETO_RULE<", 'aria-label="Strategy agents and councils"', ">CLAUDE_SHADOW<", ">COUNCIL_SHADOW_MODELS<", ">SHADOW_MODEL_ROUTER<", ">ROUTER_DECISION<", ">ROUTER_TEXT<", ">CONFIDENCE_CALIBRATION_MODE<", ">MODEL_GBM_CONNECT<", ">RSI_MODE<", ">RSI_META_MODE<", 'aria-label="Knowledge and shadow arms"', ">limit_first<", ">change_thresholds<", ">PM_LINES_OFF<", ">PM_REFUSAL_THROTTLE_MODE<", "ENTRY_ZONE_MODE", "LIMIT_SIGNAL_MODE", "LIMIT_RR_MODE", "LIMIT_TP_MAX_R", "TREND_CONTINUATION_MODE", "AL_INTEGRATION", "ALGO_LABS_SELF_DEFENSE_ENFORCE"] },
+    hides: ["CFC_MODE", "OWNER_CORRECTIONS", "METRIC_REBUTTAL", ">PRE_COUNCIL_GATES_MODE<", ">COUNCIL_CONF_RETRY<", ">GRID_ADAPT_MODE<", ">STRATEGY_VETOES_OFF<", ">TECH_CONFLUENCE_MODE<", ">TC_PM_MODE<", ">MSS_WITNESS_MODE<", ">SMC_STRUCTURE_MODE<", ">ICT_SETUP_MODE<", ">ZONE_PRIORITY<", ">ZONE_READINGS<", ">WORN_ZONE_OBSTACLE_MODE<", ">LIQUIDITY_WITNESS<", ">LENS_ROOM_LINE<", ">LENS_LEVEL_READINGS<", ">SL_LIQUIDITY_BUFFER_MODE<", ">AMD_MODE<", ">AMD_MANIPULATION_GUARD_MODE<", ">AMD_GUARD_SCOPE<", ">AMD_CORROBORATION_MODE<", ">CHART_PATTERNS_MODE<", ">HARMONIC_PATTERNS_MODE<", ">HARMONIC_PRZ_LEVEL_MODE<", ">HARMONIC_NAV_MODE<", ">HARMONIC_1M_PRZ_MODE<", ">ORB_REGIME_ROUTER_MODE<", ">CALENDAR_CONTRARIAN<", ">BLACKOUT_BEFORE_MINUTES<", ">BLACKOUT_AFTER_MINUTES<", ">EVENT_TRIGGER_MODE<", ">NEWS_GEOPOLITICS_MODE<", 'aria-label="Liquidity lens and calendar"', ">MODE_SHADOW_EVIDENCE<", ">MODE_PROBATION<", 'aria-label="Trading-mode evidence"', ">SHADOW_KNOWLEDGE_ENABLED<", ">KNOWLEDGE_VERDICT_POSTS<", ">STRATEGY_AGENTS_LIVE<", ">AGENT_POLICY_MODE<", ">AGENT_VETO_RULE<", 'aria-label="Strategy agents and councils"', ">SHADOW_MODEL_ROUTER<", ">ROUTER_DECISION<", ">ROUTER_TEXT<", ">CONFIDENCE_CALIBRATION_MODE<", ">MODEL_GBM_CONNECT<", ">RSI_MODE<", ">RSI_META_MODE<", 'aria-label="Knowledge and shadow arms"', ">limit_first<", ">change_thresholds<", ">PM_LINES_OFF<", ">PM_REFUSAL_THROTTLE_MODE<", "ENTRY_ZONE_MODE", "LIMIT_SIGNAL_MODE", "LIMIT_RR_MODE", "LIMIT_TP_MAX_R", "TREND_CONTINUATION_MODE", "AL_INTEGRATION", "ALGO_LABS_SELF_DEFENSE_ENFORCE"] },
   // News' switch card (owner 2026-12-11: 1 row, so a card), drawn by the page under its heading above the tab bar.
   { name: "NewsSwitchCard", View: ({ d }) => <SwitchCard page="news" id="news-switches" title="Switches" fs={d} />, fixture: fs1Owner,
     shows: ['id="news-switches-title"', 'data-switch-card="NEWS_GEOPOLITICS_MODE"', ">NEWS_GEOPOLITICS_MODE<"], hides: ["switches not read", "not a switch yet", "read only"] },
@@ -1772,10 +1770,10 @@ export const VIEWS: Entry[] = [
     shows: ['id="strategy-switches-title"', ">STRATEGY_AGENTS_LIVE<", ">AGENT_POLICY_MODE<", ">AGENT_VETO_RULE<", "read only"], hides: ['role="switch"', 'role="group"'] },
   // Model Lab's Setup tab (owner 2026-12-11: a tab of its own on a large page; 9 rows): the model switches on the shared card.
   { name: "ModelSetupOwner", View: ({ d }) => <ModelSetup fs={d} tabs={<ModelTabs tab="setup" onPick={() => {}} />} />, fixture: fs1Owner,
-    shows: ['id="model-tab-setup" aria-selected="true"', 'id="model-tab-models" aria-selected="false"', 'aria-label="Model Lab"', "Model switches", 'data-switch-card="CLAUDE_SHADOW,COUNCIL_SHADOW_MODELS,SHADOW_MODEL_ROUTER,ROUTER_DECISION,ROUTER_TEXT,CONFIDENCE_CALIBRATION_MODE,MODEL_GBM_CONNECT,RSI_MODE,RSI_META_MODE,OUTCOME_SCORING_V4_MODE"', ">CLAUDE_SHADOW<", ">COUNCIL_SHADOW_MODELS<", ">SHADOW_MODEL_ROUTER<", ">ROUTER_DECISION<", ">ROUTER_TEXT<", ">CONFIDENCE_CALIBRATION_MODE<", ">MODEL_GBM_CONNECT<", ">RSI_MODE<", ">RSI_META_MODE<"],
+    shows: ['id="model-tab-setup" aria-selected="true"', 'id="model-tab-models" aria-selected="false"', 'aria-label="Model Lab"', "Model switches", 'data-switch-card="SHADOW_MODEL_ROUTER,ROUTER_DECISION,ROUTER_TEXT,CONFIDENCE_CALIBRATION_MODE,MODEL_GBM_CONNECT,RSI_MODE,RSI_META_MODE,OUTCOME_SCORING_V4_MODE"', ">SHADOW_MODEL_ROUTER<", ">ROUTER_DECISION<", ">ROUTER_TEXT<", ">CONFIDENCE_CALIBRATION_MODE<", ">MODEL_GBM_CONNECT<", ">RSI_MODE<", ">RSI_META_MODE<"],
     hides: ["Learning pipeline", "switches not read", "not a switch yet", "read only"] },
   { name: "ModelSetupViewer", View: ({ d }) => <ModelSetup fs={d} tabs={<ModelTabs tab="setup" onPick={() => {}} />} />, fixture: fs1Viewer,
-    shows: ["Model switches", "read only", ">CLAUDE_SHADOW<", ">RSI_META_MODE<"], hides: ['role="switch"', 'role="group"', "Learning pipeline"] },
+    shows: ["Model switches", "read only", ">SHADOW_MODEL_ROUTER<", ">RSI_META_MODE<"], hides: ['role="switch"', 'role="group"', "Learning pipeline"] },
   { name: "MasterSwitchViewer", View: ({ d }) => <MasterSwitchView d={d} tiles={MS_TILES_VIEWER} />, fixture: fs1Viewer,
     shows: ["Master Switch", "System · viewer", "read only", 'data-engine="omega" data-tone="fault"', ">killed<", "owner only", 'data-engine="shadow" data-tone="off"'],
     hides: ["ENTRY_ZONE_MODE", 'role="switch"'] },

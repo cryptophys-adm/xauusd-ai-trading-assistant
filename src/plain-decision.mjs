@@ -72,7 +72,7 @@ export async function plainDecisionText(env, decision, { clock = () => Date.now(
   try {
     call = await callBusModel(env, {
       messages, schemaName: "plain_decision", schema, maxTokens: 2048, effort: "low",
-      deadline: clock() + REWRITE_TIMEOUT_MS, clock, runState: {}
+      deadline: clock() + REWRITE_TIMEOUT_MS, clock, runState: {}, role: "text"
     });
   } catch (error) {
     console.warn("plain_decision_failed", error instanceof Error ? error.message : String(error));

@@ -12,8 +12,6 @@ import { metricShadowEnabled, metricRebuttalEnabled } from "../src/metric-shadow
 import { shadowKnowledgeEnabled } from "../src/shadow-knowledge.mjs";
 import { knowledgeVerdictPostsEnabled } from "../src/knowledge-verdicts.mjs";
 import { shadowModelRouterMode } from "../src/model-router.mjs";
-import { claudeShadowMode } from "../src/claude-shadow.mjs";
-import { councilShadowMode } from "../src/council-shadow.mjs";
 import { routerMode } from "../src/provider-router.mjs";
 import { shadowAllowed, gateShadowTurns } from "../src/shadow-switch.mjs";
 
@@ -35,7 +33,7 @@ test("PAC-1 preview: the moderator role (council, conclusions, TLDR) and its fal
 });
 
 test("PAC-2 preview: every shadow that calls a model is off, explicitly", async () => {
-  for (const [k, v] of Object.entries({ SHADOW_MODE: "off", METRIC_SHADOW: "off", METRIC_REBUTTAL: "off", SHADOW_KNOWLEDGE_ENABLED: "false", NEWS_SHADOW_COMPARE: "off", SHADOW_MODEL_ROUTER: "off", CLAUDE_SHADOW: "off", COUNCIL_SHADOW_MODELS: "off", ROUTER_DECISION: "off", ROUTER_TEXT: "off" })) {
+  for (const [k, v] of Object.entries({ SHADOW_MODE: "off", METRIC_SHADOW: "off", METRIC_REBUTTAL: "off", SHADOW_KNOWLEDGE_ENABLED: "false", NEWS_SHADOW_COMPARE: "off", SHADOW_MODEL_ROUTER: "off", ROUTER_DECISION: "off", ROUTER_TEXT: "off" })) {
     assert.equal(PV[k], v, k);
   }
   assert.equal(metricShadowEnabled(PV), false);
@@ -43,8 +41,8 @@ test("PAC-2 preview: every shadow that calls a model is off, explicitly", async 
   assert.equal(shadowKnowledgeEnabled(PV), false);
   assert.equal(knowledgeVerdictPostsEnabled(PV), false);
   assert.equal(shadowModelRouterMode(PV), "off");
-  assert.equal(claudeShadowMode(PV), "off");
-  assert.equal(councilShadowMode(PV), "off");
+  // CLAUDE_SHADOW and COUNCIL_SHADOW_MODELS have no reader since Anthropic's removal (2026-12-14): not in the preview either.
+  assert.equal("CLAUDE_SHADOW" in PV || "COUNCIL_SHADOW_MODELS" in PV, false);
   assert.equal(routerMode(PV, "decision"), "off");
   assert.equal(routerMode(PV, "text"), "off");
   // The kill switch off stops every gated arm and the benched agents' shadow turns, with no KV read.
@@ -58,7 +56,7 @@ test("PAC-3 production is untouched: the moderator stays on gpt-oss-120b; the sh
   assert.equal(roleModels(V, "moderator").primary, MODELS.GPT_OSS_120B);
   assert.equal(MODERATOR_DEFAULT_MODEL, MODELS.GPT_OSS_120B);
   assert.equal(V.MODERATOR_MODEL, MODELS.GPT_OSS_120B);
-  for (const k of ["SHADOW_MODE", "NEWS_SHADOW_COMPARE", "SHADOW_MODEL_ROUTER", "CLAUDE_SHADOW", "COUNCIL_SHADOW_MODELS", "ROUTER_DECISION", "ROUTER_TEXT"]) assert.equal(k in V, false, `${k} is not added to production`);
+  for (const k of ["SHADOW_MODE", "NEWS_SHADOW_COMPARE", "SHADOW_MODEL_ROUTER", "ROUTER_DECISION", "ROUTER_TEXT"]) assert.equal(k in V, false, `${k} is not added to production`);
   assert.deepEqual([V.METRIC_SHADOW, V.METRIC_REBUTTAL, V.SHADOW_KNOWLEDGE_ENABLED, V.KNOWLEDGE_VERDICT_POSTS], ["off", "off", "true", "on"]);
 });
 

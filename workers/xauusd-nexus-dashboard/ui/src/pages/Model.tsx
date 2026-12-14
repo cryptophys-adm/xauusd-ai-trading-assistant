@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import clsx from "clsx";
-import { BookOpen, Database, FlaskConical, Gauge, Layers, Trees } from "lucide-react";
+import { BookOpen, Database, Gauge, Layers, Trees } from "lucide-react";
 import { Badge, Empty, Hint, Kpi, Panel, PollBody, PollStrip } from "../components/ui";
 import { Cockpit, DrawerChip, Rail, Readout } from "../components/Cockpit";
 import { GateDial, LearningLoop } from "../components/ModelInstruments";
-import { calibrationOf, councilOf, modelStatusOf, ringsOf, stationsOf, tapeOf, type Failed } from "../lib/modelCockpit";
+import { calibrationOf, modelStatusOf, ringsOf, stationsOf, tapeOf, type Failed } from "../lib/modelCockpit";
 import { C, DivergingBar } from "../components/charts";
 import { get } from "../lib/api";
 import { ago, utc } from "../lib/format";
@@ -169,49 +169,6 @@ function LearnedLive({ l }: { l: any }) {
 }
 
 /**
- * The shadow council (GET /api/council-shadow): Claude Sonnet 5.5 and Opus 5.5 answer the live council's evidence after it,
- * never executed. Per model: today's spend against its hard cap, the answers, the stance mix after the guardrails and the
- * agreement with the live stance. Price-free.
- */
-export function ShadowCouncil({ c }: { c: any }) {
-  const models: any[] = Array.isArray(c?.models) ? c.models : [];
-  const usd = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? `$${x.toFixed(2)}` : "—");
-  const pct = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? `${Math.round(x * 100)}%` : "—");
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Badge tone={c?.mode && c.mode !== "off" ? "shadow" : "off"}>COUNCIL_SHADOW_MODELS · {c?.mode ?? "off"}</Badge>
-        <Badge tone="late">Never executed</Badge>
-        {c?.breaker ? <Badge tone="fault">Claude stopped: {c.breaker.reason} until {utc(c.breaker.until)}</Badge> : null}
-        {c?.key_configured === false ? <Badge tone="off">No API key</Badge> : null}
-      </div>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[640px] text-[12px]">
-          <thead>
-            <tr className="text-left text-[11px] text-muted">
-              <th className="py-1 pr-3 font-normal">Model</th><th className="py-1 pr-3 font-normal">Today / cap</th><th className="py-1 pr-3 font-normal">Answers</th>
-              <th className="py-1 pr-3 font-normal">Valid</th><th className="py-1 pr-3 font-normal">BUY / SELL / WAIT</th><th className="py-1 pr-3 font-normal">Agrees with live</th>
-            </tr>
-          </thead>
-          <tbody>
-            {models.map((m) => (
-              <tr key={m.id} className="border-t border-white/5">
-                <td className="mono py-1.5 pr-3 text-slate-300">{m.id}{m.named ? "" : " (off)"}</td>
-                <td className="mono py-1.5 pr-3">{usd(m.today?.usd)} / {usd(m.today?.cap_usd)}{m.today?.capped ? " · capped" : ""}</td>
-                <td className="mono py-1.5 pr-3">{m.answers ?? 0}</td>
-                <td className="mono py-1.5 pr-3">{pct(m.validity_rate)}</td>
-                <td className="mono py-1.5 pr-3">{m.stances?.buy ?? 0} / {m.stances?.sell ?? 0} / {m.stances?.wait ?? 0}</td>
-                <td className="mono py-1.5 pr-3">{pct(m.agreement_rate)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
-/**
  * Per-model confidence calibration (GET /api/confidence-calibration): each council model's raw confidence calibrated on
  * its own closed outcomes (Platt; at least 50 or refused; newest 30% held out; target ECE 0.05). Per model: n, win rate,
  * ECE raw / calibrated / held out, whether "on" would apply it, and the reliability bins. Price-free.
@@ -262,7 +219,7 @@ export function Calibration({ c }: { c: any }) {
 
 // ---------------------------------------------------------------- the tabs (owner 2026-12-11: "Tab hanya untuk halaman besar")
 
-/** Models (the panels below) and Setup (the page's 9 switch rows). `#/model/setup` opens Setup; Master Switch and the
+/** Models (the panels below) and Setup (the page's 7 switch rows). `#/model/setup` opens Setup; Master Switch and the
  * router card on Status link there. */
 export type ModelTab = "models" | "setup";
 export const MODEL_SETUP_HREF = "/#/model/setup";
@@ -298,7 +255,7 @@ export default function Model() {
   // The tab writes its own hash without a hashchange, so the next link to #/model/setup opens Setup again.
   const pick = (t: ModelTab) => { setTab(t); if (typeof window !== "undefined") window.history.replaceState(null, "", t === "setup" ? "#/model/setup" : "#/model"); };
   const tabs = <ModelTabs tab={tab} onPick={pick} />;
-  // Setup stands on its own and reads only the switches: the model panels' six reads are not made there.
+  // Setup stands on its own and reads only the switches: the model panels' five reads are not made there.
   if (tab === "setup") return <ModelSetup tabs={tabs} />;
   return <ModelPanels tabs={tabs} />;
 }
@@ -308,7 +265,6 @@ function ModelPanels({ tabs }: { tabs: ReactNode }) {
   const baseline = usePoll(() => get("/api/model/baseline"), 300_000);
   const gbm = usePoll(() => get("/api/model/gbm"), 300_000);
   const tuning = usePoll(() => get("/api/tuning"), 300_000);
-  const shadow = usePoll(() => get("/api/council-shadow"), 300_000);
   const calibration = usePoll(() => get("/api/confidence-calibration"), 300_000);
   const d = (dataset.data as any)?.dataset ?? null;
   const b = (baseline.data as any)?.baseline ?? null;
@@ -324,12 +280,12 @@ function ModelPanels({ tabs }: { tabs: ReactNode }) {
   const status = modelStatusOf(stations, b);
   const passed = rings.filter((r) => r.pass).length;
   const best = rings.reduce((m, r) => Math.max(m, r.n), 0);
-  const council = councilOf(shadow.data), cal = calibrationOf(calibration.data);
+  const cal = calibrationOf(calibration.data);
   const wide = Object.fromEntries((d?.wide_by_status ?? []).map((s: any) => [s.status ?? "pending", s.n]));
   return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
       {tabs}
-      <Cockpit id="model" beat={[dataset, baseline, gbm, tuning, shadow, calibration]} beatLabel="Model Lab flow">
+      <Cockpit id="model" beat={[dataset, baseline, gbm, tuning, calibration]} beatLabel="Model Lab flow">
         <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_320px]">
           <LearningLoop stations={stations} status={status} tape={tapeOf(d)} />
           <GateDial rings={rings} center={passed ? `${passed}/4` : `${best}/${b?.gate?.min_n ?? 300}`} sub={passed ? "SETS PASS" : "LIVE · BEST SET"} />
@@ -360,11 +316,6 @@ function ModelPanels({ tabs }: { tabs: ReactNode }) {
               <PollBody poll={tuning} skeleton={3}>{() => <LearnedLive l={l} />}</PollBody>
             </Panel>
           </DrawerChip>
-          <DrawerChip label="Shadow council" group="model" icon={<FlaskConical className="h-3 w-3" />}>
-            <Panel title="Shadow council" hint="Claude Sonnet 5.5 and Opus 5.5 answer the live council's evidence after it; recorded, never executed. Hard daily caps: Sonnet $5, Opus $10 (UTC)." poll={shadow} live>
-              <PollBody poll={shadow} skeleton={3}>{() => <ShadowCouncil c={shadow.data} />}</PollBody>
-            </Panel>
-          </DrawerChip>
           <DrawerChip label="Calibration" group="model" icon={<Gauge className="h-3 w-3" />}>
             <Panel title="Confidence calibration" hint="Each council model's confidence against its own closed outcomes (Platt, refitted hourly; at least 50 or refused; target ECE 0.05). record stores it beside the raw value; on lets the confidence guard read it." poll={calibration} live>
               <PollBody poll={calibration} skeleton={3}>{() => <Calibration c={calibration.data} />}</PollBody>
@@ -374,7 +325,6 @@ function ModelPanels({ tabs }: { tabs: ReactNode }) {
           <Readout k="WIDE" v={String(wide.labeled ?? 0)} why={`Wide labels: ${wide.labeled ?? 0} labeled, ${wide.pending ?? 0} pending.`} />
           <Readout k="FEAT" v={String(d?.latest_feature_count ?? "—")} why={`Features on the latest decision; ${d?.shadow_predictions ?? 0} decisions with predictions.`} />
           <Readout k="GBM" v={g?.model_id ? `${g.rows}` : "—"} tone="shadow" why={g?.model_id ? `${g.model_id}: ${g.rows} rows, ${g.features} features, trained ${ago(g.trained_at)}. Shadow only.` : "No decision model yet."} />
-          <Readout k="COUNCIL" v={council.v} tone="shadow" why={council.why} />
           <Readout k="CAL" v={cal.v} tone={cal.tone} why={cal.why} />
           <PollStrip poll={baseline} live className="mb-0" />
         </Rail>

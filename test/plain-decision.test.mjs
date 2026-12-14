@@ -70,3 +70,12 @@ test("a failed model call leaves the decision untouched", async () => {
   assert.equal(r.status, "rewrite_failed");
   assert.deepEqual(r.decision, CODE_LIKE);
 });
+
+// Anthropic removed (owner 2026-12-13 via the orchestrator): the plain-language rewrite speaks on the text role, gemma-4-26b,
+// whatever the room agent's or the moderator's model is set to.
+test("PLAIN-G the rewrite runs on gemma-4-26b (the text role), never gpt-oss-120b", async () => {
+  const env = { AI: fakeAI(PLAIN), MODERATOR_MODEL: "@cf/openai/gpt-oss-120b", ROOM_AGENT_MODEL: "@cf/openai/gpt-oss-120b", ROUTER_TEXT: "on" };
+  const r = await plainDecisionText(env, CODE_LIKE);
+  assert.equal(r.status, "rewritten");
+  assert.deepEqual(env.AI.calls.map((c) => c.model), ["@cf/google/gemma-4-26b-a4b-it"]);
+});
