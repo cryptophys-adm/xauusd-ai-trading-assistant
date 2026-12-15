@@ -120,7 +120,7 @@
     "COUNCIL_SUBSTITUTE_GATE_MODE": "record",
     // DEBIAS_QUORUM_MODE (owner 2026-12-15: "Keduanya on sekarang", "Keduanya on tetap"; src/debias-quorum.mjs): off | record | on. on: signal
     // sources that move together are discounted in the quorum, the council prompt gains the anti-bias sentence and the
-    // calibration anchor, decision.debias_audit is stamped, and the mode evidence restarts (+debias_quorum@1). Back to
+    // calibration anchor, decision.debias_audit is stamped, and the mode evidence restarts (+debias_quorum@2, the measured matrix). Back to
     // "record" or "off" in Feature switches.
     "DEBIAS_QUORUM_MODE": "on",
     // MODEL_BASELINE_REGULARIZED (owner 2026-12-15: "Keduanya on sekarang", "Keduanya on tetap"; src/model-baseline.mjs): off | on. on: the
