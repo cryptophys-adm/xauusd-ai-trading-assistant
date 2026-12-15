@@ -70,8 +70,8 @@ test("G21-3 SQUEEZE_GUARD off restarts the mode evidence (rule_version + squeeze
   const on = ruleVersionOf({ ...VARS }), off = ruleVersionOf({ ...VARS, SQUEEZE_GUARD: "off" });
   // SW1 / SW1b (owner "Restart"): every version ends with the witness rule's token, after the switches' own. The squeeze
   // token sits in its own place among them, before DEBIAS_QUORUM_MODE's (live "on", owner 2026-12-15).
-  assert.equal(on, "tp1_kz:on+zone_ahead@1+debias_quorum@1+witness_rule@sw2");
-  assert.equal(off, "tp1_kz:on+zone_ahead@1+squeeze_guard:off+debias_quorum@1+witness_rule@sw2");
+  assert.equal(on, "tp1_kz:on+zone_ahead@1+debias_quorum@2+witness_rule@sw2");
+  assert.equal(off, "tp1_kz:on+zone_ahead@1+squeeze_guard:off+debias_quorum@2+witness_rule@sw2");
   assert.equal(off.replace("+squeeze_guard:off", ""), on, "off adds the squeeze token and nothing else");
   assert.equal(ruleVersionOf({ SQUEEZE_GUARD: "OFF" }), "tp1_kz:on+squeeze_guard:off+witness_rule@sw2");
   assert.equal(ruleVersionOf({}), "tp1_kz:on+witness_rule@sw2");
@@ -87,7 +87,7 @@ test("G21-4 the owner's overrides reach every reader through the run's env copy;
   assert.notEqual(run, env);
   assert.deepEqual([squeezeGuardEnabled(run), rangeCellGateMode(run), councilSkipBlockedEnabled(run)], [false, "off", false]);
   assert.deepEqual(blackoutWindow(run), { beforeMs: 60 * 60_000, afterMs: 0 }, "an explicit 0 after is no window");
-  assert.equal(ruleVersionOf(run), "tp1_kz:on+zone_ahead@1+squeeze_guard:off+debias_quorum@1+witness_rule@sw2");
+  assert.equal(ruleVersionOf(run), "tp1_kz:on+zone_ahead@1+squeeze_guard:off+debias_quorum@2+witness_rule@sw2");
   assert.deepEqual([env.SQUEEZE_GUARD, env.BLACKOUT_AFTER_MINUTES], [undefined, undefined], "env untouched");
   resetFeatureSwitchMemoForTests();
 });

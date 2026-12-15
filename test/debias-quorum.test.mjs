@@ -11,20 +11,23 @@ test("DQ-1 switch modes & collinearity echo dampening reduce N_eff below N_raw",
   assert.equal(debiasQuorumMode({ DEBIAS_QUORUM_MODE: "RECORD" }), "record");
   assert.equal(debiasQuorumMode({ DEBIAS_QUORUM_MODE: "on" }), "on");
   assert.equal(debiasQuorumMode({ DEBIAS_QUORUM_MODE: "invalid" }), "off");
-  assert.equal(DEFAULT_REDUNDANCY_MATRIX["H1|STRATEGY"], 0.96);
+  assert.equal(DEFAULT_REDUNDANCY_MATRIX["H1|H4"], 0.53);
+  // STRATEGY is context only since SW1 (quorum: false), so no pair names it (2026-12-15; test DQC-1). TECHNICAL counts.
+  assert.equal(DEFAULT_REDUNDANCY_MATRIX["H1|STRATEGY"], undefined);
 
   const cards = [
     { key: "M15", available: true, stale: false, lean: -0.7, weight: 0.25 },
     { key: "H1", available: true, stale: false, lean: -0.8, weight: 0.25 },
     { key: "H4", available: true, stale: false, lean: -0.8, weight: 0.25 },
-    { key: "STRATEGY", available: true, stale: false, lean: -0.75, weight: 0.25 },
+    { key: "TECHNICAL", available: true, stale: false, lean: -0.75, weight: 0.25 },
     { key: "MACRO", available: true, stale: false, lean: 0.4, weight: 0.25 }
   ];
   const stats = debiasWeights(cards);
   assert.equal(stats.n_raw, 5);
   assert.ok(stats.n_eff < stats.n_raw, `expected n_eff (${stats.n_eff}) < n_raw (${stats.n_raw})`);
   assert.ok(stats.redundancy_ratio > 0.3, `expected redundancy_ratio > 0.3, got ${stats.redundancy_ratio}`);
-  assert.ok(stats.echo_pairs.some((p) => p.pair === "H1|STRATEGY" && p.direction === "BEARISH"));
+  assert.ok(stats.echo_pairs.some((p) => p.pair === "H1|H4" && p.direction === "BEARISH"));
+  assert.ok(stats.echo_pairs.some((p) => p.pair === "H1|TECHNICAL" && p.direction === "BEARISH"));
   assert.ok(stats.factors.H1.factor < 0.5 && stats.factors.MACRO.factor === 1, "opposite independent macro stays undamped");
 });
 
@@ -33,7 +36,7 @@ test("DQ-2 detectDecisionBiases flags echo chamber, single family dominance, ove
     { key: "M15", available: true, stale: false, lean: 0.8, weight: 0.25 },
     { key: "H1", available: true, stale: false, lean: 0.8, weight: 0.25 },
     { key: "H4", available: true, stale: false, lean: 0.8, weight: 0.25 },
-    { key: "STRATEGY", available: true, stale: false, lean: 0.8, weight: 0.25 }
+    { key: "TECHNICAL", available: true, stale: false, lean: 0.8, weight: 0.25 }
   ];
   const stats = debiasWeights(cards);
   const flags = detectDecisionBiases({
@@ -42,12 +45,16 @@ test("DQ-2 detectDecisionBiases flags echo chamber, single family dominance, ove
     quorumRaw: { bias: "BULLISH", long_share: 0.60, short_share: 0.40, quorum_min: 0.50 },
     quorumDebiased: { bias: "NEUTRAL", long_share: 0.45, short_share: 0.55, quorum_min: 0.50 },
     calibration: { raw: 0.73, shrunk: 0.38 },
-    latencySec: 185
+    latencySec: 250
   });
   const codes = new Set(flags.map((f) => f.code));
   assert.ok(codes.has("echo_chamber_high"));
   assert.ok(codes.has("overconfident_model"));
   assert.ok(codes.has("stale_latency_risk"));
+  // The latency flag: warn above 240 s, critical above 300 s; nothing at or below 240 s (2026-12-15).
+  const lat = (s) => detectDecisionBiases({ latencySec: s }).find((f) => f.code === "stale_latency_risk")?.severity ?? null;
+  assert.deepEqual([lat(98), lat(185), lat(240), lat(241), lat(300), lat(301), lat(771)], [null, null, null, "warn", "warn", "critical", "critical"]);
+  assert.doesNotMatch(flags.find((f) => f.code === "stale_latency_risk").detail, /DPG-1|120s/);
   assert.ok(codes.has("quorum_flip_on_debias"));
 
   const domFlags = detectDecisionBiases({

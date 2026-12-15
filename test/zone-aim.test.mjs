@@ -482,10 +482,10 @@ test("ZA-18 shipped inert: under the live wrangler.jsonc vars (ZONE_PRIORITY on,
 
 test("ZA-19 rule_version under the live vars: exactly Z2's while inert; the zone_aim token only with a rule on", () => {
   // DEBIAS_QUORUM_MODE is live "on" (owner 2026-12-15: "Keduanya on sekarang"), so its token is in every live version.
-  assert.equal(ruleVersionOf(LIVE_VARS), "tp1_kz:on+zone_ahead@1+debias_quorum@1+witness_rule@sw2");
+  assert.equal(ruleVersionOf(LIVE_VARS), "tp1_kz:on+zone_ahead@1+debias_quorum@2+witness_rule@sw2");
   assert.equal(zoneAimRuleToken(LIVE_VARS), null);
-  assert.equal(ruleVersionOf({ ...LIVE_VARS, ZONE_AIM_OFF: "stop,factor" }), "tp1_kz:on+zone_ahead@1+zone_aim@1:no_stop:no_factor+debias_quorum@1+witness_rule@sw2");
-  assert.equal(ruleVersionOf({ ...LIVE_VARS, ZONE_AIM_OFF: "tp,factor" }), "tp1_kz:on+zone_ahead@1+zone_aim@1:no_tp:no_factor+debias_quorum@1+witness_rule@sw2");
-  assert.equal(ruleVersionOf({ ...LIVE_VARS, ZONE_AIM_OFF: "tp,stop" }), "tp1_kz:on+zone_ahead@1+zone_aim@1:no_tp:no_stop+debias_quorum@1+witness_rule@sw2");
-  assert.equal(ruleVersionOf({ ...LIVE_VARS, ZONE_AIM_OFF: "" }), "tp1_kz:on+zone_ahead@1+zone_aim@1+debias_quorum@1+witness_rule@sw2");
+  assert.equal(ruleVersionOf({ ...LIVE_VARS, ZONE_AIM_OFF: "stop,factor" }), "tp1_kz:on+zone_ahead@1+zone_aim@1:no_stop:no_factor+debias_quorum@2+witness_rule@sw2");
+  assert.equal(ruleVersionOf({ ...LIVE_VARS, ZONE_AIM_OFF: "tp,factor" }), "tp1_kz:on+zone_ahead@1+zone_aim@1:no_tp:no_factor+debias_quorum@2+witness_rule@sw2");
+  assert.equal(ruleVersionOf({ ...LIVE_VARS, ZONE_AIM_OFF: "tp,stop" }), "tp1_kz:on+zone_ahead@1+zone_aim@1:no_tp:no_stop+debias_quorum@2+witness_rule@sw2");
+  assert.equal(ruleVersionOf({ ...LIVE_VARS, ZONE_AIM_OFF: "" }), "tp1_kz:on+zone_ahead@1+zone_aim@1+debias_quorum@2+witness_rule@sw2");
 });

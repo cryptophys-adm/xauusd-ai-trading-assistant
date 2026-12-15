@@ -11,33 +11,41 @@
 //   on      applies debiased weights to quorum evaluation AND stamps decision.debias_audit; the council's prompt gains
 //           the anti-bias sentence and, with a calibration fit, context.calibration_anchor
 
-export const DEBIAS_QUORUM_VERSION = "debias-quorum.v1";
+export const DEBIAS_QUORUM_VERSION = "debias-quorum.v2"; // v2: the measured matrix (2026-12-15)
 export const DEBIAS_QUORUM_MODES = Object.freeze(["off", "record", "on"]);
 /** The MS2 rule-version token while the mode is "on" (src/mode-shadow.mjs ruleVersionOf): "on" changes the quorum. */
-export const DEBIAS_QUORUM_RULE_TOKEN = "debias_quorum@1";
+export const DEBIAS_QUORUM_RULE_TOKEN = "debias_quorum@2";
 
 const DEFAULT_LEAN_THRESHOLD = 0.15;
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);
 const r4 = (x) => (isNum(x) ? Math.round(x * 10000) / 10000 : null);
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
+export const STALE_LATENCY_WARN_S = 240;
+export const STALE_LATENCY_CRITICAL_S = 300;
+
 /**
- * Symmetric pairwise correlation priors grounded in empirical D1 redundancy studies
- * (docs/studies/agent-contribution/reading.md, 2026-12-13). Keys are canonicalized as
- * sorted "A|B".
+ * The redundancy matrix: measured, not assumed (owner 2026-12-15: "(b) Matriks terukur (Recommended)"; rule token
+ * debias_quorum@2). Each value is the Pearson correlation of two counting cards' leans on the same 15m bar, over the
+ * production decisions with bar_close from 2026-12-08 to 2026-12-15 (n = 538 bars; 421 for STRATEGY_AGENTS), keeping
+ * the counting pairs with rho >= 0.40. Keys are canonical ("A|B", sorted); every key names a counting card (test DQC-1).
+ *
+ * Limits: one week of 15m lean co-movement, a proxy for echo, not proof of shared information; a composite card
+ * (TECHNICAL, MACRO) enters with its overall lean, not its parts'; there is no refit job yet. #1036's priors
+ * (H1|M15 0.65, H1|H4 0.72, D1|H4 0.68, M15|TECHNICAL 0.60, H1|TECHNICAL 0.65, MACRO|POSITIONING 0.45, and five pairs
+ * that named no counting card) were debias_quorum@1. D1|H4 measured 0.27 and MACRO|POSITIONING 0.08, so both left.
  */
 export const DEFAULT_REDUNDANCY_MATRIX = Object.freeze({
-  "H1|M15": 0.65,
-  "H1|H4": 0.72,
-  "D1|H4": 0.68,
-  "M15|STRATEGY": 0.90,
-  "H1|STRATEGY": 0.96,
-  "H4|STRATEGY": 0.97,
-  "M15|TECHNICAL": 0.60,
-  "H1|TECHNICAL": 0.65,
-  "AGENTS|TECHNICAL": 0.55,
-  "LIQUIDITY|M15": 0.50,
-  "MACRO|POSITIONING": 0.45
+  "H4|TECHNICAL": 0.61,
+  "H1|M15": 0.56,
+  "M15|TECHNICAL": 0.56,
+  "H4|MACRO": 0.54,
+  "H1|H4": 0.53,
+  "H1|TECHNICAL": 0.51,
+  "H4|POSITIONING": 0.50,
+  "D1|MACRO": 0.49,
+  "MACRO|TECHNICAL": 0.47,
+  "H1|MACRO": 0.46
 });
 
 function pairKey(a, b) {
@@ -162,11 +170,16 @@ export function detectDecisionBiases({ cards = [], quorumRaw = null, quorumDebia
     });
   }
 
-  if (isNum(latencySec) && latencySec > 120) {
+  // The latency flag (audit only; it holds no trade). Thresholds from the production council decisions of
+  // 2026-12-01..12-15 (n = 516; 86 since the moderator moved to gemma): every decision takes at least ~98 s (bar close,
+  // data wait, pipeline), p50 ~135 s, p90 214..275 s, p95 273..418 s. The price drift from the bar close to the decision
+  // (1m bars, n = 184 directional) stays within ~0.25 ATR up to 180 s and averages ~0.5 ATR (the whole v3 scoring
+  // threshold) past 300 s. So: warn above 240 s, critical above 300 s (orchestrator 2026-12-15).
+  if (isNum(latencySec) && latencySec > STALE_LATENCY_WARN_S) {
     flags.push({
       code: "stale_latency_risk",
-      severity: latencySec > 300 ? "critical" : "warn",
-      detail: `Decision latency ${Math.round(latencySec)}s exceeds 120s adverse-selection threshold (DPG-1 study).`
+      severity: latencySec > STALE_LATENCY_CRITICAL_S ? "critical" : "warn",
+      detail: `Decision latency ${Math.round(latencySec)}s exceeds ${latencySec > STALE_LATENCY_CRITICAL_S ? STALE_LATENCY_CRITICAL_S : STALE_LATENCY_WARN_S}s: the price may have moved from the bar close before the decision.`
     });
   }
 
