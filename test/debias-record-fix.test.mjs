@@ -4,7 +4,8 @@
 // context.calibration_anchor). DQF-2: a plain baseline model's probability is not clamped (MODEL_BASELINE_REGULARIZED off is
 // as before #1036); only a regularized model is shrunk and clamped. DQF-3: the risk kernel assumes no price, ATR, equity,
 // win probability or payoff: a figure whose input is missing is null, and no price literal is left in the code. DQF-4: both
-// switches are FS1 rows read as the code reads them, neither is in wrangler, "on" joins the rule version, hashes stay.
+// switches are FS1 rows read as the code reads them, both "on" in wrangler (owner 2026-12-15), "on" joins the rule version,
+// hashes stay.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -121,16 +122,17 @@ test("DQF-3 the risk kernel assumes nothing: null for a figure whose input is mi
   assert.match(route, /computeRiskThrottle\(\{ calibratedProb: prob, payoffR \}\)/);
 });
 
-test("DQF-4 both switches are FS1 rows read as the code reads them; neither is in wrangler; on joins the rule version; hashes stay", async () => {
+test("DQF-4 both switches are FS1 rows read as the code reads them; both on in wrangler; on joins the rule version; hashes stay", async () => {
   const dq = switchByKey("DEBIAS_QUORUM_MODE"), mb = switchByKey("MODEL_BASELINE_REGULARIZED");
-  assert.deepEqual([dq.group, dq.default_value, dq.config_value, dq.restarts_mode_evidence, dq.values], ["plans", "off", null, true, ["on", "record", "off"]]);
-  assert.deepEqual([mb.group, mb.default_value, mb.config_value, mb.restarts_mode_evidence, mb.values], ["knowledge", "off", null, false, ["on", "off"]]);
+  assert.deepEqual([dq.group, dq.default_value, dq.config_value, dq.restarts_mode_evidence, dq.values], ["plans", "off", "on", true, ["on", "record", "off"]]);
+  assert.deepEqual([mb.group, mb.default_value, mb.config_value, mb.restarts_mode_evidence, mb.values], ["knowledge", "off", "on", false, ["on", "off"]]);
   for (const raw of [undefined, "", "on", " ON ", "record", "off", "bogus", "true"]) {
     assert.equal(dq.read(raw), debiasQuorumMode({ DEBIAS_QUORUM_MODE: raw }), `DEBIAS_QUORUM_MODE ${raw}`);
     assert.equal(mb.read(raw), modelBaselineRegularizedMode({ MODEL_BASELINE_REGULARIZED: raw }), `MODEL_BASELINE_REGULARIZED ${raw}`);
   }
   const w = read("../wrangler.jsonc");
-  assert.doesNotMatch(w, /"DEBIAS_QUORUM_MODE"\s*:|"MODEL_BASELINE_REGULARIZED"\s*:/, "not in wrangler: the code default (off) stands");
+  assert.match(w, /"DEBIAS_QUORUM_MODE":\s*"on"/, "owner 2026-12-15: on");
+  assert.match(w, /"MODEL_BASELINE_REGULARIZED":\s*"on"/, "owner 2026-12-15: on");
   assert.ok(ruleVersionOf({ DEBIAS_QUORUM_MODE: "on" }).includes(`+${DEBIAS_QUORUM_RULE_TOKEN}`));
   assert.equal(ruleVersionOf({ DEBIAS_QUORUM_MODE: "record" }), ruleVersionOf({}));
   assert.equal(ruleVersionOf({ DEBIAS_QUORUM_MODE: "off" }), ruleVersionOf({}));

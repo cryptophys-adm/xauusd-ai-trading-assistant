@@ -14,6 +14,70 @@
       "bias": "BULLISH",
       "confidence": 0.46,
       "source": "council",
+      "debias_audit": {
+        "version": "debias-quorum.v1",
+        "mode": "on",
+        "n_raw": 2,
+        "n_eff": 2,
+        "redundancy_ratio": 0.4047,
+        "echo_pairs": [
+          {
+            "pair": "D1|H4",
+            "rho": 0.68,
+            "direction": "BULLISH"
+          }
+        ],
+        "factors": {
+          "D1": {
+            "raw_weight": 0.1407,
+            "factor": 0.5954,
+            "effective_weight": 0.0838,
+            "redundancy_load": 0.6795
+          },
+          "H4": {
+            "raw_weight": 0.1406,
+            "factor": 0.5952,
+            "effective_weight": 0.0837,
+            "redundancy_load": 0.68
+          }
+        },
+        "quorum_raw": {
+          "score": 0.16,
+          "bias": "BULLISH",
+          "long_share": 1,
+          "short_share": 0,
+          "neutral_share": 0.54
+        },
+        "quorum_debiased": {
+          "score": 0.12,
+          "bias": "NEUTRAL",
+          "long_share": 1,
+          "short_share": 0,
+          "neutral_share": 0.67
+        },
+        "bias_flags": [
+          {
+            "code": "echo_chamber_high",
+            "severity": "warn",
+            "detail": "Effective independent witnesses N_eff=2 vs 2 raw directional witnesses (40% collinearity redundancy)."
+          },
+          {
+            "code": "single_family_dominance",
+            "severity": "warn",
+            "detail": "D1 holds 50% of effective directional weight after debiasing."
+          },
+          {
+            "code": "stale_latency_risk",
+            "severity": "critical",
+            "detail": "Decision latency 360s exceeds 120s adverse-selection threshold (DPG-1 study)."
+          },
+          {
+            "code": "quorum_flip_on_debias",
+            "severity": "warn",
+            "detail": "Debiasing changes quorum from BULLISH (met=true) to NEUTRAL (met=true)."
+          }
+        ]
+      },
       "selection": null,
       "armed": null,
       "confidence_prompt": "v2",
@@ -36,51 +100,51 @@
       "strategy_execution": true,
       "agent_confidence": {
         "zone_pullback": {
-          "long": 0.53,
-          "short": 0.47
+          "long": 0.52,
+          "short": 0.48
         },
         "sweep_reversal": {
-          "long": 0.53,
-          "short": 0.47
+          "long": 0.52,
+          "short": 0.48
         },
         "breakout_retest": {
-          "long": 0.53,
-          "short": 0.47
+          "long": 0.52,
+          "short": 0.48
         },
         "pattern_peaks": {
-          "long": 0.53,
-          "short": 0.47
+          "long": 0.52,
+          "short": 0.48
         },
         "pattern_lines": {
-          "long": 0.53,
-          "short": 0.47
+          "long": 0.52,
+          "short": 0.48
         },
         "pattern_pole": {
-          "long": 0.53,
-          "short": 0.47
+          "long": 0.52,
+          "short": 0.48
         },
         "pattern_gaps": {
-          "long": 0.53,
-          "short": 0.47
+          "long": 0.52,
+          "short": 0.48
         },
         "pattern_legs": {
-          "long": 0.53,
-          "short": 0.47
+          "long": 0.52,
+          "short": 0.48
         },
         "pattern_event": {
-          "long": 0.53,
-          "short": 0.47
+          "long": 0.52,
+          "short": 0.48
         }
       },
       "agent_confidence_prev": null,
       "quorum": {
-        "score": 0.16,
-        "bias": "BULLISH",
+        "score": 0.12,
+        "bias": "NEUTRAL",
         "long_share": 1,
         "short_share": 0,
-        "neutral_share": 0.54,
+        "neutral_share": 0.67,
         "witnesses": 6,
-        "weight": 0.61,
+        "weight": 0.5,
         "share_needed_above": 0.5
       },
       "witnesses": [
@@ -88,7 +152,7 @@
           "key": "D1",
           "label": "D1",
           "role": "D1",
-          "weight": 0.1407,
+          "weight": 0.0838,
           "available": true,
           "stale": false,
           "lean": 0.42,
@@ -96,13 +160,14 @@
           "decision": "BUY",
           "confidence": 0.64,
           "summary": "D1 reads its own chart.",
-          "at": "2026-12-11T13:45:00.000Z"
+          "at": "2026-12-11T13:45:00.000Z",
+          "debias_factor": 0.5954
         },
         {
           "key": "H4",
           "label": "H4",
           "role": "H4",
-          "weight": 0.1406,
+          "weight": 0.0837,
           "available": true,
           "stale": false,
           "lean": 0.18,
@@ -110,7 +175,8 @@
           "decision": "WAIT",
           "confidence": 0.55,
           "summary": "H4 reads its own chart.",
-          "at": "2026-12-11T13:45:00.000Z"
+          "at": "2026-12-11T13:45:00.000Z",
+          "debias_factor": 0.5952
         },
         {
           "key": "H1",
@@ -574,8 +640,8 @@
         "cross_assets": [],
         "market": {
           "sentiment": {
-            "weighted_lean": 0.16,
-            "bias": "BULLISH",
+            "weighted_lean": 0.12,
+            "bias": "NEUTRAL",
             "composite": 0.12,
             "headlines": {
               "bullish": 0,
@@ -755,12 +821,12 @@
         ],
         "stance": "WAIT",
         "quorum_without": {
-          "score": 0.16,
+          "score": 0.12,
           "long_share": 1,
           "short_share": 0
         },
         "quorum_with": {
-          "score": 0.16,
+          "score": 0.12,
           "long_share": 1,
           "short_share": 0
         },
@@ -801,12 +867,12 @@
         "summary": "No Algo Labs 5m reading at or before this close.",
         "inputs": null,
         "quorum_without": {
-          "score": 0.16,
-          "bias": "BULLISH",
+          "score": 0.12,
+          "bias": "NEUTRAL",
           "long_share": 1,
           "short_share": 0,
           "witnesses": 6,
-          "weight": 0.61
+          "weight": 0.5
         },
         "quorum_with": null
       },
