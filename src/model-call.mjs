@@ -47,7 +47,9 @@ export function roleModels(env, role = "agent") {
 }
 /** The news thread's two agents (its schema's agent enum). */
 export const BUS_AGENTS = Object.freeze(["technical", "news"]);
-const PRIMARY_CALL_TIMEOUT_MS = 60_000;
+export const AGENT_PRIMARY_TIMEOUT_MS = 22_000;
+export const MODERATOR_PRIMARY_TIMEOUT_MS = 35_000;
+const PRIMARY_CALL_TIMEOUT_MS = AGENT_PRIMARY_TIMEOUT_MS;
 // Room for a reasoning model's hidden trace before the JSON answer (gpt-oss reasons at low effort;
 // gemma-4 runs with thinking off).
 export const BUS_MAX_TOKENS = Object.freeze({ agent: 3072, moderator: 4096 });
@@ -259,7 +261,7 @@ function callModel(env, model, messages, schemaName, schema, maxTokens, effort, 
  * transient, so a rate-limited call waits and tries the same model once more, within its deadline,
  * instead of failing the agent or marking the primary model as failed for the rest of the run.
  */
-export const RATE_LIMIT_RETRY_MS = 12_000;
+export const RATE_LIMIT_RETRY_MS = 6_000;
 export function isRateLimited(error) {
   // 3040 "Capacity temporarily exceeded" (production 2026-11-06 12:01, a whole War Room lost) is
   // as transient as the per-minute limit, so it gets the same single wait-and-retry.
@@ -303,7 +305,8 @@ export async function callBusModel(env, { messages, schemaName, schema, maxToken
     runState.routedAnswer = false;
   }
   const { primary, fallback } = roleModels(env, role);
-  const primaryTimeoutMs = Number(env?.BUS_PRIMARY_TIMEOUT_MS) > 0 ? Number(env.BUS_PRIMARY_TIMEOUT_MS) : PRIMARY_CALL_TIMEOUT_MS;
+  const defaultPrimaryTimeoutMs = role === "moderator" ? MODERATOR_PRIMARY_TIMEOUT_MS : AGENT_PRIMARY_TIMEOUT_MS;
+  const primaryTimeoutMs = Number(env?.BUS_PRIMARY_TIMEOUT_MS) > 0 ? Number(env.BUS_PRIMARY_TIMEOUT_MS) : defaultPrimaryTimeoutMs;
   const attempts = [];
   // Once the primary model is pinned as failed in this run, later steps go straight to
   // the fallback instead of spending the wall budget on the same error again.
