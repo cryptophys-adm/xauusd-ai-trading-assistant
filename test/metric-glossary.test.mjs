@@ -96,7 +96,45 @@ test("MG-4 the glossary carries no price, account or decision data, and the read
     all("prophet", { buy_confirmed: true, buy_high_quality: true, prophet_dir: 1, d_enc: -3, structure_subtype: 2, t_enc: 5, cycle_intensity: 3, hurst: 0.5 })
   ].join(" ");
   for (const gone of [/entropy/i, /footprint/i, /verdict/i, /order[- ]block/i, /chaos|chaotic/i, /\bProphet\b/, /\bGMI\b/, /three .*cycles/i, /system guard/i, /higher-timeframe filter/i, /mitigation/i, /high-quality/i, /supply|demand/i]) assert.doesNotMatch(samples, gone);
-  for (const term of ["Return dispersion", "volume-delta state", "composite signal", "bullish volume-pivot zone", "zone filter", "confluence gate", "Confirmed entry signal", "divergence state", "management state"]) assert.ok(samples.toLowerCase().includes(term.toLowerCase()), term);
+  for (const term of ["Return dispersion", "volume-delta state", "composite signal", "bullish volume-pivot zone", "zone filter", "confluence gate", "Confirmed signal", "divergence state", "management state"]) assert.ok(samples.toLowerCase().includes(term.toLowerCase()), term);
   // Every manifest the glossary covers exists, and the ids are unchanged.
   for (const id of Object.keys(METRIC_GLOSSARY)) assert.ok(MANIFESTS.some((m) => m.id === id), id);
+});
+
+// Owner 2026-12-15 (decision 7, "Ganti label tanpa kata itu"): the public page's filter drops a sentence that carries an
+// order word or a price-like number, so nothing this rename adds may carry one. The filter itself is not changed.
+test("MG-5 no agent name, metric label, vocabulary term or v3 reading sentence matches the public filter (ORDER_WORDING, PRICE_LIKE)", async () => {
+  const { ORDER_WORDING, PRICE_LIKE } = await import("../src/public-projection.mjs");
+  const hits = (s) => [ORDER_WORDING.exec(s)?.[0], PRICE_LIKE.exec(s)?.[0]].filter(Boolean);
+  for (const m of MANIFESTS) assert.deepEqual(hits(m.name), [], `name of ${m.id}: ${m.name}`);
+  for (const [id, list] of Object.entries(METRIC_GLOSSARY)) for (const x of list) assert.deepEqual(hits(x.label), [], `label ${id}.${x.field}: ${x.label}`);
+  for (const v of COUNCIL_VOCABULARY) assert.deepEqual(hits(v.term), [], v.term);
+  assert.equal(MANIFESTS.find((m) => m.id === "trade_management").name, "Confluence & Setup Readiness");
+  assert.deepEqual(["buy_confirmed", "buy_trade_ready", "bull_target"].map((f) => Object.values(METRIC_GLOSSARY).flat().find((x) => x.fields.includes(f)).label), ["Confirmed signal", "Zone setup ready", "Opposing zone edge (long / short)"]);
+  // The filter is the one the public page uses, unchanged: it still refuses the words.
+  for (const w of ["entry", "target", "stop", "order", "plan", "lot"]) assert.match(w, ORDER_WORDING);
+  // The reading sentences: every text literal of hud-reading.mjs with its interpolations blanked. The ones listed are
+  // older sentences that state a real level or use the word for the thing itself; the rule is for what v3 adds.
+  const src = read("src/hud-reading.mjs").replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
+  const kept = [];
+  for (const m of src.matchAll(/(["`])((?:\\.|(?!\1).)*)\1/g)) {
+    const s = m[2].replace(/\$\{[^}]*\}/g, " x ");
+    if (s.length > 12 && /\s/.test(s) && hits(s).length) kept.push(s);
+  }
+  assert.deepEqual(kept, [], "a reading sentence carries an order word or a price-like number");
+  // And the rendered sentences of representative snapshots without real price fields.
+  const lines = [
+    ["prophet", { buy_confirmed: true, buy_high_quality: true, prophet_dir: 1, d_enc: -3, structure_subtype: 2, t_enc: 1, gate_status: "BUY_CONFIRMED", cycle_intensity: 3, kww_zscore: 1.2, hurst: 0.62, efficiency_ratio: 0.6, volume_ratio: 1.4, oscillator_fast: 0.2, oscillator_slow: 0.1 }],
+    ["trade_management", { prophet_dir: 1, gmi_dir: 1, conflict: false, gate: 2, cycle_intensity: 3, kww_zscore: 0.4, ob_filter_status: "BULL OB PASS", active_bull_ob: 2, active_bear_ob: 1, buy_trade_ready: true }],
+    ["kinetic_engine", { theta: 12, omega: 1, alpha: 0.1, entropy: 0.4, is_chaos: false }],
+    ["aegis_footprint", { d_enc: 1, footprint_status: "BULL ABSORPTION", in_bull_order_block: true, in_bear_order_block: false, volume_veto: true }],
+    ["tactical_muscles", { pct_rank: 95 }],
+    ["decision_matrix", { verdict: 3, gate: 2, branch: "fabio_m2_buy", is_chaos: true, conflict: false }],
+    ["macro_aether", { weighted_global_z: 0.4, alignment_code: 1, z_by_timeframe: { H1: 0.2 }, global_hurst: 0.7, macro_cycle: "risk_off", macro_shift: "reversal_due", macro_shift_bars_4h: 4, asset_gravity: "neutral", oil_rsi: 50, consolidation_gravity: "balanced", consolidation_gravity_pct: 1, kinetic_spread_pct: 0.3, q_gravity: "pull_down", q_gravity_pct: -20, smr_phase: "mark_up", smri: 80 }],
+    ["r37_funnel", { buy_confirmed: true, buy_high_quality: true, gate_status: "BUY_CONFIRMED", buy_candidate: true, buy_price_confirm: true, buy_structure_confirm: true, buy_volume_pass: true, sell_volume_pass: true }],
+    ["playbook_execution", { htf_state: 1, mtf_state: 1, ltf_state: 2, ext_state: 2 }],
+    ["grid_bot_protocol", { cshi_viability: 55, deploy_status: "optimal_on" }]
+  ].flatMap(([id, fields]) => readHud(id, { fields }).lines.map((l) => [id, l.text]));
+  assert.ok(lines.length > 30);
+  for (const [id, text] of lines) assert.deepEqual(hits(text), [], `${id}: ${text}`);
 });

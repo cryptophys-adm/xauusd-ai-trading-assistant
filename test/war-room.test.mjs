@@ -509,7 +509,7 @@ test("a moderator that names agents by their ids is read with their names; a fou
   const o = { stance: "WAIT", bias: "NEUTRAL", confidence: 0.6, summary: "The room waits: trade_management sees no ready setup.", reasons: ["kinetic_engine reads an orderly regime.", "No entry is confirmed.", "Volatility is normal.", "A fourth reason."], dissent: [] };
   const r = validateConclusion(o, "WAIT", ["trade_management", "kinetic_engine", "risk"]);
   assert.equal(r.valid, true, JSON.stringify(r.errors));
-  assert.match(o.summary, /Confluence & Entry Readiness sees no ready setup/);
+  assert.match(o.summary, /Confluence & Setup Readiness sees no ready setup/);
   assert.equal(o.reasons.length, 3);
   assert.match(o.reasons[0], /^Trend Slope & Dispersion reads/);
   assert.equal(agentIdsToNames({ summary: "per h1.decision_field" }, ["risk"]).summary, "per h1.decision_field", "other code-like text is untouched (and still rejected)");

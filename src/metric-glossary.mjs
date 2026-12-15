@@ -5,7 +5,8 @@
 //   { field, fields, label, computes, formerly, source }
 //   field     the display key ("buy_confirmed / sell_confirmed" for a pair);
 //   fields    the snapshot field names the entry covers (unchanged: the wire format and the parity map keep them);
-//   label     the standard term shown in the UI and used in the reading sentences;
+//   label     the standard term shown in the UI and used in the reading sentences; it carries no word the public page's
+//             filter refuses (owner 2026-12-15, decision 7: ORDER_WORDING and PRICE_LIKE of src/public-projection.mjs);
 //   computes  one sentence: what the code computes (the full formula and file:line are in `source`);
 //   formerly  the term the readings used before 2026-12-15, or null when it did not change;
 //   source    the indicator and the dictionary that traces it (docs/metrics/*.md).
@@ -27,8 +28,8 @@ const BUILTIN = "TradingView built-in ta.supertrend(3, 10) (docs/metrics/PROPHET
 const e = (fields, label, computes, formerly, source) => Object.freeze({ field: fields.join(" / "), fields: Object.freeze(fields), label, computes, formerly, source });
 
 // Entries shared by more than one agent.
-const CONFIRMED = e(["buy_confirmed", "sell_confirmed"], "Confirmed entry signal", "The first bar inside a 3-bar window that has a breakout candle, a fresh divergence state and relative volume at its threshold.", "Prophet's signal / the funnel confirmed", PROPHET);
-const HIGH_QUALITY = e(["buy_high_quality", "sell_high_quality"], "Confirmed + volume and depth filter", "A confirmed entry signal with relative volume at 1.0 or more and the window's z-score beyond 0.618.", "the high-quality filter", PROPHET);
+const CONFIRMED = e(["buy_confirmed", "sell_confirmed"], "Confirmed signal", "The first bar inside a 3-bar window that has a breakout candle, a fresh divergence state and relative volume at its threshold.", "Prophet's signal / the funnel confirmed", PROPHET);
+const HIGH_QUALITY = e(["buy_high_quality", "sell_high_quality"], "Confirmed + volume and depth filter", "A confirmed signal with relative volume at 1.0 or more and the window's z-score beyond 0.618.", "the high-quality filter", PROPHET);
 const SIGNAL_WINDOW = e(["gate_status"], "Signal window state", "The state of the confirmation window: no setup, waiting for the price, divergence-state or volume test, or confirmed.", "the setup gate", PROPHET);
 const ALIGNMENT = e(["cycle_intensity"], "Range-position alignment (13/34/55)", "+3 or -3 when the close is on the same side of the midpoint of its 13-, 34- and 55-bar high-low ranges, otherwise mixed; the common state in a directional move, not a strength measure.", "the three Prophet cycles", PROPHET);
 const Z_SCORE = e(["kww_zscore"], "Price z-score (KWW-weighted, 50)", "The z-score of the close against a stretched-exponential (KWW) weighted mean and deviation of the last 50 bars.", "the price z-score", PROPHET);
@@ -56,7 +57,7 @@ const AGENT_METRICS = {
     e(["structure_subtype"], "Breakout quality", "The class of the bar that resolved the divergence, from its wick and volume: a confirmed breakout or breakdown, or a suspect one (a rejection wick or no volume expansion).", "bull trap / bear trap / true breakout", PROPHET),
     e(["t_enc"], "Management state code", "A first-match rule code from the divergence state, the oscillator level, Hurst, the z-score, the efficiency ratio and relative volume; code 5 is a chart-timeframe test (Hurst above 0.60 with the z-score at least 1.0 from the mean), not a higher-timeframe one.", "the momentum and trade-management state", PROPHET),
     SIGNAL_WINDOW, ALIGNMENT, Z_SCORE,
-    e(["hurst"], "Hurst exponent (R/S, 100 bars)", "A single-window rescaled-range estimate on 100 log returns; it reads about 0.52 on a random walk, so only values above 0.60 are read as persistent and below 0.45 as anti-persistent.", "the Hurst exponent (strong trend / weak trend)", PROPHET),
+    e(["hurst"], "Hurst exponent (R/S estimate)", "A single-window rescaled-range estimate on 100 log returns; it reads about 0.52 on a random walk, so only values above 0.60 are read as persistent and below 0.45 as anti-persistent.", "the Hurst exponent (strong trend / weak trend)", PROPHET),
     e(["efficiency_ratio"], "Efficiency Ratio (Kaufman, 14)", "Kaufman's efficiency ratio over 14 bars: net move divided by the sum of absolute one-bar moves.", null, PROPHET),
     e(["volume_ratio"], "Relative volume (RVOL 20, capped 2x)", "The bar's volume over the previous bar's 20-bar average volume, capped at 2.", "volume against its 20-bar average", PROPHET),
     e(["oscillator_fast", "oscillator_slow"], "Composite stochastic: fast line / signal line", "Efficiency-ratio-weighted Hull blends (6/12 and 13/26) of a volume-weighted composite %K over 13, 34 and 55 bars.", "the fast and slow oscillator", PROPHET)
@@ -67,7 +68,7 @@ const AGENT_METRICS = {
     CONFLICT, GATE, ALIGNMENT, Z_SCORE,
     e(["ob_filter_status"], "Zone filter", "Whether the best eligible volume-pivot zone on the side of the range-position alignment scores 55 or more.", "the order-block filter", PROPHET),
     e(["active_bull_ob", "active_bear_ob"], "Active bullish / bearish volume-pivot zones", "The count of live volume-pivot zones per side.", "active bullish / bearish order blocks", PROPHET),
-    e(["buy_trade_ready", "sell_trade_ready"], "Zone limit-entry ready", "Alignment, a qualified zone, a target and a reward-to-risk of 2 or more on that side.", "trade-ready on the order-block rules", PROPHET)
+    e(["buy_trade_ready", "sell_trade_ready"], "Zone setup ready", "Alignment, a qualified zone, a target and a reward-to-risk of 2 or more on that side.", "trade-ready on the order-block rules", PROPHET)
   ],
   interstellar_eyes: [
     e(["camarilla"], "Camarilla levels", "The Camarilla H3 to H6 and L3 to L6 levels of each timeframe, from its previous bar's high, low and close.", null, GMI),
@@ -109,7 +110,7 @@ const AGENT_METRICS = {
     e(["active_bull", "active_bear"], "Active bullish / bearish volume-pivot zones", "The count of live volume-pivot zones per side.", "active bullish / bearish order blocks", PROPHET),
     e(["bull_top", "bull_bottom"], "Best bullish volume-pivot zone", "The top and bottom of the best eligible bullish zone: half of a volume-pivot candle, capped at 3 ATR; not an ICT order block.", "the best bullish order block", PROPHET),
     e(["bear_top", "bear_bottom"], "Best bearish volume-pivot zone", "The top and bottom of the best eligible bearish zone: half of a volume-pivot candle, capped at 3 ATR; not an ICT order block.", "the best bearish order block", PROPHET),
-    e(["bull_target", "bear_target"], "Opposite-zone target", "For longs the bottom edge of the top-scored bearish zone above price; for shorts the top edge of the top-scored bullish zone below it.", "the next opposite block", PROPHET),
+    e(["bull_target", "bear_target"], "Opposing zone edge (long / short)", "For longs the bottom edge of the top-scored bearish zone above price; for shorts the top edge of the top-scored bullish zone below it.", "the next opposite block", PROPHET),
     e(["filter_status"], "Zone filter", "Whether the best eligible volume-pivot zone on the side of the range-position alignment scores 55 or more.", "the order-block filter", PROPHET),
     CLOSE, ZONE_TOUCH, LEVEL_RETEST
   ],

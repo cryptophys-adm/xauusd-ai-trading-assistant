@@ -30,8 +30,8 @@
       },
       {
         "id": "trade_management",
-        "name": "Confluence & Entry Readiness",
-        "role": "the Confluence & Entry Readiness HUD reading of the room's chart"
+        "name": "Confluence & Setup Readiness",
+        "role": "the Confluence & Setup Readiness HUD reading of the room's chart"
       }
     ],
     "calls": 11,

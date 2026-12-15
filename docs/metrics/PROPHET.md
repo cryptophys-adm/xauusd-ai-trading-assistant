@@ -596,7 +596,7 @@ Proposed display name for the group: "Supertrend (ATR 10, x3)".
 | `buy_trade_ready` / `sell_trade_ready` | trade_management | alignment + no context conflict + zone score + target + R:R >= 2 | Zone limit-entry ready | mild |
 | `bull_top` / `bull_bottom` | order_blocks | bounds of the top-scored eligible bullish zone (only at intensity +3) | Demand zone (best-ranked) | yes ("order block") |
 | `bear_top` / `bear_bottom` | order_blocks | same for bearish (only at intensity -3) | Supply zone (best-ranked) | yes |
-| `bull_target` / `bear_target` | order_blocks | edge of the top-scored opposing zone beyond price | Long / short target (opposing zone edge) | yes |
+| `bull_target` / `bear_target` | order_blocks | edge of the top-scored opposing zone beyond price | Opposing zone edge (long / short) | yes |
 | `in_bull_order_block` / `in_bear_order_block` | order_blocks | bar range overlaps a live GMI zone | Touching demand / supply zone | mild |
 | `in_bull_mitigation` / `in_bear_mitigation` | order_blocks | bar touches a broken high-volume candle band with flipped role | At flipped high-volume zone | yes |
 | `direction`, `line`, `flipped`, `bars_since_flip`, `distance_atr`, `factor`, `atr_period` | supertrend | standard Supertrend, hl2, ATR 10, x3 | Supertrend (ATR 10, x3) | no |

@@ -25,14 +25,25 @@ Ids and stored field names are listed only to show what each new label maps to.
    Volume-Pivot Zones". This replaces the first proposal for those two rows.
 6. **The room name check keeps the former names.** For a seat with a former name, the check that stops an agent naming
    another seat uses the former name and the id; a new generic name is flagged only in the explicit form
-   "<name> agent / desk / seat", so ordinary analysis ("with the volume profile above its POC") stays valid.
+   "<name> agent / desk / seat", so ordinary analysis ("with the volume profile above its POC") stays valid. The
+   compliance check `data_scope` keeps the former names in the same way.
+7. **No label with a word the public page refuses ("Ganti label tanpa kata itu").** The public War Room page drops a
+   sentence that carries an order word or a price-like number (`ORDER_WORDING` and `PRICE_LIKE` in
+   `src/public-projection.mjs`); the filter is not changed. So no agent name, metric label or reading sentence this
+   rename adds carries one: `trade_management` is "Confluence & Setup Readiness", `buy_/sell_confirmed` is "Confirmed
+   signal", `buy_/sell_trade_ready` is "Zone setup ready", the zone targets are "Opposing zone edge (long / short)", and
+   `hurst` is "Hurst exponent (R/S estimate)" (the window, 100 bars, is in its description: a 3-digit number reads as a
+   price). A sentence that already used such a word for the thing itself is left as it was.
+8. **The platform follows ("Keduanya ikut sekarang").** `organism.json`'s `display_name` of the ten platform HUD agents
+   (`hud-*`) is the new name, and the HUD digest's subject and `hud_agent` field carry it; the platform ids do not
+   change. The Mizan witness's agent and label are not part of it (they are the council's evidence).
 
 ## 1. Agent display names
 
 | Id (unchanged) | Current name | Proposed name | Why |
 |---|---|---|---|
 | `prophet` | Prophet | Momentum & Divergence (Composite Stochastic) | A volume-weighted 13/34/55 stochastic, its divergences and four regime statistics; nothing is forecast |
-| `trade_management` | Trade Management | Confluence & Entry Readiness | Direction agreement, the confluence gate and zone entry readiness; no open position is managed |
+| `trade_management` | Trade Management | Confluence & Setup Readiness | Direction agreement, the confluence gate and zone setup readiness; no open position is managed |
 | `r37_funnel` (dismantled) | R37 Funnel | Signal Confirmation Gate | The stages of the R38 confirmation window |
 | `order_blocks` | Order Blocks | Volume-Pivot Zones | Zones from a volume-pivot candle, not ICT order blocks |
 | `supertrend` | Supertrend | Supertrend (ATR 10, x3) | Already standard |
@@ -57,7 +68,7 @@ Ids and stored field names are listed only to show what each new label maps to.
 | Field (unchanged) | What the code computes | Proposed label |
 |---|---|---|
 | `kww_zscore` | Stretched-exponential (KWW) weighted z-score of close, 50 bars | Price z-score (KWW-weighted, 50) |
-| `hurst` | Single-window rescaled-range estimate on 100 log returns | Hurst exponent (R/S, 100 bars) |
+| `hurst` | Single-window rescaled-range estimate on 100 log returns | Hurst exponent (R/S estimate) |
 | `efficiency_ratio` | Kaufman ER, n = 14 | Efficiency Ratio (Kaufman, 14) |
 | `volume_ratio` | min(2, V / SMA20(V)[1]) | Relative volume (RVOL 20, capped 2x) |
 | `oscillator_fast` / `oscillator_slow` | ER-weighted HMA blends (6/12 and 13/26) of the composite %K | Composite stochastic: fast line / signal line |
@@ -66,12 +77,13 @@ Ids and stored field names are listed only to show what each new label maps to.
 | `d_enc` | Divergence (+1 / -1) then its resolution (-3 bullish, +3 bearish) | Divergence state |
 | `structure_subtype` | Breakout class from wick and volume on the break bar | Breakout quality |
 | `t_enc` | First-match rule code | Management state code |
-| `buy_/sell_confirmed` | First bar in a 3-bar window with breakout candle + divergence state + RVOL | Confirmed entry signal |
+| `buy_/sell_confirmed` | First bar in a 3-bar window with breakout candle + divergence state + RVOL | Confirmed signal |
 | `buy_/sell_high_quality` | Confirmed + RVOL >= 1.0 + window z beyond 0.618 | Confirmed + volume and depth filter |
 | `gate_status` | State of the confirmation window | Signal window state |
 | `gate`, `conflict` | Agreement of oscillator direction, composite signal and price versus value area | Confluence gate / conflict flag |
 | `ob_filter_status`, `active_bull_ob/bear_ob` | Best eligible zone scored >= 55, live zones per side | Zone filter / active bullish and bearish volume-pivot zones |
-| `buy_/sell_trade_ready` | Alignment + zone score + target + R:R >= 2 | Zone limit-entry ready |
+| `buy_/sell_trade_ready` | Alignment + zone score + target + R:R >= 2 | Zone setup ready |
+| `bull_target`, `bear_target` | Edge of the top-scored opposing zone beyond price | Opposing zone edge (long / short) |
 
 ### GMI-derived agents
 

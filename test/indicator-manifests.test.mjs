@@ -72,7 +72,8 @@ test("the registry: lifecycle from the H1 parity identity; parity, scorecards, s
 // MN1 (owner 2026-12-15, docs/METRIC_NAMING.md section 1: "Setuju semua usulan", "Lapisan tampilan").
 const RENAMED = {
   prophet: ["Prophet", "Momentum & Divergence (Composite Stochastic)"],
-  trade_management: ["Trade Management", "Confluence & Entry Readiness"],
+  // Owner 2026-12-15: no name with a word the public filter refuses ("Entry"), so "Setup Readiness".
+  trade_management: ["Trade Management", "Confluence & Setup Readiness"],
   r37_funnel: ["R37 Funnel", "Signal Confirmation Gate"],
   // Owner 2026-12-15: "Volume-Pivot Zones", not "Supply/Demand Zones" (Nexus has a "Supply & Demand" page for another source).
   order_blocks: ["Order Blocks", "Volume-Pivot Zones"],
@@ -160,4 +161,24 @@ test("MN1-3 GET /api/wiki/metrics: every manifest with its metrics and the counc
   // The route is a plain read of this payload.
   const index = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
   assert.match(index, /if \(url\.pathname === "\/api\/wiki\/metrics"\) \{[\s\S]{0,400}return dashboardJson\(\{ status: "ok", \.\.\.wikiMetrics\(\) \}\);/);
+});
+
+// Owner 2026-12-15 ("Keduanya ikut sekarang"): the platform's kernel agents show the same names.
+test("MN1-4 organism.json: each platform HUD agent's display_name is its manifest's name; ids and capabilities unchanged", async () => {
+  const { HUD_PLATFORM_IDS } = await import("../src/platform-reports.mjs");
+  const dna = JSON.parse(readFileSync(new URL("../organism.json", import.meta.url), "utf8"));
+  const agents = dna.organs.flatMap((o) => o.agents ?? []);
+  const byId = new Map(agents.map((a) => [a.id, a]));
+  assert.equal(Object.keys(HUD_PLATFORM_IDS).length, 10);
+  for (const [id, platformId] of Object.entries(HUD_PLATFORM_IDS)) {
+    const a = byId.get(platformId);
+    assert.ok(a, platformId);
+    assert.equal(a.display_name, manifestOf(id).name, `${platformId} follows ${id}`);
+    assert.deepEqual(a.capabilities, ["signals.observe", "reports.publish", "memory.recall", "memory.remember"], platformId);
+    assert.deepEqual([a.tier_max, a.voter], [1, false], platformId);
+  }
+  // The platform ids are the ones registered before the rename.
+  assert.deepEqual(Object.values(HUD_PLATFORM_IDS), ["hud-prophet", "hud-trade-management", "hud-interstellar-eyes", "hud-kinetic-engine-tva", "hud-fabio-amt-sensors", "hud-chronos-matrix", "hud-aegis-footprint-matrix", "hud-tactical-muscles", "hud-macro-aether-sensors", "hud-decision-matrix"]);
+  // The Mizan witness's agent keeps its name: its label is part of the council's evidence, which this change does not touch.
+  assert.equal(byId.get("hud-mizan-oracle").display_name, "Mizan Oracle");
 });

@@ -21,7 +21,9 @@
 // name / formerly (MN1, owner 2026-12-15, docs/METRIC_NAMING.md section 1): `name` is the display name in standard quant
 //            terms; `formerly` is the Pine HUD name it replaced (null when unchanged), which the Wiki lists and which
 //            still resolves a stored message or a rebuttal target that carries it. Display only: the id, kind, rooms,
-//            identities and family of every agent are unchanged, so scores and stored rows keep their keys.
+//            identities and family of every agent are unchanged, so scores and stored rows keep their keys. No name
+//            carries a word the public page's filter refuses (owner 2026-12-15: "Ganti label tanpa kata itu"; ORDER_WORDING
+//            and PRICE_LIKE of src/public-projection.mjs), so "Setup Readiness", never "Entry Readiness".
 
 export const MANIFEST_VERSION = "cryptophys.indicator-manifest.v1";
 
@@ -46,7 +48,7 @@ export const MANIFESTS = Object.freeze([
   // on 2026-12-15, the HUD name kept as `formerly`).
   m({ id: "r37_funnel", kind: "hud", name: "Signal Confirmation Gate", formerly: "R37 Funnel", family: "structure", source: { indicator: "Prophet R38", pine: R38, section: "funnel_table" }, reference: "pine_ssot", hud_identity: "prophet_hud", dismantled: { on: "2026-11-11", why: "owner: dismantle sekarang; 15m War Room 2026-11-08..11: NEUTRAL in 87-97 % of about 190 openings, never a BUY or SELL" }, rooms: [] }),
   m({ id: "prophet", kind: "hud", name: "Momentum & Divergence (Composite Stochastic)", formerly: "Prophet", family: "structure", source: { indicator: "Prophet R38", pine: R38, section: "hud" }, reference: "pine_ssot", hud_identity: "prophet_hud", rooms: ALL_ROOMS }),
-  m({ id: "trade_management", kind: "hud", name: "Confluence & Entry Readiness", formerly: "Trade Management", family: "execution", source: { indicator: "Prophet R38", pine: R38, section: "trade_management_hud" }, reference: "pine_ssot", rooms: ALL_ROOMS }),
+  m({ id: "trade_management", kind: "hud", name: "Confluence & Setup Readiness", formerly: "Trade Management", family: "execution", source: { indicator: "Prophet R38", pine: R38, section: "trade_management_hud" }, reference: "pine_ssot", rooms: ALL_ROOMS }),
   m({ id: "interstellar_eyes", kind: "hud", name: "Camarilla Levels (Multi-Timeframe)", formerly: "The Interstellar Eyes", family: "levels", source: { indicator: "GMI v12.70", pine: GMI, section: "hud_main col 0" }, rooms: ALL_ROOMS }),
   m({ id: "kinetic_engine", kind: "hud", name: "Trend Slope & Dispersion", formerly: "Kinetic Engine (TVA)", family: "trend", source: { indicator: "GMI v12.70", pine: GMI, section: "hud_main col 7" }, rooms: ALL_ROOMS }),
   m({ id: "fabio_amt", kind: "hud", name: "Volume Profile (POC / Value Area)", formerly: "Fabio AMT Sensors", family: "volume", source: { indicator: "GMI v12.70", pine: GMI, section: "hud_main col 9" }, rooms: ALL_ROOMS }),

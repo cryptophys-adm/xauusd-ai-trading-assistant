@@ -2927,7 +2927,7 @@
         },
         {
           "id": "trade_management",
-          "name": "Confluence & Entry Readiness",
+          "name": "Confluence & Setup Readiness",
           "family": "execution",
           "n": 1925,
           "decisive": 1829,
@@ -3176,7 +3176,7 @@
         },
         {
           "id": "trade_management",
-          "name": "Confluence & Entry Readiness",
+          "name": "Confluence & Setup Readiness",
           "family": "execution",
           "n": 472,
           "decisive": 451,

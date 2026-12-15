@@ -22,7 +22,9 @@ import { TRADE_MANAGEMENT } from "./webhook-interpretation.mjs";
 import { HUD_MANIFESTS } from "./indicator-manifests.mjs";
 
 // v3 (MN1, owner 2026-12-15, docs/METRIC_NAMING.md): the sentences use standard quant terms (section 2) and say what the
-// code computes (section 3, items 1 to 9). Field names, ids and the calibration tiers are unchanged.
+// code computes (section 3, items 1 to 9). Field names, ids and the calibration tiers are unchanged. A sentence added by
+// v3 carries no word the public page's filter refuses (decision 7: ORDER_WORDING of src/public-projection.mjs, and no
+// 3-digit number that reads as a price), so "setup", never "entry"; test/metric-glossary.test.mjs MG-5 checks it.
 export const HUD_READING_VERSION = "cryptophys.hud-reading.v3";
 
 /**
@@ -39,7 +41,7 @@ export function hudAgentsIn(room) {
   return HUD_MANIFESTS.filter((x) => x.rooms.includes(room)).map((x) => x.id);
 }
 
-// The signal window of the confirmed entry signal (gate_status).
+// The signal window of the confirmed signal (gate_status).
 const R38_GATE = {
   NO_ACTIVE_SETUP: "no buy or sell setup is active",
   BUY_CONFIRMED: "the buy setup is confirmed",
@@ -195,20 +197,23 @@ export function readHud(agentId, hud = {}) {
       break;
     }
     case "prophet": {
-      // The confirmed entry signal and the momentum direction come from the same snapshot (hud-store passes them in) and
+      // The confirmed signal and the momentum direction come from the same snapshot (hud-store passes them in) and
       // are alert fields, so each is verified by parity on its own.
       if (typeof f.buy_confirmed === "boolean" || typeof f.sell_confirmed === "boolean") {
         const buy = f.buy_confirmed === true, sell = f.sell_confirmed === true;
-        add(buy ? `Confirmed entry signal: a confirmed BUY on this closed candle${f.buy_high_quality ? " that also passed the volume and depth filter" : ""}.`
-          : sell ? `Confirmed entry signal: a confirmed SELL on this closed candle${f.sell_high_quality ? " that also passed the volume and depth filter" : ""}.`
-            : "Confirmed entry signal: no buy or sell confirmation on this closed candle.",
+        add(buy ? `Confirmed signal: a confirmed BUY on this closed candle${f.buy_high_quality ? " that also passed the volume and depth filter" : ""}.`
+          : sell ? `Confirmed signal: a confirmed SELL on this closed candle${f.sell_high_quality ? " that also passed the volume and depth filter" : ""}.`
+            : "Confirmed signal: no buy or sell confirmation on this closed candle.",
         buy ? ["buy_confirmed"] : sell ? ["sell_confirmed"] : ["buy_confirmed", "sell_confirmed"]);
       }
       if (isNum(f.prophet_dir)) {
         add(f.prophet_dir ? `The momentum direction is ${dir(f.prophet_dir)}: the composite stochastic's sign, with no divergence against it.` : "The momentum direction is neutral: the composite stochastic is flat, or a divergence contradicts its sign.", ["prophet_dir"]);
       }
       add(`The divergence state shows ${divergenceState(f.d_enc, f.structure_subtype)}.`, ["d_enc", "structure_subtype"]);
+      // A code the indicator does not assign (2 and -2 were decoded until MN1; item 2) reads as "not reported", as the
+      // alert reading does (webhook-interpretation.mjs), so the field's line stays and stays verifiable.
       if (TRADE_MANAGEMENT[f.t_enc]) add(`The management state is ${TRADE_MANAGEMENT[f.t_enc]}.`, ["t_enc"]);
+      else if (isNum(f.t_enc)) add("The management state is not reported: its code is not one the indicator assigns.", ["t_enc"]);
       // The signal window of the same snapshot, with the range-position alignment, in one line.
       if (R38_GATE[f.gate_status]) {
         const risk = f.t_enc === 4 ? "; the management state calls for cutting longs, as the divergence resolved bearish" : f.t_enc === 3 ? "; a reversal is being watched" : "";
@@ -216,7 +221,7 @@ export function readHud(agentId, hud = {}) {
       } else add(`On the range-position alignment, ${alignment(f.cycle_intensity)}.`);
       const parts = [];
       if (isNum(f.kww_zscore)) parts.push(`the price z-score (KWW-weighted, 50 bars) is ${fixed(f.kww_zscore)}`);
-      if (isNum(f.hurst)) parts.push(`the Hurst exponent (R/S, 100 bars) is ${fixed(f.hurst)} (${hurstLabel(f.hurst, 0.6)})`);
+      if (isNum(f.hurst)) parts.push(`the Hurst exponent (rescaled-range estimate) is ${fixed(f.hurst)} (${hurstLabel(f.hurst, 0.6)})`);
       if (isNum(f.efficiency_ratio)) parts.push(`the efficiency ratio (Kaufman, 14) is ${fixed(f.efficiency_ratio)} (${f.efficiency_ratio > 0.5 ? "efficient, directional movement" : "noisy movement"})`);
       if (isNum(f.volume_ratio)) parts.push(`relative volume is ${fixed(f.volume_ratio)} times its 20-bar average (capped at 2)`);
       if (parts.length) add(`Regime statistics: ${parts.join("; ")}.`);
@@ -228,10 +233,10 @@ export function readHud(agentId, hud = {}) {
         add(`The momentum direction is ${dir(f.prophet_dir)} and the composite signal's direction is ${dir(f.gmi_dir)}${f.conflict ? ", and the conflict flag is set" : ""}.`, ["prophet_dir", "gmi_dir", "conflict"]);
       }
       if (CONFLUENCE_GATE[f.gate] !== undefined) add(`The confluence gate reports that ${CONFLUENCE_GATE[f.gate]}.`, ["gate"]);
-      add(`For entry readiness, ${alignment(f.cycle_intensity)}${isNum(f.kww_zscore) ? ` and the price z-score is ${fixed(f.kww_zscore)}` : ""}.`);
+      add(`For setup readiness, ${alignment(f.cycle_intensity)}${isNum(f.kww_zscore) ? ` and the price z-score is ${fixed(f.kww_zscore)}` : ""}.`);
       if (OB_FILTER[f.ob_filter_status]) add(`The zone filter says ${OB_FILTER[f.ob_filter_status]}.`);
       if (isNum(f.active_bull_ob) && isNum(f.active_bear_ob)) add(`There are ${f.active_bull_ob} active bullish and ${f.active_bear_ob} active bearish volume-pivot zones.`);
-      add(f.buy_trade_ready ? "A long zone limit entry is ready on the zone rules." : f.sell_trade_ready ? "A short zone limit entry is ready on the zone rules." : "No zone limit entry is ready on the zone rules.");
+      add(f.buy_trade_ready ? "A long zone setup is ready on the zone rules." : f.sell_trade_ready ? "A short zone setup is ready on the zone rules." : "No zone setup is ready on the zone rules.");
       break;
     }
     case "interstellar_eyes": {
@@ -309,7 +314,7 @@ export function readHud(agentId, hud = {}) {
       break;
     }
     case "tactical_muscles": {
-      if (isNum(f.pct_rank)) add(`The momentum percentile rank (a PPO's 200-bar rank) is ${f.pct_rank}, ${f.pct_rank >= 90 ? "an overbought extreme" : f.pct_rank <= 10 ? "an oversold extreme" : "away from the extremes"}.`);
+      if (isNum(f.pct_rank)) add(`The momentum percentile rank (a PPO's rolling percentile rank) is ${f.pct_rank}, ${f.pct_rank >= 90 ? "an overbought extreme" : f.pct_rank <= 10 ? "an oversold extreme" : "away from the extremes"}.`);
       break;
     }
     case "macro_aether": {
@@ -320,7 +325,7 @@ export function readHud(agentId, hud = {}) {
       }
       const z = f.z_by_timeframe && typeof f.z_by_timeframe === "object" ? Object.entries(f.z_by_timeframe).filter(([, v]) => isNum(v)) : [];
       if (z.length) add(`Per timeframe the z-scores are ${z.map(([k, v]) => `${{ M15: "15-minute", H1: "1-hour", H4: "4-hour", D1: "daily", W1: "weekly" }[k] ?? k} ${fixed(v)}`).join(", ")}.`);
-      if (isNum(f.global_hurst)) add(`The multi-timeframe Hurst estimate (R/S, 50 bars) is ${fixed(f.global_hurst)}, ${hurstLabel(f.global_hurst, 0.65)}.`);
+      if (isNum(f.global_hurst)) add(`The multi-timeframe Hurst estimate (rescaled-range, 50 bars) is ${fixed(f.global_hurst)}, ${hurstLabel(f.global_hurst, 0.65)}.`);
       // Item 7: "risk_on" is "neither rate of change above zero" (flat counts), over 14 bars of this chart.
       if (f.macro_cycle) add(`The dollar and stablecoin momentum filter (the 14-bar rate of change, on this chart's bars, of the 4-hour dollar index and USDT market cap) reads ${f.macro_cycle === "risk_on" ? "neither rising (falling or flat), which favours gold" : "at least one rising, a headwind for gold"}.`);
       if (f.macro_shift) {
@@ -330,10 +335,10 @@ export function readHud(agentId, hud = {}) {
       if (f.asset_gravity && isNum(f.oil_rsi)) add(`WTI oil has an RSI(14) of ${fixed(f.oil_rsi, 1)} on this timeframe, so the WTI momentum bias reads ${{ bias_price_down: "a bias for gold to fall", bias_price_up: "a bias for gold to rise", neutral: "neutral" }[f.asset_gravity]}.`);
       if (f.consolidation_gravity && isNum(f.consolidation_gravity_pct)) add(`The volume-profile skew is ${{ bullish_pull: "upward (more volume above price)", bearish_pull: "downward (more volume below price)", balanced: "balanced" }[f.consolidation_gravity]} (${f.consolidation_gravity_pct > 0 ? "+" : ""}${fixed(f.consolidation_gravity_pct, 1)}%).`);
       // Item 8: the percent's base is the lower band, not price.
-      if (isNum(f.kinetic_spread)) add(`The volatility band (plus and minus 1.618 sigma, 50 bars) is ${fixed(f.kinetic_spread, 2)} wide${isNum(f.kinetic_spread_pct) ? `, ${fixed(f.kinetic_spread_pct, 2)}% of its lower band` : ""}.`);
+      if (isNum(f.kinetic_spread)) add(`The volatility band (around the weighted mean, 50 bars) is ${fixed(f.kinetic_spread, 2)} wide${isNum(f.kinetic_spread_pct) ? `, ${fixed(f.kinetic_spread_pct, 2)}% of its lower band` : ""}.`);
       // Item 8: the imbalance is scaled by 0.618, so it runs from -61.8 to +61.8.
       if (f.q_gravity) add(`The unfilled fair-value-gap imbalance leans ${{ pull_up: "up (more unfilled gap mass above price)", pull_down: "down (more unfilled gap mass below price)", balanced: "neither way" }[f.q_gravity]}${isNum(f.q_gravity_pct) ? ` (${fixed(f.q_gravity_pct, 1)} on a scale that tops out at 61.8)` : ""}.`);
-      if (f.smr_phase && isNum(f.smri)) add(`The filled fair-value-gap flow index is ${fixed(f.smri, 1)}% of its 500-bar range, ${{ mark_up: "its upper phase", mark_down: "its lower phase", equilibrium: "mid-range" }[f.smr_phase]}.`);
+      if (f.smr_phase && isNum(f.smri)) add(`The filled fair-value-gap flow index is ${fixed(f.smri, 1)}% of its long-window range, ${{ mark_up: "its upper phase", mark_down: "its lower phase", equilibrium: "mid-range" }[f.smr_phase]}.`);
       break;
     }
     case "gabfx_price_action": {

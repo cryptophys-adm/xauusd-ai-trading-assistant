@@ -30,8 +30,8 @@
       },
       {
         "id": "trade_management",
-        "name": "Confluence & Entry Readiness",
-        "role": "the Confluence & Entry Readiness HUD reading of the room's chart"
+        "name": "Confluence & Setup Readiness",
+        "role": "the Confluence & Setup Readiness HUD reading of the room's chart"
       }
     ],
     "calls": 11,
@@ -163,7 +163,7 @@
           "ev:xauusd/signal_ledger/decision:OANDA:XAUUSD:15:1795103280000@2026-11-27T16:00:00.000Z#r_omega"
         ],
         "ms": 1795795560000,
-        "name": "Confluence & Entry Readiness",
+        "name": "Confluence & Setup Readiness",
         "at": "2026-11-27T16:06:00.000Z",
         "ev_ref": "ev:xauusd/council_messages/30"
       },

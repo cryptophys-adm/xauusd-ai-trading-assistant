@@ -93,18 +93,18 @@ test("the momentum agent reads its signal window and the range-position alignmen
   for (const r of [bull, mixed, risk]) for (const l of r.lines) assert.deepEqual(naturalLanguageErrors(l.text), [], l.text);
 });
 
-test("the momentum agent reads as one indicator: the confirmed entry signal, the momentum direction, the divergence state, management, the signal window (owner decision 2026-11-06)", () => {
+test("the momentum agent reads as one indicator: the confirmed signal, the momentum direction, the divergence state, management, the signal window (owner decision 2026-11-06)", () => {
   const fields = { buy_confirmed: false, sell_confirmed: false, prophet_dir: 1, d_enc: -1, structure_subtype: 0, t_enc: 3, cycle_intensity: 3, gate_status: "BUY_WAIT_PRICE" };
   const r = readHud("prophet", { fields, verified: ["buy_confirmed", "sell_confirmed", "prophet_dir", "d_enc", "structure_subtype", "t_enc"] });
   const texts = r.lines.map(l => l.text);
-  assert.equal(texts[0], "Confirmed entry signal: no buy or sell confirmation on this closed candle.");
+  assert.equal(texts[0], "Confirmed signal: no buy or sell confirmation on this closed candle.");
   assert.equal(texts[1], "The momentum direction is bullish: the composite stochastic's sign, with no divergence against it.");
   assert.equal(texts[2], "The divergence state shows a bearish divergence.");
   assert.equal(texts[3], "The management state is a possible reversal.");
   assert.equal(r.lines.slice(0, 4).every(l => l.verified), true, "signal, direction, structure and management are alert fields");
   assert.ok(texts.some(t => /^Signal window: a buy setup is waiting for price confirmation, and price is above the midpoint of its 13-, 34- and 55-bar ranges; a reversal is being watched\.$/.test(t)));
   const sell = readHud("prophet", { fields: { ...fields, sell_confirmed: true, sell_high_quality: true, prophet_dir: 0 } });
-  assert.equal(sell.lines[0].text, "Confirmed entry signal: a confirmed SELL on this closed candle that also passed the volume and depth filter.");
+  assert.equal(sell.lines[0].text, "Confirmed signal: a confirmed SELL on this closed candle that also passed the volume and depth filter.");
   assert.equal(sell.lines[1].text, "The momentum direction is neutral: the composite stochastic is flat, or a divergence contradicts its sign.");
   for (const t of [...texts, ...sell.lines.map(l => l.text)]) assert.deepEqual(naturalLanguageErrors(t), [], t);
 });
@@ -179,13 +179,17 @@ test("MN1 corrections 1 to 9: each reading states the code's own condition", asy
   // 2. t_enc 2 and -2 are never assigned in R38: no decoded sentence for them.
   assert.equal(TRADE_MANAGEMENT[2], undefined);
   assert.equal(TRADE_MANAGEMENT["-2"], undefined);
-  assert.doesNotMatch(text("prophet", { d_enc: 0, t_enc: 2 }), /management state/);
+  // A code the indicator does not assign reads as "not reported" (as the alert reading does), on a verifiable line.
+  assert.match(text("prophet", { d_enc: 0, t_enc: 2 }), /The management state is not reported: its code is not one the indicator assigns\./);
+  assert.doesNotMatch(text("prophet", { d_enc: 0, t_enc: 2 }), /overbought|take-profit/);
+  assert.deepEqual(readHud("prophet", { fields: { d_enc: 0, structure_subtype: 0, t_enc: 2 }, verified: ["d_enc", "structure_subtype", "t_enc"] }).lines.filter((l) => l.verified).length, 2, "the divergence and management lines stay verifiable (preview-e2e counts them)");
+  assert.doesNotMatch(text("prophet", { d_enc: 0 }), /management state/, "no code, no line");
   assert.deepEqual(Object.keys(TRADE_MANAGEMENT).sort(), ["-1", "-6", "0", "1", "3", "4", "5", "6"]);
   // 3. Hurst: the band a random walk reads in (about 0.52) is never called a trend, on the chart or across timeframes.
-  assert.match(text("prophet", { hurst: 0.52 }), /Hurst exponent \(R\/S, 100 bars\) is 0\.52 \(near what a random walk reads, so no persistence either way\)/);
+  assert.match(text("prophet", { hurst: 0.52 }), /Hurst exponent \(rescaled-range estimate\) is 0\.52 \(near what a random walk reads, so no persistence either way\)/);
   assert.match(text("prophet", { hurst: 0.61 }), /0\.61 \(persistent, a trending regime\)/);
   assert.match(text("prophet", { hurst: 0.44 }), /0\.44 \(anti-persistent, a mean-reverting regime\)/);
-  assert.match(text("macro_aether", { global_hurst: 0.55 }), /multi-timeframe Hurst estimate \(R\/S, 50 bars\) is 0\.55, near what a random walk reads/);
+  assert.match(text("macro_aether", { global_hurst: 0.55 }), /multi-timeframe Hurst estimate \(rescaled-range, 50 bars\) is 0\.55, near what a random walk reads/);
   assert.match(text("macro_aether", { global_hurst: 0.66 }), /0\.66, persistent, a trending regime/);
   assert.doesNotMatch(text("macro_aether", { global_hurst: 0.55 }), /macro regime|persistent, trending/);
   // 4. cycle_intensity: the range position, with no "all three cycles agree" strength claim.

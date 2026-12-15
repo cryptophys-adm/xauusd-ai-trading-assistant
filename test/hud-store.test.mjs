@@ -113,7 +113,7 @@ test("the momentum reading gets the signal window of the same snapshot (computed
   assert.ok(h.readings.prophet.lines.some(l => l.text === "Signal window: a sell setup is waiting for price confirmation, and price is below the midpoint of its 13-, 34- and 55-bar ranges."));
 });
 
-test("the momentum reading takes the confirmed entry signal and the momentum direction from the same snapshot, verified against the approved record", async () => {
+test("the momentum reading takes the confirmed signal and the momentum direction from the same snapshot, verified against the approved record", async () => {
   const huds = {
     prophet: { fields: { d_enc: 0, structure_subtype: 0, t_enc: 0, cycle_intensity: 1 }, parity: { d_enc: "prophet_r38.d_enc" } },
     r37_funnel: { fields: { buy_confirmed: true, sell_confirmed: false, buy_high_quality: false, gate_status: "BUY_CONFIRMED" }, parity: { buy_confirmed: "prophet_r38.buy_confirmed", sell_confirmed: "prophet_r38.sell_confirmed" } },
@@ -124,7 +124,7 @@ test("the momentum reading takes the confirmed entry signal and the momentum dir
   await env.WEBHOOK_BUFFER.put("localcalc:" + key + ":gmi", JSON.stringify({ values: { comparable: { gmi_v12_70: { prophet_dir: 1 } } } }));
   const lines = (await hudReadings(env, snapshot({ huds }))).readings.prophet.lines;
   assert.deepEqual(lines.slice(0, 2).map(l => [l.text, l.verified]), [
-    ["Confirmed entry signal: a confirmed BUY on this closed candle.", true],
+    ["Confirmed signal: a confirmed BUY on this closed candle.", true],
     ["The momentum direction is bullish: the composite stochastic's sign, with no divergence against it.", true]
   ]);
 });
