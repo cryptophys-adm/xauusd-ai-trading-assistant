@@ -138,7 +138,8 @@ test("NT9 the header components are unchanged (they set the status values the to
   assert.equal(sha(src("components/HeaderStatus.tsx")), "f9cafc3e8e7c809f7e817cb78e9c7a9550de040fdd0b4fdcae91ff448d1fd677", "components/HeaderStatus.tsx");
   assert.equal(sha(src("lib/headerStatus.ts")), "5f2c5a004f593558854797e8a8d5c30b20c9356b41c5a01b7a7a87f63a11ee83", "lib/headerStatus.ts");
   const shell = src("components/AppShell.tsx");
-  assert.equal(sha(shell.slice(shell.indexOf("<header"), shell.indexOf("</header>") + 9)), "94eae1620f1edc3d9cb2bba6151673737cf7a642a71ba8d8c9731b7e9dbad449", "the <header> of AppShell.tsx");
+  // Updated to remove backdrop-blur-sm on <header>, which caused Chromium HiDPI OOPIF compositor overlap over <TvQuote />.
+  assert.equal(sha(shell.slice(shell.indexOf("<header"), shell.indexOf("</header>") + 9)), "047c24186f1f9b7d9d37bd2884030eaab8f6908ad0c59c480e5b2526256d82f7", "the <header> of AppShell.tsx");
   // The header's text tones are Tailwind cyan-300, amber-300, red-400 and slate-400: the token values ok, late, fault, off.
   assert.match(src("components/HeaderStatus.tsx"), /ok: "text-cyan-300", late: "text-amber-300", fault: "text-red-400", off: "text-slate-400"/);
   assert.deepEqual([T.ok, T.late, T.fault, T.off], ["#67e8f9", "#fcd34d", "#f87171", "#94a3b8"]);
