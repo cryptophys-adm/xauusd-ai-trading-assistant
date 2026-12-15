@@ -1,7 +1,7 @@
 // COUNCIL_SUBSTITUTE_GATE_MODE (owner 2026-12-14: "Buat gate pengganti", relayed by the orchestrator): a substitute for the
 // council's confidence floor that does not read the model's own confidence. Since the moderator moved to gemma-4-26b
-// (#1024), the council reports 0.95 on every answer (23 of 23 on the preview), so the 0.40 floor in decide() can never
-// bind. It did not bind on gpt-oss either (0 of 1,238 directional answers below it since 12-01).
+// (#1024), the council reports 0.50 to 0.85 in production (0.95 on 23 of 23 preview answers), so the 0.40 floor in
+// decide() does not bind. It did not bind on gpt-oss either (0 of 1,238 directional answers below it since 12-01).
 //
 // The rule ("weak_evidence"): a council BUY or SELL is held when the witnesses barely back it on BOTH measures the quorum
 // already computes, independent of the model:

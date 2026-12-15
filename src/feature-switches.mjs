@@ -328,11 +328,11 @@ export const FEATURE_SWITCHES = Object.freeze([
   }),
   entry({
     // COUNCIL_SUBSTITUTE_GATE_MODE (src/substitute-gate.mjs; owner 2026-12-14 "Buat gate pengganti"): the confidence floor's
-    // substitute, read from the quorum, never from the model (the moderator reports 0.95 on every answer). Not an era switch (no
-    // ENGINE_CODE module reads it); "on" holds trades in every mode's replay, so it restarts the mode evidence
-    // (src/mode-shadow.mjs ruleVersionOf "+substitute_gate@1").
+    // substitute, read from the quorum, never from the model (the moderator's reported confidence is 0.50 to 0.85 in
+    // production, never under the floor). Not an era switch (no ENGINE_CODE module reads it); "on" holds trades in every
+    // mode's replay, so it restarts the mode evidence (src/mode-shadow.mjs ruleVersionOf "+substitute_gate@1").
     key: "COUNCIL_SUBSTITUTE_GATE_MODE", label: "Council substitute gate (weak evidence)", group: "plans", restarts_mode_evidence: true,
-    description: "Holds a council BUY or SELL that the signal sources barely back: the side's vote share below 70% and the weighted average score toward it below +10, read from the signal sources, never from the model's own confidence (the substitute for the 0.40 confidence floor, which the moderator's constant 0.95 never meets). record stamps decision.substitute_gate (the inputs, would_block and the reason; the model's raw confidence and an evidence confidence beside it) and changes nothing; on holds the side like the floor (check substitute_gate). Replay since 12-01 (the previous moderator's 131 traded calls): holds 21, 37% hit against 53% for those it passes.",
+    description: "Holds a council BUY or SELL that the signal sources barely back: the side's vote share below 70% and the weighted average score toward it below +10, read from the signal sources, never from the model's own confidence (the substitute for the 0.40 confidence floor, which does not bind: the moderator's reported confidence is 0.50 to 0.85 in production). record stamps decision.substitute_gate (the inputs, would_block and the reason; the model's raw confidence and an evidence confidence beside it) and changes nothing; on holds the side like the floor (check substitute_gate). Replay since 12-01 (the previous moderator's 131 traded calls): holds 21, 37% hit against 53% for those it passes.",
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
   }),
   entry({
