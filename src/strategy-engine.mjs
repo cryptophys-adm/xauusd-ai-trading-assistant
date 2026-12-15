@@ -727,43 +727,41 @@ export async function liveM5Inputs(env, { now = Date.now(), context = null } = {
 export async function loadStrategyInputs(env, { now = Date.now(), m5Context = null, closeMs = null } = {}) {
   const safe = async (fn) => { try { return await fn(); } catch { return null; } };
   const db = env.DB;
-  const [d1, h4, h1, m15, news, h1Snapshot, m15Snapshot, h4Snapshot, d1Snapshot, h1Bars, m15Bars, h4Bars, d1Bars, w1Bars, w1Snapshot] = await Promise.all([
-    safe(() => readTimeframeThread(db, "D1")), safe(() => readTimeframeThread(db, "H4")), safe(() => readTimeframeThread(db, "H1")),
-    safe(() => readWarRoom(db)), safe(() => readNewsDaily(db)),
+  const alCloseMs = Number.isFinite(closeMs) ? closeMs : closeAtOrBefore(now);
+  const familyModes = keyLevelFamiliesModes(env);
+  const [d1, h4, h1, m15, news, h1Snapshot, m15Snapshot, h4Snapshot, d1Snapshot, h1Bars, m15Bars, h4Bars, d1Bars, w1Bars, w1Snapshot,
+    alLevels, klsAl, live, m1Tech, m5Tech, brokerLiquidity, calEvents, releasesRes, patternCalibration] = await Promise.all([
+    safe(() => readTimeframeThread(db, "D1", { includeReputation: false })),
+    safe(() => readTimeframeThread(db, "H4", { includeReputation: false })),
+    safe(() => readTimeframeThread(db, "H1", { includeReputation: false })),
+    safe(() => readWarRoom(db, { includeReputation: false })),
+    safe(() => readNewsDaily(db)),
     safe(() => loadHudSnapshot(env, { timeframe: "60" })), safe(() => loadHudSnapshot(env, { timeframe: "15" })),
     safe(() => loadHudSnapshot(env, { timeframe: "240" })), safe(() => loadHudSnapshot(env, { timeframe: "1D" })),
     seriesCandles(env, "1h"), seriesCandles(env, "15m"), seriesCandles(env, "4h"), seriesCandles(env, "1D"), seriesCandles(env, "1W"),
     // ZF2: the weekly snapshot (hud:1W:latest), for the zone typing only; absent, the inputs are as before.
-    safe(() => loadHudSnapshot(env, { timeframe: "1W" }))
+    safe(() => loadHudSnapshot(env, { timeframe: "1W" })),
+    safe(() => readAlLevels(env, { closeMs: alCloseMs })),
+    safe(() => readKlsAl(env, { closeMs: alCloseMs })),
+    safe(() => liveM5Inputs(env, { now, context: m5Context })),
+    seriesCandles(env, "1m"),
+    seriesCandles(env, "5m"),
+    (familyModes.keyLevelFamiliesOff ?? []).includes(BROKER_LIQUIDITY_FAMILY) ? Promise.resolve(null) : safe(() => brokerLiquidityInputs(env, { now })),
+    gatedEvents(env, { now }).catch(() => []),
+    safe(() => recentReleases(env, { now })),
+    safe(() => readPatternCalibration(env))
   ]);
   // PR-RFC2b-SMC: the SMC OBs of the full feed series (before the 60-bar slices below), null while SMC_ZONE_AHEAD_MODE is off.
   const smcOb = smcObSafe(env, { "15": m15Bars, "60": h1Bars, "240": h4Bars, D: d1Bars }, now);
-  // AL_INTEGRATION levels (src/al-levels.mjs): the newest Algo Labs snapshot whose 5m bar closed at or before this 15m
-  // close (at most two 5m bars older; none: unavailable). One KV read; null while the surface is "off" (nothing read).
-  const alLevels = await safe(() => readAlLevels(env, { closeMs: Number.isFinite(closeMs) ? closeMs : closeAtOrBefore(now) }));
-  // KEY_LEVEL_SET record / algo_labs (src/kls-algo-labs.mjs): the same snapshot ring, its targets and zones for the Algo
-  // Labs TP1 at this close, by the same age rule; null under any other value (nothing read).
-  const klsAl = await safe(() => readKlsAl(env, { closeMs: Number.isFinite(closeMs) ? closeMs : closeAtOrBefore(now) }));
-  const live = await safe(() => liveM5Inputs(env, { now, context: m5Context }));
-  // The 5m series, read once and only for the ICT trigger or the MSS witness (neither reads it while off).
-  const m5Bars = ictSetupMode(env) !== "off" || mssWitnessMode(env) !== "off" ? await seriesCandles(env, "5m") : [];
-  // SW2 (orchestrator 2026-12-06, "one source"): the Technical card's harmonics and structure read the same windows as the
-  // Harmonics and SMC pages (1m 240, 5m 192, the rest 160 closed bars), always,
-  // whatever any switch says (never in slimInputs, so the stored inputs are unchanged). One 1m and one 5m read per decision,
-  // shared with the 1m PRZ (PR-H5), the ICT trigger and the MSS witness.
-  const [m1Tech, m5Tech] = await Promise.all([seriesCandles(env, "1m"), ictSetupMode(env) !== "off" || mssWitnessMode(env) !== "off" ? Promise.resolve(m5Bars) : seriesCandles(env, "5m")]);
+  // SW2: reuse the single 5m series read across Technical harmonics, ICT trigger, and MSS witness (MW-12 invariant).
+  const m5Bars = ictSetupMode(env) !== "off" || mssWitnessMode(env) !== "off" ? m5Tech : [];
   const technicalBars = { "1": m1Tech.slice(-240), "5": m5Tech.slice(-192), "15": m15Bars.slice(-160), "60": h1Bars.slice(-160), "240": h4Bars.slice(-160), D: d1Bars.slice(-160) };
-  const familyModes = keyLevelFamiliesModes(env);
-  // B18: lens B's levels on the feed's scale, only under rule 3's gates (the lens on and above its floor for the mode in
-  // force, a fresh state and a known feed basis) and with KEY_LEVEL_FAMILIES_OFF not naming the family; else absent.
-  const brokerLiquidity = (familyModes.keyLevelFamiliesOff ?? []).includes(BROKER_LIQUIDITY_FAMILY) ? null : await safe(() => brokerLiquidityInputs(env, { now }));
-  // PR-RFC2b: the harmonic PRZ scan and the microstructure readings, only while HARMONIC_PRZ_LEVEL_MODE is not "off".
-  const harmonicPrz = await safe(() => harmonicPrzInputs(env, { now, h1Bars, h4Bars, d1Bars, m15Bars, m15Snapshot }));
-  // PR-H2: the harmonic navigator's patterns (1H, 4H, daily, gated, with their T1/T2), only while HARMONIC_NAV_MODE is
-  // not "off"; absent, the inputs are as before.
-  const harmonicNav = await safe(async () => harmonicNavInputs(env, { now, h1Bars, h4Bars, d1Bars }));
-  // PR-H5: the 1m harmonic PRZ (the feed's closed 1m series, one KV read; the microstructure readings of harmonicPrz when
-  // present, else read once here), only while HARMONIC_1M_PRZ_MODE is not "off"; absent, the inputs are as before.
+  // Stage 2: run harmonic PRZ scan and navigator concurrently once OHLCV series have landed.
+  const [harmonicPrz, harmonicNav] = await Promise.all([
+    safe(() => harmonicPrzInputs(env, { now, h1Bars, h4Bars, d1Bars, m15Bars, m15Snapshot })),
+    safe(() => harmonicNavInputs(env, { now, h1Bars, h4Bars, d1Bars }))
+  ]);
+  // PR-H5: the 1m harmonic PRZ reuses m1Tech and harmonicPrz.micro when present.
   const harmonic1m = harmonic1mPrzMode(env) === "off" ? null : await safe(async () => harmonic1mInputs(env, {
     now, m1Bars: m1Tech,
     micro: harmonicPrz?.micro ?? await harmonicMicroInputs(env, { now, m15Bars, m15Snapshot })
@@ -790,11 +788,11 @@ export async function loadStrategyInputs(env, { now = Date.now(), m5Context = nu
     ...(mssWitnessMode(env) !== "off" ? { mssBars: { "5": m5Bars.slice(-160), "15": m15Bars.slice(-160), "60": h1Bars.slice(-160), "240": h4Bars.slice(-160), D: d1Bars.slice(-160) } } : {}),
     h1Chain: m15?.h1 ?? h1?.h1 ?? null,
     // The gated economic events around now (backlog 11.1); a missing calendar gives no caution.
-    calendar: { events: await gatedEvents(env, { now }).catch(() => []) },
+    calendar: { events: calEvents },
     // The released figures with a direction for gold: the events of the Projection Agent's event patterns.
-    releases: (await safe(() => recentReleases(env, { now }))) ?? [],
+    releases: releasesRes ?? [],
     // The chart patterns' calibration on gold (src/pattern-calibration.mjs), or null for the default weights.
-    patternCalibration: await safe(() => readPatternCalibration(env)),
+    patternCalibration,
     // The owner's switches the pure build reads (it never reads env for them).
     modes: { chartPatterns: chartPatternsMode(env), tp1KeyZone: tp1KeyZoneMode(env), entryZone: entryZoneMode(env), zoneTypes: keyLevelZoneTypesMode(env), ...zoneSourcesModes(env), ...sdLevelsModes(env), ...orbLevelsModes(env), ...familyModes,
       // KEY_LEVEL_SET, present only when it is not "all" (its default), so buildStrategy(inputs) without env reads it.
