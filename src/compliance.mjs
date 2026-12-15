@@ -22,11 +22,16 @@ export const CHECKS = Object.freeze(["order_wording", "stance_bias_conflict", "c
 const ORDER = /\b(?:buy|sell)\s+(?:limit|stop)\b|\b(?:place|placing|open|opening|enter|entering)\s+(?:an?\s+|the\s+)?(?:order|position)\b|\blot(?:s| size)?\b|\bposition siz(?:e|ing)\b|\b(?:stop[- ]loss|take[- ]profit)\s+(?:at|of|to)\b|\b(?:go|going)\s+(?:long|short)\s+at\b/i;
 const CALIBRATION = CALIBRATION_TALK;
 
-/** Distinctive indicator names of the HUD and indicator agents (generic names are left out). */
+/**
+ * Distinctive indicator names of the HUD and indicator agents (generic names are left out). Since the display names
+ * became standard quant terms (MN1, 2026-12-15: "Volume Profile", "Camarilla Levels", "Supertrend (ATR 10, x3)"), the
+ * check keeps the former HUD names: a standard term is a metric any agent may cite, so matching it as a substring would
+ * flag ordinary analysis. The list is the one this check used before the rename.
+ */
 const GENERIC = new Set(["prophet", "order_blocks", "trade_management"]);
 const SCOPE_NAMES = Object.freeze(MANIFESTS
   .filter((m) => (m.kind === "hud" || m.kind === "indicator") && !GENERIC.has(m.id))
-  .map((m) => ({ id: m.id, name: m.name.replace(/^The /, "").replace(/ \(.*\)$/, "").replace(/ Sensors$/, "") })));
+  .map((m) => ({ id: m.id, name: (m.formerly ?? m.name).replace(/^The /, "").replace(/ \(.*\)$/, "").replace(/ Sensors$/, "") })));
 const SCOPED_KINDS = new Set(["hud", "indicator"]);
 const kindOf = new Map(MANIFESTS.map((m) => [m.id, m.kind]));
 

@@ -59,7 +59,7 @@
         },
         {
           "id": "hud-prophet",
-          "display_name": "Prophet",
+          "display_name": "Momentum & Divergence (Composite Stochastic)",
           "capabilities": [
             "signals.observe",
             "reports.publish",
@@ -71,7 +71,7 @@
         },
         {
           "id": "hud-trade-management",
-          "display_name": "Trade Management",
+          "display_name": "Confluence & Setup Readiness",
           "capabilities": [
             "signals.observe",
             "reports.publish",
@@ -83,7 +83,7 @@
         },
         {
           "id": "hud-interstellar-eyes",
-          "display_name": "The Interstellar Eyes",
+          "display_name": "Camarilla Levels (Multi-Timeframe)",
           "capabilities": [
             "signals.observe",
             "reports.publish",
@@ -95,7 +95,7 @@
         },
         {
           "id": "hud-kinetic-engine-tva",
-          "display_name": "Kinetic Engine (TVA)",
+          "display_name": "Trend Slope & Dispersion",
           "capabilities": [
             "signals.observe",
             "reports.publish",
@@ -107,7 +107,7 @@
         },
         {
           "id": "hud-fabio-amt-sensors",
-          "display_name": "Fabio AMT Sensors",
+          "display_name": "Volume Profile (POC / Value Area)",
           "capabilities": [
             "signals.observe",
             "reports.publish",
@@ -119,7 +119,7 @@
         },
         {
           "id": "hud-chronos-matrix",
-          "display_name": "Chronos Matrix",
+          "display_name": "Sessions & Central Pivot Range",
           "capabilities": [
             "signals.observe",
             "reports.publish",
@@ -131,7 +131,7 @@
         },
         {
           "id": "hud-aegis-footprint-matrix",
-          "display_name": "Aegis Footprint Matrix",
+          "display_name": "Volume Delta & Volume-Pivot Zones",
           "capabilities": [
             "signals.observe",
             "reports.publish",
@@ -143,7 +143,7 @@
         },
         {
           "id": "hud-tactical-muscles",
-          "display_name": "Tactical Muscles",
+          "display_name": "Momentum Percentile (PPO Rank)",
           "capabilities": [
             "signals.observe",
             "reports.publish",
@@ -155,7 +155,7 @@
         },
         {
           "id": "hud-macro-aether-sensors",
-          "display_name": "Macro & Aether Sensors",
+          "display_name": "Multi-Timeframe Statistics & Cross-Asset Monitor",
           "capabilities": [
             "signals.observe",
             "reports.publish",
@@ -176,7 +176,7 @@
         },
         {
           "id": "hud-decision-matrix",
-          "display_name": "Decision Matrix",
+          "display_name": "Composite Signal & Confluence Filter",
           "capabilities": [
             "signals.observe",
             "reports.publish",

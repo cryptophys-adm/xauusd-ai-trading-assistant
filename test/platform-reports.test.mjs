@@ -215,7 +215,8 @@ test("T3. a heartbeat with the reading on every timeframe after 6 hours without 
   assert.equal(calls[0].input.body.event, "heartbeat");
   assert.deepEqual(calls[0].input.body.timeframes.map((t) => t.timeframe), ["15", "60", "240"]);
   assert.ok(calls[0].input.body.timeframes.every((t) => t.changed === false));
-  assert.match(calls[0].input.subject, /^Prophet reading: 15m WAIT\/.*1H WAIT\/bullish, 4H WAIT\/bearish/);
+  // The subject carries the display name (standard terms since MN1, 2026-12-15); the platform agent id stays hud-prophet.
+  assert.match(calls[0].input.subject, /^Momentum & Divergence \(Composite Stochastic\) reading: 15m WAIT\/.*1H WAIT\/bullish, 4H WAIT\/bearish/);
   await publishPlatformReports(env, { now: T0 + 30 * 60_000, readRoom, readTimeframes });
   assert.equal(hudCalls(AGENTS).length, 1, "the heartbeat moved the reference");
   await publishPlatformReports(env, { now: T0 + 15 * 60_000 + HUD_HEARTBEAT_MS, readRoom, readTimeframes });

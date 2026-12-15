@@ -143,7 +143,7 @@ test("a 4H War Room: every agent opens, the debate runs, the moderator concludes
   assert.equal(thread.conclusion.majority_bias, thread.conclusion.bias);
   assert.deepEqual(thread.openings.map((p) => p.id), ["h4", "technical", "risk", "kinetic_engine", "fabio_amt"]);
   assert.equal(thread.openings[0].name, "4H Desk");
-  assert.equal(thread.openings[3].name, "Kinetic Engine (TVA)");
+  assert.equal(thread.openings[3].name, "Trend Slope & Dispersion");
   assert.equal(thread.openings[3].calibration, "not yet calibrated");
   assert.deepEqual(thread.debate.map((d) => d.id), ["risk", "kinetic_engine"]);
   assert.ok(thread.debate[0].rebuts_names.length >= 1);
