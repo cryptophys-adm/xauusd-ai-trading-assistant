@@ -626,7 +626,7 @@ export async function runPendingTimeframeThreads(env, { now = Date.now(), clock 
  * `debate` field) and TLDR. With `candleKey`, the room of that bar (its latest session). With `runId`, that run;
  * with `rows`, the run's message rows already read (the decision cards rebuild them from the run document).
  */
-export async function readTimeframeThread(db, chart, { candleKey = null, env = null, runId = null, rows: docRows = null } = {}) {
+export async function readTimeframeThread(db, chart, { candleKey = null, env = null, runId = null, rows: docRows = null, includeReputation = true } = {}) {
   const spec = TF_THREAD_CHARTS[chart];
   if (!spec) return null;
   await ensureThreadSchema(db);
@@ -658,13 +658,14 @@ export async function readTimeframeThread(db, chart, { candleKey = null, env = n
   const c = rows.find((m) => m.step === "conclusion");
   // P7 (RFC §7): each agent's 30-day track record on this chart (with caution flags from the open
   // H1 stuck states in the 1H room), and the room's crowd line.
-  const rep = await roomReputationMap(env ?? { DB: db }, db, chart);
+  const needRep = includeReputation || (!c?.crowd && openings.some((o) => o.status === "ok"));
+  const rep = needRep ? await roomReputationMap(env ?? { DB: db }, db, chart) : null;
   let cautions = {};
-  if (chart === "H1") { try { cautions = stuckCautions(await listStuckStates(db, { limit: 20 })); } catch { cautions = {}; } }
+  if (includeReputation && chart === "H1") { try { cautions = stuckCautions(await listStuckStates(db, { limit: 20 })); } catch { cautions = {}; } }
   const ids = [...new Set([...(brief?.roster || []), "moderator"])];
   return {
-    reputation: roomReputation(ids, rep, cautions),
-    crowd: c?.crowd ?? (openings.some((o) => o.status === "ok") ? buildCrowdLine(finalEntries(openings, debate), rep, await crowdOptions(env ?? { DB: db }, chart)) : null),
+    reputation: rep ? roomReputation(ids, rep, cautions) : {},
+    crowd: c?.crowd ?? (openings.some((o) => o.status === "ok") ? buildCrowdLine(finalEntries(openings, debate), rep || {}, await crowdOptions(env ?? { DB: db }, chart)) : null),
     tf: chart, tab: spec.tab, bar_open: barOpenOf(run), reconvened: String(run).includes("#"), bar_close: brief?.bar_time ?? rows[0]?.bar_time ?? null, candle_key: brief?.candle_key ?? null,
     phase: c?.status === "ok" ? "closed" : debate.length ? "debate" : "opening",
     confirmations: brief?.confirmations ?? null, hud_snapshot: brief?.hud_snapshot ?? null, context: brief?.context ?? null,

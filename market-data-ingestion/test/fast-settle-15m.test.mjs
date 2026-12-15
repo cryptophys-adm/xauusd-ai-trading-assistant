@@ -35,15 +35,17 @@ async function seedSeriesAt(kv, nowSec) {
   }
 }
 
-test("shouldFastSettle15m triggers only in MT5 primary mode within 35s of a 15m close while the 15m boundary is unsettled", () => {
+test("shouldFastSettle15m triggers only in MT5 primary mode within 52s of a 15m close while the 15m boundary is unsettled", () => {
   const { shouldFastSettle15m } = internals;
   const at15m = Date.parse("2026-11-04T10:15:02.000Z");
+  const lateWindow = Date.parse("2026-11-04T10:15:50.000Z");
   const midBar = Date.parse("2026-11-04T10:17:02.000Z");
-  const pastWindow = Date.parse("2026-11-04T10:15:40.000Z");
+  const pastWindow = Date.parse("2026-11-04T10:15:55.000Z");
   const staleM5Key = `OANDA:XAUUSD:5:${Date.parse("2026-11-04T10:05:00.000Z")}`;
   const expectedM5Key = `OANDA:XAUUSD:5:${Date.parse("2026-11-04T10:10:00.000Z")}`;
 
   assert.equal(shouldFastSettle15m({ env: { FEED_PRIMARY: "mt5" }, nowMs: at15m, m5Status: "no_fresh_m5_close" }), true);
+  assert.equal(shouldFastSettle15m({ env: { FEED_PRIMARY: "mt5" }, nowMs: lateWindow, m5Status: "no_fresh_m5_close" }), true);
   assert.equal(shouldFastSettle15m({ env: { FEED_PRIMARY: "mt5" }, nowMs: at15m, m5Status: "already_published", m5CandleKey: staleM5Key }), true);
   assert.equal(shouldFastSettle15m({ env: { FEED_PRIMARY: "tradingview" }, nowMs: at15m, m5Status: "no_fresh_m5_close" }), false);
   assert.equal(shouldFastSettle15m({ env: { FEED_PRIMARY: "mt5" }, nowMs: at15m, m5Status: "published", m5CandleKey: expectedM5Key }), false);
@@ -52,7 +54,7 @@ test("shouldFastSettle15m triggers only in MT5 primary mode within 35s of a 15m 
   assert.equal(shouldFastSettle15m({ env: { FEED_PRIMARY: "mt5" }, nowMs: pastWindow, m5Status: "no_fresh_m5_close" }), false);
 });
 
-test("scheduled fast-settle retries quickly when broker M1 for the 15m close arrives after cron +1s", async (t) => {
+test("scheduled fast-settle skips empty polls without rebuilding and settles immediately when broker M1 arrives on 3rd check", async (t) => {
   const closeSec = Math.floor(Date.parse("2026-11-04T10:15:00.000Z") / 1000);
   t.mock.timers.enable({ apis: ["Date"], now: closeSec * 1000 + 2000 });
   const kv = new MemoryKV();
@@ -69,8 +71,8 @@ test("scheduled fast-settle retries quickly when broker M1 for the 15m close arr
     async corpusBars(req) {
       // Only count OANDA:XAUUSD MT5 primary calls (since_ms near closeSec), ignore macro/broker series with different since_ms.
       if (req?.prefer_feed) mt5Calls += 1;
-      // On retry, return the final 10:13 and 10:14 M1 bars so 10:10-10:15 closes immediately.
-      if (mt5Calls >= 2) {
+      // Call 1 (initial) and Call 2 (1st empty retry): empty; Call 3 (2nd retry): final 10:13 and 10:14 M1 bars arrive.
+      if (mt5Calls >= 3) {
         return {
           status: "ok",
           source: "broker_mt5",
@@ -104,7 +106,7 @@ test("scheduled fast-settle retries quickly when broker M1 for the 15m close arr
   await worker.scheduled({ cron: "* * * * *" }, env, { waitUntil: (p) => pending.push(p) });
   await Promise.all(pending);
 
-  assert.ok(mt5Calls >= 2, `expected fast-settle retry to re-query corpusBars (got ${mt5Calls})`);
+  assert.ok(mt5Calls >= 3, `expected fast-settle retry to re-query corpusBars across empty poll until M1 arrived (got ${mt5Calls})`);
   assert.equal(contexts.length, 1, "fast-settle forwards 15m m5Context immediately on retry");
   assert.equal(contexts[0].candle_time, "2026-11-04T10:15:00.000Z");
   assert.ok(posts.some((p) => p.timeframe === "15" && p.candle_time === "2026-11-04T10:00:00.000Z"));
