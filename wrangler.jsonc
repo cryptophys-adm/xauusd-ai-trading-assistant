@@ -118,6 +118,15 @@
     // decision.substitute_gate on every council BUY or SELL (would_block when the side's quorum share < 0.70 and its lean
     // < +0.10) and changes nothing; only the owner sets "on" (the gate then holds the side like the confidence floor).
     "COUNCIL_SUBSTITUTE_GATE_MODE": "record",
+    // DEBIAS_QUORUM_MODE (owner 2026-12-15: "Keduanya on sekarang", "Keduanya on tetap"; src/debias-quorum.mjs): off | record | on. on: signal
+    // sources that move together are discounted in the quorum, the council prompt gains the anti-bias sentence and the
+    // calibration anchor, decision.debias_audit is stamped, and the mode evidence restarts (+debias_quorum@1). Back to
+    // "record" or "off" in Feature switches.
+    "DEBIAS_QUORUM_MODE": "on",
+    // MODEL_BASELINE_REGULARIZED (owner 2026-12-15: "Keduanya on sekarang", "Keduanya on tetap"; src/model-baseline.mjs): off | on. on: the
+    // baseline model's next retrain prunes features with |r| above 0.92 and picks its ridge and shrinkage on a purged
+    // validation split; a model reaches the council only through its own promotion gate. "off" in Feature switches.
+    "MODEL_BASELINE_REGULARIZED": "on",
     // OUTCOME_SCORING_V4_MODE (owner 2026-12-13, src/outcome-scoring-v4.mjs): record scores v3's calls again in R, with
     // calibration and intervals, into outcome_scores_v4 (GET /api/scorecards/v4). Nothing else reads it; there is no "on".
     "OUTCOME_SCORING_V4_MODE": "record",
