@@ -215,7 +215,9 @@ function asText(value: unknown): string {
 
 import { m5ParityApproved, verifiedM5Reading, M5_VERIFIED_LABEL, M5_UNVERIFIED_LABEL } from "./m5-verification.mjs";
 import { TRUSTED_IDENTITIES } from "./trusted-identities.mjs";
-import { readCalibrationView, refreshCalibration } from "./confidence-calibration.mjs";
+import { readCalibrationView, refreshCalibration, calibrateFor } from "./confidence-calibration.mjs";
+import { RISK_KERNEL_VERSION, computeVarCvar, computeRiskThrottle, computeTcaSummary } from "./risk-kernel.mjs";
+import { debiasWeights, detectDecisionBiases, debiasStamp } from "./debias-quorum.mjs";
 import { readModelRouter, evaluateRouterRollback } from "./provider-router.mjs";
 import { storeHudSnapshot, loadHudSnapshot, hudReadings, approvedComparable, barsVerified } from "./hud-store.mjs";
 import { hudLevels, LEVEL_TIMEFRAMES } from "./hud-levels.mjs";
@@ -2801,6 +2803,86 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
     } catch (error) {
       console.error("confidence_calibration_read_failed", error instanceof Error ? error.message : String(error));
       return dashboardJson({ status: "error", error: "confidence_calibration_unavailable" }, 500);
+    }
+  }
+  if (url.pathname === "/api/risk-kernel") {
+    // Unified Institutional Risk Kernel & Realistic TCA summary (src/risk-kernel.mjs).
+    // Strictly read-only, non-PII, non-broker-credential summary (viewer-safe).
+    try {
+      const days = Math.min(90, Math.max(1, Number(url.searchParams.get("days") || "30") || 30));
+      const [calView, latest, ledger] = await Promise.all([
+        readCalibrationView(env).catch(() => null),
+        readLatestDecision(env).catch(() => null),
+        readLedger(env, { days }).catch(() => null)
+      ]);
+      const d = (latest && typeof latest === "object" ? latest : null) as Record<string, any> | null;
+      const calModels = ((calView as Record<string, any> | null)?.models ?? {}) as Record<string, any>;
+      const modelId = typeof d?.model === "string" ? d.model : Object.keys(calModels)[0] ?? null;
+      const cc = modelId && typeof d?.confidence === "number" ? calibrateFor(calView, modelId, d.confidence) : null;
+      const calModel = modelId ? calModels[modelId] ?? null : null;
+
+      let debiasSummary = d?.debias_audit ?? null;
+      if (!debiasSummary && Array.isArray(d?.witnesses)) {
+        const stats = debiasWeights(d.witnesses);
+        const biasFlags = detectDecisionBiases({
+          cards: d.witnesses,
+          quorumRaw: d.quorum ?? null,
+          debiasStats: stats,
+          calibration: cc ? { raw: cc.raw, shrunk: cc.shrunk ?? cc.calibrated } : null,
+          latencySec: typeof d.latency_seconds === "number" ? d.latency_seconds : null
+        });
+        debiasSummary = debiasStamp({ mode: "advisory", stats, quorumRaw: d.quorum ?? null, biasFlags });
+      }
+
+      const atr1h = typeof d?.strategy?.atr_h1 === "number" && Number.isFinite(d.strategy.atr_h1) ? d.strategy.atr_h1 : 15;
+      const refPx = typeof d?.strategy?.price === "number" && Number.isFinite(d.strategy.price) ? d.strategy.price : 3650;
+      const prob = typeof cc?.effective_confidence === "number" ? cc.effective_confidence : (typeof calModel?.win_rate === "number" ? calModel.win_rate : 0.40);
+      const tcaRealistic = (ledger as Record<string, any> | null)?.tca_realistic ?? computeTcaSummary([]);
+      const ledgerTp1 = (ledger as Record<string, any> | null)?.by_source?.decision?.tp1 ?? (ledger as Record<string, any> | null)?.all?.tp1 ?? null;
+      const payoffR = typeof d?.trade?.rrr?.tp1 === "number" && Number.isFinite(d.trade.rrr.tp1) ? d.trade.rrr.tp1 : 1.5;
+
+      return dashboardJson({
+        status: "ok",
+        version: RISK_KERNEL_VERSION,
+        generated_at: new Date().toISOString(),
+        calibration_health: {
+          mode: (calView as Record<string, any> | null)?.mode ?? "record",
+          active_model: modelId,
+          n: calModel?.n ?? 0,
+          win_rate: calModel?.win_rate ?? null,
+          mean_confidence: calModel?.mean_confidence ?? null,
+          ece_raw: calModel?.ece_raw ?? null,
+          ece_holdout: calModel?.ece_holdout ?? null,
+          ece_quantile_holdout: calModel?.ece_quantile_holdout ?? null,
+          brier_skill_holdout: calModel?.brier_skill_holdout ?? null,
+          applies: Boolean(calModel?.applies),
+          applies_adaptive: Boolean(calModel?.applies_adaptive),
+          decision_calibration: cc
+        },
+        debias_summary: debiasSummary,
+        risk_throttle: computeRiskThrottle({
+          calibratedProb: prob,
+          payoffR,
+          currentAtr: atr1h,
+          baselineAtr: 15
+        }),
+        tca_realistic: {
+          ...tcaRealistic,
+          ledger_reported_r: ledgerTp1?.total_r ?? null,
+          ledger_reported_pf: ledgerTp1?.profit_factor ?? null,
+          ledger_reported_trades: ledgerTp1?.trades ?? null
+        },
+        var_template_per_001_lot: computeVarCvar({
+          netLots: 0.01,
+          price: refPx,
+          equity: 1000,
+          atr1h,
+          horizonHours: 24
+        })
+      });
+    } catch (error) {
+      console.error("risk_kernel_failed", error instanceof Error ? error.message : String(error));
+      return dashboardJson({ status: "error", error: "risk_kernel_unavailable" }, 500);
     }
   }
   if (url.pathname === "/api/agents/inventory" || url.pathname === "/api/ai/logic") {

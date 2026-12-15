@@ -347,10 +347,73 @@ function SentimentInst({ e, news }: { e: any; news: any }) {
   );
 }
 
+function DebiasInst({ e, rk }: { e: any; rk: any }) {
+  const db = rk?.debias_summary ?? e?.debias_audit ?? null;
+  const ch = rk?.calibration_health ?? null;
+  const dc = ch?.decision_calibration ?? e?.confidence_calibration ?? null;
+  const flags: any[] = Array.isArray(db?.bias_flags) ? db.bias_flags : [];
+  const hasCrit = flags.some((f) => f.severity === "critical");
+  const hasWarn = flags.some((f) => f.severity === "warn");
+  const tone: LampTone = hasCrit ? "fault" : hasWarn ? "late" : db ? "ok" : "off";
+  const label = hasCrit ? "bias alert" : hasWarn ? "echo warn" : db ? "clear" : "unread";
+  const effConf = dc?.effective_confidence ?? dc?.shrunk ?? dc?.calibrated ?? null;
+  return (
+    <section className="relative flex min-h-[178px] min-w-0 flex-col gap-2 rounded-[14px] border border-white/9 bg-linear-to-b from-white/4 to-white/1 px-3.5 pt-3 pb-3.5"
+      data-quant-os="debias" aria-label="Debias & Calibration">
+      <h3 className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-semibold tracking-[0.14em] text-muted uppercase">
+        <span>Debias &amp; Calibration</span>
+        <span className="flex flex-wrap items-center gap-1.5 font-medium tracking-normal normal-case"><Lamp label={label} tone={tone} /></span>
+      </h3>
+      <Kv items={[
+        ["N_eff / Raw", db ? `${db.n_eff ?? 0} / ${db.n_raw ?? 0}` : "—"],
+        ["Redundancy", db?.redundancy_ratio != null ? `${Math.round(db.redundancy_ratio * 100)}%` : "—"],
+        ["Conf Raw → Eff", e?.confidence != null ? `${pct(e.confidence)} → ${effConf != null ? pct(effConf) : "—"}` : "—"],
+        ["Model WR (n)", ch?.n ? `${pct(ch.win_rate)} (n=${ch.n})` : "—"]
+      ]} />
+      <div className="mt-auto flex flex-wrap gap-1 pt-1">
+        {flags.length ? flags.slice(0, 3).map((f) => (
+          <span key={f.code} title={f.detail} className={clsx("mono rounded border px-1.5 py-0.5 text-[10px]",
+            f.severity === "critical" ? "border-fault-fill/40 bg-fault-fill/15 text-fault" : "border-late-fill/40 bg-late-fill/15 text-late")}>
+            {f.code}
+          </span>
+        )) : <span className="text-[11px] text-fg-2">No echo-chamber or overconfidence bias flagged.</span>}
+      </div>
+    </section>
+  );
+}
+
+function RiskKernelInst({ rk }: { rk: any }) {
+  const tca = rk?.tca_realistic ?? null;
+  const th = rk?.risk_throttle ?? null;
+  const v = rk?.var_template_per_001_lot ?? null;
+  const tone: LampTone = th?.state === "halted" ? "fault" : th?.state === "throttled" || (tca?.net_r != null && tca.net_r < 0) ? "late" : rk ? "ok" : "off";
+  const label = th?.state ? String(th.state) : "unread";
+  return (
+    <section className="relative flex min-h-[178px] min-w-0 flex-col gap-2 rounded-[14px] border border-white/9 bg-linear-to-b from-white/4 to-white/1 px-3.5 pt-3 pb-3.5"
+      data-quant-os="risk-kernel" aria-label="Risk Kernel & TCA">
+      <h3 className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-semibold tracking-[0.14em] text-muted uppercase">
+        <span>Risk Kernel &amp; TCA</span>
+        <span className="flex flex-wrap items-center gap-1.5 font-medium tracking-normal normal-case"><Lamp label={label} tone={tone} /></span>
+      </h3>
+      <Kv items={[
+        ["TCA Gross → Net", tca?.gross_r != null && tca?.net_r != null ? `${tca.gross_r}R → ${tca.net_r}R` : "—"],
+        ["Cost Drag / Trade", tca?.avg_cost_r_per_trade != null ? `${tca.avg_cost_r_per_trade}R` : "—"],
+        ["Kelly / DD Throttle", th ? `${th.multiplier ?? 1}x (${th.effective_risk_pct ?? 0}%)` : "—"],
+        ["24h 95% VaR (0.01)", v?.var_95_usd != null ? `$${v.var_95_usd} (CVaR $${v.cvar_95_usd})` : "—"]
+      ]} />
+      <div className="mt-auto pt-1 text-[11px] text-fg-2">
+        {th?.reason ? th.reason : "Realistic cost model (spread, 8-pt slip, $7 comm, swap)"}
+      </div>
+    </section>
+  );
+}
+
 // ── The cockpit ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export type CockpitProps = {
   e: any; s: any; news?: any; cal: any; levels: any; tm: TradingMode; role: Role; now: number;
+  /** Optional /api/risk-kernel snapshot for Debias & Risk Kernel cockpit cards. */
+  rk?: any;
   /** The chart (the page passes <PriceChart />, unchanged); a render check passes a placeholder. */
   chart?: ReactNode;
   /** A feature-switch payload held still for a render check; the page's rack reads its own. */
@@ -358,7 +421,7 @@ export type CockpitProps = {
 };
 
 /** Pure SSR-friendly view of War Room › Cockpit: the rail, the chart, the instruments. */
-export function WarRoomCockpitView({ e, s, news = null, cal, levels, tm, role, now, chart, fs }: CockpitProps) {
+export function WarRoomCockpitView({ e, s, news = null, cal, levels, tm, role, now, rk = null, chart, fs }: CockpitProps) {
   const next = nextEventOf(cal, now);
   const rail = railOf({ e, s, cal, next, cd: next ? countdown(Date.parse(next.time) - now) : null, now,
     mode: tm.mode || e?.trading_mode ? { mode: tm.mode, pinned: tm.pinned, auto: tm.sel ? tm.sel.auto === true : null } : null });
@@ -383,6 +446,10 @@ export function WarRoomCockpitView({ e, s, news = null, cal, levels, tm, role, n
         <div className="min-w-0" data-inst="session"><SessionClock compact /></div>
         <SentimentInst e={e} news={news} />
         <AlInst e={e} />
+      </div>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2" data-wr-quant-os>
+        <DebiasInst e={e} rk={rk} />
+        <RiskKernelInst rk={rk} />
       </div>
     </div>
   );

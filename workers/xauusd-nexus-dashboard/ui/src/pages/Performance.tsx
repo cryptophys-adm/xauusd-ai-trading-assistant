@@ -1383,6 +1383,19 @@ export default function Performance() {
                 } />
                 <RParticles dots={dots} counts={counts} unit={policy === "omega" ? "sized R" : "R"} />
               </div>
+              {l?.tca_realistic ? (
+                <div className="glass-inner mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 px-3.5 py-2.5 text-[11px]" data-perf-tca>
+                  <span className="font-semibold text-fg">Realistic TCA Parity <span className="mono font-normal text-muted">({l.tca_realistic.model_id ?? "realistic"})</span></span>
+                  <span className="mono text-fg-2">Gross → Net: <b className={rTone(l.tca_realistic.net_r) === "bull" ? "text-bull" : rTone(l.tca_realistic.net_r) === "bear" ? "text-bear" : "text-fg"}>{r(l.tca_realistic.gross_r)} → {r(l.tca_realistic.net_r)}</b></span>
+                  <span className="mono text-late">Drag: −{Number(l.tca_realistic.cost_drag_r ?? 0).toFixed(2)}R ({Number(l.tca_realistic.avg_cost_r_per_trade ?? 0).toFixed(3)}R/trade)</span>
+                  <span className="mono text-fg-2">PF: {l.tca_realistic.gross_pf ?? "—"} → <b className="text-fg">{l.tca_realistic.net_pf ?? "—"}</b></span>
+                  {l.tca_realistic.cost_decomposition_usd ? (
+                    <span className="mono text-muted">
+                      Spread ${Number(l.tca_realistic.cost_decomposition_usd.spread_usd ?? 0).toFixed(2)} · Slip ${Number(l.tca_realistic.cost_decomposition_usd.slippage_usd ?? 0).toFixed(2)} · Comm ${Number(l.tca_realistic.cost_decomposition_usd.commission_usd ?? 0).toFixed(2)} · Swap ${Number(l.tca_realistic.cost_decomposition_usd.swap_usd ?? 0).toFixed(2)}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
               <Rail chips={<>
                 <DrawerChip label="Equity" group="performance" icon={<TrendingUp className="h-3 w-3" />}>
                   <Panel title="Equity curve">

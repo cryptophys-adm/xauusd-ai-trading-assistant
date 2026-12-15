@@ -127,6 +127,8 @@ export default function PriceChart() {
     return () => window.clearInterval(t);
   }, []);
   const [head, setHead] = useState<{ last?: number; change?: number; pct?: number; basis?: string; closed?: string; error?: string }>({});
+  const [liveTick, setLiveTick] = useState<{ price: number; atMs: number } | null>(null);
+  const liveHeadAtRef = useRef(0);
 
   // Synchronize chart timeframe with active War Room tab unless unlinked by user.
   useEffect(() => {
@@ -225,18 +227,27 @@ export default function PriceChart() {
       lastValueVisible: false, priceLineVisible: false,
       priceFormat: { type: "price", precision: 2, minMove: 0.01 },
     });
-    zonesRef.current = new ZonesPrimitive();
+    zonesRef.current = new ZonesPrimitive("anchored");
     candles.current.attachPrimitive(zonesRef.current);
     entryRef.current = new ZonesPrimitive("anchored");
     candles.current.attachPrimitive(entryRef.current);
-    layerZonesRef.current = new ZonesPrimitive();
+    layerZonesRef.current = new ZonesPrimitive("anchored");
     candles.current.attachPrimitive(layerZonesRef.current);
     structureZonesRef.current = new ZonesPrimitive("anchored");
     candles.current.attachPrimitive(structureZonesRef.current);
     structureRef.current = new LinesPrimitive((x: number) => x.toFixed(2));
     candles.current.attachPrimitive(structureRef.current);
     for (const [key, s] of Object.entries(LINE_STYLE) as [LineKey, (typeof LINE_STYLE)[LineKey]][]) {
-      lines.current[key] = c.addLineSeries({ color: s.color, lineWidth: s.width, lineStyle: s.style, title: s.title, priceLineVisible: false, lastValueVisible: Boolean(s.title), crosshairMarkerVisible: false });
+      lines.current[key] = c.addLineSeries({
+        color: s.color,
+        lineWidth: s.width,
+        lineStyle: s.style,
+        title: s.title,
+        priceLineVisible: false,
+        lastValueVisible: Boolean(s.title),
+        crosshairMarkerVisible: false,
+        autoscaleInfoProvider: () => null
+      });
     }
     volume.current = c.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "vol" });
     c.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
@@ -302,6 +313,7 @@ export default function PriceChart() {
     let fit = true;
     provRef.current = [];
     readOkAt.current = null;
+    setLiveTick(null);
     ivRef.current = TF_INTERVAL_S[tf] ?? 0;
     const load = async () => {
       try {
@@ -353,12 +365,18 @@ export default function PriceChart() {
         if (r) chart.current?.timeScale().setVisibleLogicalRange(r);
         headLine(s, last);
       }
+      setLiveTick(null);
       return false;
     }
     provRef.current = next;
     const f = next[next.length - 1];
     s.update({ time: f.time as UTCTimestamp, open: f.open, high: f.high, low: f.low, close: f.close });
     headLine(s, f);
+    const nowMs = localNow();
+    if (nowMs - liveHeadAtRef.current >= 1000) {
+      liveHeadAtRef.current = nowMs;
+      setLiveTick({ price: f.close, atMs: t?.at_ms ?? nowMs });
+    }
     return true;
   });
 
@@ -470,10 +488,25 @@ export default function PriceChart() {
     : (showZones && layers.bands && layers.volume && layers.vwap && layers.liquidity && layers.session && layers.structure && layers.fib === "on")
     ? "full"
     : null;
+  const displayPrice = liveTick?.price ?? head.last;
+  const priceGap = liveTick?.price != null && head.last != null ? liveTick.price - head.last : null;
+  const tfShort = TFS.find(([k]) => k === tf)?.[1] ?? tf;
   return (
     <Panel
-      title={<span className="flex items-baseline gap-3 normal-case tracking-normal"><span className="text-[13px] font-semibold text-slate-100">XAUUSD</span>
-        {head.last != null && <span className="mono text-[20px] font-bold text-white">{head.last.toFixed(2)}</span>}
+      title={<span className="flex flex-wrap items-baseline gap-2.5 normal-case tracking-normal"><span className="text-[13px] font-semibold text-slate-100">XAUUSD</span>
+        {displayPrice != null && <span className="mono text-[20px] font-bold text-white">{displayPrice.toFixed(2)}</span>}
+        {displayPrice != null && (
+          <span className={clsx("mono rounded px-1.5 py-0.5 text-[10px] font-semibold",
+            liveTick ? "border border-cyan-400/40 bg-cyan-400/10 text-cyan-200" : "border border-amber-400/30 bg-amber-400/10 text-amber-300")}
+            title={liveTick ? "Synchronized live feed tick" : `Showing last closed ${tfShort} bar`}>
+            {liveTick ? "LIVE" : `CLOSED ${tfShort}`}
+          </span>
+        )}
+        {priceGap != null && Math.abs(priceGap) >= 2 && (
+          <span className="mono text-[10.5px] text-amber-300" title={`Live tick vs last closed ${tfShort} bar`}>
+            Δ {priceGap >= 0 ? "+" : ""}{priceGap.toFixed(2)}
+          </span>
+        )}
         {head.change != null && <span className={clsx("mono text-[12px]", up ? "text-bull" : "text-bear")}>{up ? "▲ +" : "▼ "}{head.change.toFixed(2)} ({up ? "+" : ""}{head.pct?.toFixed(2)}%)</span>}</span>}
       icon={<CandlestickChart className="h-4 w-4 text-amber-300" />}
       right={
@@ -494,7 +527,7 @@ export default function PriceChart() {
           </div>
         </div>
       }>
-      <div className="mb-2 flex items-center gap-1 overflow-x-auto no-scrollbar pb-1 text-nowrap" aria-label="Chart layers">
+      <div className="mb-2 flex flex-wrap items-center gap-1 pb-1" aria-label="Chart layers">
         <div className="mr-1 flex shrink-0 items-center gap-1 border-r border-white/10 pr-2">
           <span className="text-[11px] font-medium text-muted">Preset</span>
           <button type="button" onClick={() => applyPreset("clean")} title="Candlesticks only: clear all indicator overlays" className={clsx("rounded-sm px-1.5 py-0.5 text-[10px] font-medium transition", activePreset === "clean" ? "border border-cyan-400/40 bg-cyan-400/20 text-cyan-200" : "text-slate-400 hover:bg-white/5 hover:text-white")}>Clean</button>

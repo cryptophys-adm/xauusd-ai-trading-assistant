@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Crosshair, Grid3x3, ListChecks, Puzzle, Scale, Shapes } from "lucide-react";
 import { Cockpit, DrawerChip, Rail, Readout, type Status } from "../components/Cockpit";
 import { ArmGauge, Constellation } from "../components/StrategyConstellation";
@@ -318,12 +318,20 @@ export default function Strategy() {
   const latest = s?.latest ?? null, learning = pl?.learning ?? null, wf = learning?.walk_forward ?? null, advice = pl?.latest?.advice ?? null, plan = pl?.latest?.plan ?? null;
   const verdict = VERDICT[wf?.verdict ?? "collecting"] ?? VERDICT.collecting;
   const loading = agentsPoll.loading && !s;
+  const [waitTimedOut, setWaitTimedOut] = useState(false);
+  useEffect(() => {
+    if (s || phaseOf(agentsPoll) === "error") { setWaitTimedOut(false); return; }
+    const t = window.setTimeout(() => setWaitTimedOut(true), 8000);
+    return () => window.clearTimeout(t);
+  }, [s, agentsPoll]);
   const stars = constellation(agents);
   const counts = registryCounts(agents);
   const chosen = latest?.stance && latest.stance !== "WAIT" ? latest.chosen ?? null : null;
   const armOn = !!arm && !arm.error && arm.mode !== "off";
   const status: Status = phaseOf(agentsPoll) === "error" ? { code: "NO READ", tone: "fault", why: "The strategy agents read failed; the last good read is kept." }
+    : !s && waitTimedOut ? { code: "TIMEOUT", tone: "late", why: "The strategy registry took >8s to respond. Check System Health or Data Feeds." }
     : !s ? { code: "LOADING", tone: "off", why: "Reading the registry." }
+    : !agents.length ? { code: "EMPTY", tone: "late", why: "Registry returned 0 strategy agents. Plan-learning may not have run yet." }
     : { code: s.agent_policy?.mode ? `POLICY ${String(s.agent_policy.mode).toUpperCase()}` : "LIVE", tone: "ok", why: `Agent policy ${s.agent_policy?.mode ?? "—"}: the policy Aether tunes moves agents between live and suspended (AGENT_POLICY_MODE).` };
   const drawers = (
     <>

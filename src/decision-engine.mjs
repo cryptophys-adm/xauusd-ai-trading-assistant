@@ -66,6 +66,7 @@ import { quorumDiscountMode, withQuorumDiscount, quorumDiscountStamp } from "./q
 import { substituteGateMode, substituteGate, SUBSTITUTE_GATE_CHECK } from "./substitute-gate.mjs";
 import { councilWouldSkip } from "./would-skip.mjs";
 import { storeCouncilEvidence } from "./council-evidence-store.mjs";
+import { debiasQuorumMode, debiasWeights, detectDecisionBiases, debiasStamp } from "./debias-quorum.mjs";
 import { marketStructure } from "./market-structure.mjs";
 import { pineAtr } from "./prophet-r37-oscillator.mjs";
 import { learnedBlock, learnedKnowledgeEnabled } from "./learned-knowledge.mjs";
@@ -1122,7 +1123,7 @@ export const COUNCIL_AGENT = "council";
  * Pure: the council's messages. `learned` is the bundled learned notes' block for the council (Aether A9,
  * owner 2026-11-13: "strengthen autonomous learning & knowledge looping"), or null.
  */
-export function councilMessages(evidence, { learned = null } = {}) {
+export function councilMessages(evidence, { learned = null, antiBias = false } = {}) {
   const doctrineSnippet = (evidence?.context?.doctrine ? `\n\n${evidence.context.doctrine}` : "") + (learned ? `\n\n${learned}` : "");
   const system = [
     "You are the AI Decision Council of the XAUUSD system: the ONE decision for the trader, made at the close of each 15-minute bar.",
@@ -1146,6 +1147,7 @@ export function councilMessages(evidence, { learned = null } = {}) {
     // Track A PR 9: only while a session window is open (the evidence carries session_range).
     ...(evidence?.session_range ? [SESSION_RANGE_PROMPT] : []),
     ...(evidence?.context?.model ? ["context.model is the platform's own model, trained on this system's past decisions and connected only after it beat the base rate on decisions it had not seen: long_target_first and short_target_first are its chances for each side against their base rates. Weigh it like a witness; it never overrides the guardrails or the levels."] : []),
+    ...(antiBias || evidence?.context?.calibration_anchor ? ["Anti-bias discipline: treat confidence strictly as empirical win probability anchored toward recent realized win rates rather than narrative conviction, discount overlapping timeframe or indicator echoes that share the same underlying price impulse, and state at least one concrete premortem invalidation failure mode in risks before returning BUY or SELL."] : []),
     "Return only the JSON object."
   ].join(" ") + doctrineSnippet;
   return [
@@ -1806,8 +1808,13 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
   const alMode = witnesses?.cards ? "off" : alWitnessMode(env);
   const alRead = alMode !== "off" ? (loaded?.al_witness ?? null) : null;
   const alCard = alRead ? alWitnessCard(alRead) : null;
-  const cards = alMode === "on" && alCard ? withAlWitness(cardsW, alCard) : cardsW;
-  const quorum = witnesses?.quorum ?? quorumOf(cards, { now, analytics });
+  const cardsPreDebias = alMode === "on" && alCard ? withAlWitness(cardsW, alCard) : cardsW;
+  const debiasMode = witnesses?.cards ? "off" : debiasQuorumMode(env);
+  const debiasStats = debiasMode !== "off" ? debiasWeights(cardsPreDebias) : null;
+  const quorumRawPreDebias = debiasMode !== "off" ? (witnesses?.quorum ?? quorumOf(cardsPreDebias, { now, analytics })) : null;
+  const quorumDebiased = debiasStats ? quorumOf(debiasStats.cards, { now, analytics }) : null;
+  const cards = debiasMode === "on" && debiasStats ? debiasStats.cards : cardsPreDebias;
+  const quorum = witnesses?.quorum ?? (debiasMode === "on" && quorumDebiased ? quorumDebiased : quorumRawPreDebias ?? quorumOf(cards, { now, analytics }));
   // QUORUM_DISCOUNT_MODE record and on: the quorum without and with the discounts (the decision's own is one of them).
   const qdCards = qdFactors ? (alMode === "on" && alCard ? withAlWitness(cardsW0, alCard) : cardsW0) : null;
   const qdQuorums = qdFactors ? (qdMode === "on"
@@ -1983,6 +1990,7 @@ export function assess(loaded, { now = Date.now(), env = null, analytics = null,
     ...(alQuorums ? { al_witness: { mode: alMode, reading: alRead, card: alCard ? ((alMode === "on" ? cards : withAlWitness(cards, alCard)).find((c) => c.key === alCard.key) ?? alCard) : null, without: alQuorums.without, with: alQuorums.with } } : {}),
     // QUORUM_DISCOUNT_MODE record and on: what buildDecisionRecord stamps (decision.quorum_discount); absent while off.
     ...(qdQuorums ? { quorum_discount: { mode: qdMode, factors: qdFactors, cards: qdCards, today: qdQuorums.today, on: qdQuorums.on } } : {}),
+    ...(debiasStats ? { debias_quorum: { mode: debiasMode, stats: debiasStats, quorum_raw: quorumRawPreDebias, quorum_debiased: quorumDebiased } } : {}),
     // ICT_SETUP_MODE record and on: what buildDecisionRecord stamps (decision.ict_setup); absent while off.
     ...(ictMode !== "off" ? { ict_setup: { mode: ictMode, analysis: ictAnalysis } } : {}),
     ...(amdSides ? { amd_corroboration: { mode: amdCorrMode, corroboration: amdCorr, footprint_status: footprintStatusOf(inputs?.m15Snapshot ?? null), distribution: amdDistribution, dropped: amdDropped } } : {}),
@@ -2431,11 +2439,28 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
   // AMD_CORROBORATION_MODE record and on: the counter-absorption caution in the decision's evidence ("on" already put it
   // on the side's guardrail cautions, so the set keeps it once).
   const cautions = [...new Set([...guards.long.cautions, ...guards.short.cautions, ...(amdCorroboration?.cautions ?? [])])];
+  const latencySec = Math.max(0, Math.round((Date.parse(decidedAt) - Date.parse(barClose)) / 1000));
+  const debiasAudit = assessed?.debias_quorum
+    ? (() => {
+        const dq = assessed.debias_quorum;
+        const biasFlags = detectDecisionBiases({
+          cards,
+          quorumRaw: dq.quorum_raw,
+          quorumDebiased: dq.quorum_debiased,
+          quorumMin: MODE_QUORUM_MIN,
+          debiasStats: dq.stats,
+          calibration: cc ? { raw: cc.raw, shrunk: cc.shrunk ?? cc.calibrated } : null,
+          latencySec
+        });
+        return debiasStamp({ mode: dq.mode, stats: dq.stats, quorumRaw: dq.quorum_raw, quorumDebiased: dq.quorum_debiased, biasFlags });
+      })()
+    : null;
   return {
     version: DECISION_ENGINE_VERSION, decision_key: key, symbol: SYMBOL, timeframe: "15",
-    bar_close: barClose, decided_at: decidedAt, latency_seconds: Math.max(0, Math.round((Date.parse(decidedAt) - Date.parse(barClose)) / 1000)),
+    bar_close: barClose, decided_at: decidedAt, latency_seconds: latencySec,
     stance: d.stance, bias: d.bias, confidence: d.confidence, source: d.source,
     ...(cc ? { confidence_calibration: { mode: calibration.mode, ...cc, applied: ccApplied } } : {}),
+    ...(debiasAudit ? { debias_audit: debiasAudit } : {}),
     // The strategy arm's choice (owner 2026-11-17): AUTO or ARMED, the strategy picked and the candidates it beat.
     selection: d.selection ? (({ strategy_confluence, ...sel }) => sel)(d.selection) : null,
     // SW3 3b-2 (TC_STRATEGY_MODE, src/tc-strategy.mjs): the pick and the placement under the confluence (price-free).
@@ -2572,7 +2597,7 @@ export async function askCouncil(env, evidence, { clock = () => Date.now(), dead
   // The council's learned notes (chart 15, the bar's session); none unless LEARNED_KNOWLEDGE_ENABLED.
   const closeMs = Date.parse(evidence?.bar_close ?? "");
   const learned = Number.isFinite(closeMs) && learnedKnowledgeEnabled(env) ? learnedBlock(env, { agent: COUNCIL_AGENT, chart: "15", session: sessionOf(closeMs), pack: await effectiveLearnedPack(env) }) : null;
-  const base = councilMessages(evidence, { learned });
+  const base = councilMessages(evidence, { learned, antiBias: debiasQuorumMode(env) !== "off" });
   // Step A (record only): the prompt's size per block and each attempt's metered tokens (decision.council_prompt).
   let accounting = null;
   try { accounting = councilPromptAccounting(evidence, base, { learned }); } catch { accounting = null; }
@@ -2781,6 +2806,16 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
       context, feed: feedLabel(inputs.m5Feed), tradingMode: modeThresholds(env?.TRADING_MODE, env?.COUNCIL_KNOBS).mode
     });
     if (advice) context.model = advice;
+    // CONFIDENCE_CALIBRATION_MODE (FS1; default record): load cached fits early so debiasing can provide a non-price empirical win-rate anchor.
+    const calMode = calibrationMode(env);
+    const calibration = calMode === "off" ? null : { mode: calMode, fits: await readCalibration(env) };
+    if (debiasQuorumMode(env) !== "off" && calibration?.fits?.models) {
+      const fitted = Object.entries(calibration.fits.models).filter(([, f]) => f && Number.isFinite(f.win_rate) && (f.n ?? 0) >= 20).sort((a, b) => (b[1].n ?? 0) - (a[1].n ?? 0));
+      if (fitted.length) {
+        const [mName, mFit] = fitted[0];
+        context.calibration_anchor = { model: mName, n: mFit.n, empirical_win_rate: mFit.win_rate, mean_raw_confidence: mFit.mean_confidence ?? null, ece_raw: mFit.ece_raw ?? null };
+      }
+    }
     // B15: the council reads lens B's LIQUIDITY card beside the witnesses (counts: false); every gate keeps assessment.cards.
     const evidence = councilEvidence({ barClose: closeIso, cards: withLiquidity(assessment.cards, assessment.liquidity?.card ?? null), quorum: assessment.quorum, guards: assessment.guards, context, agentRecords, condition: contextOf({ mode: modeThresholds(env?.TRADING_MODE, env?.COUNCIL_KNOBS).mode, regime: data.regime }), sessionRange: assessment.session_range ?? null, thresholds: modeThresholds(env?.TRADING_MODE, env?.COUNCIL_KNOBS) });
     const councilStarted = clock();
@@ -2790,9 +2825,6 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
       : await askCouncil(env, evidence, { clock });
     const councilMs = clock() - councilStarted;
     if (advice) council.model_advice = advice;
-    // CONFIDENCE_CALIBRATION_MODE (FS1; default record): the cached per-model fits; off reads nothing.
-    const calMode = calibrationMode(env);
-    const calibration = calMode === "off" ? null : { mode: calMode, fits: await readCalibration(env) };
     let record = buildDecisionRecord({ key, barClose: closeIso, loaded: data, assessment, council, previous, now, decidedAt: new Date(clock()).toISOString(), env, calibration });
     // Z5: the decision-side zone rules the breaker held for this decision ([{ rule, by }]); absent when none.
     if (zoneHeld.length) record.zone_rules_held = zoneHeld;
