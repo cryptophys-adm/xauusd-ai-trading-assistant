@@ -6,7 +6,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import {
-  CALIBRATION_RULES, CALIBRATION_KV_KEY, calibrationMode, plattFit, plattApply, eceOf, fitModel, fitCalibrations, calibrateFor,
+  CALIBRATION_RULES, CALIBRATION_KV_KEY, calibrationMode, plattFit, plattApply, eceOf, eceQuantile, brierSkill, shrunkProbability, fitModel, fitCalibrations, calibrateFor,
   refreshCalibration, readCalibrationView
 } from "../src/confidence-calibration.mjs";
 import { FEATURE_SWITCHES } from "../src/feature-switches.mjs";
@@ -152,4 +152,24 @@ test("CC-6 Nexus Model page: the Confidence calibration panel shows n, ECE and s
   assert.doesNotMatch(html, /\bNaN\b|\bundefined\b|\[object Object\]/);
   const empty = u.render(({ d }) => u.Calibration({ c: d }), {});
   assert.match(empty, /No calibration yet/);
+});
+
+test("CC-7 eceQuantile, brierSkill, and shrunkProbability fix sparse-holdout ECE & LLM overconfidence", () => {
+  const preds = [0.70, 0.72, 0.74, 0.76, 0.80, 0.82, 0.85, 0.88, 0.90, 0.92, 0.65, 0.68, 0.71, 0.73, 0.75, 0.77, 0.79, 0.81, 0.83, 0.86];
+  const ys =    [0,    1,    0,    0,    1,    0,    0,    1,    0,    0,    1,    0,    0,    1,    0,    1,    0,    0,    1,    0];
+  const eq = eceQuantile(preds, ys, { minBinSize: 10, maxBins: 4 });
+  assert.ok(eq.bins.length >= 2);
+  assert.ok(eq.ece > 0.3);
+
+  const bs = brierSkill(preds, ys, 0.35);
+  assert.ok(bs.brier > bs.brier_base && bs.skill < 0);
+
+  // Simulate 36% win-rate model claiming 73% raw confidence (n=182, refused by fixed-bin ECE)
+  const shrunk = shrunkProbability({ n: 182, win_rate: 0.36, eligible: false }, 0.73);
+  assert.ok(shrunk < 0.50, `Expected overconfident 73% raw on 36% WR to shrink < 50%, got ${shrunk}`);
+
+  const cal = fitCalibrations(overconfident(180).map((x) => ({ ...x, model: "gpt-oss-120b" })));
+  const c = calibrateFor(cal, "gpt-oss-120b", 0.73);
+  assert.ok(c.shrunk != null && c.effective_confidence != null);
+  assert.ok(c.overconfidence_gap > 0.20, `Expected positive overconfidence_gap > 0.20, got ${c.overconfidence_gap}`);
 });

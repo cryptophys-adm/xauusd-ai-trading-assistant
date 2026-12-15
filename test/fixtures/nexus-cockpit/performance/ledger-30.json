@@ -6703,6 +6703,24 @@
         }
       }
     },
+    "tca_realistic": {
+      "model_id": "xauusd_realistic_v1",
+      "trades": 87,
+      "gross_r": 26.4567,
+      "net_r": 20.0341,
+      "cost_drag_r": 6.4226,
+      "avg_cost_r_per_trade": 0.0738,
+      "gross_expectancy_r": 0.3041,
+      "net_expectancy_r": 0.2303,
+      "gross_pf": 1.715,
+      "net_pf": 1.4991,
+      "cost_decomposition_usd": {
+        "spread_usd": 106.95,
+        "slippage_usd": 69.6,
+        "commission_usd": 30.45,
+        "swap_usd": -8.4
+      }
+    },
     "by_pattern": {
       "double_bottom@15": {
         "signals": 1,

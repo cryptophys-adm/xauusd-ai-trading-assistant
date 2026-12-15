@@ -143,7 +143,11 @@ class ZonesRenderer implements ISeriesPrimitivePaneRenderer {
         return { z, top, bottom, left, rightEdge };
       });
       const halo = (text: string, x: number, y: number, color: string) => {
-        ctx.lineWidth = 3;
+        const metrics = ctx.measureText(text);
+        const padX = 4, padY = 2;
+        ctx.fillStyle = "rgba(5, 7, 12, 0.80)";
+        ctx.fillRect(x - padX, y - fs - padY + 1, metrics.width + padX * 2, fs + padY * 2);
+        ctx.lineWidth = 2.5;
         ctx.strokeStyle = "#05070c";
         ctx.strokeText(text, x, y);
         ctx.fillStyle = color;

@@ -1717,6 +1717,7 @@ function Heading({ g, canControl, unread }: { g: any; canControl: boolean; unrea
           <span className="mono text-[11.5px] text-fg-2">decision {unread || !d ? "—" : clockPair(d.bar_close)}</span>
           {unread ? <Chip tone="fault"><Dot tone="fault" />error</Chip> : f ? <Chip tone={f.tone} title={f.title}><Dot tone={f.tone} />{f.text}</Chip> : <Chip tone="off">no decision yet</Chip>}
           {canControl ? <Chip tone="ok">owner</Chip> : <Chip tone="off" title="viewer.can_control is false: the owner alone changes a rule.">viewer · read only</Chip>}
+          {(unread || !d) ? <a href="/#/status" className="text-[11px] text-cyan-300 hover:underline">System Health →</a> : null}
         </div>
       </div>
     </div>

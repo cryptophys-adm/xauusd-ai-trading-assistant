@@ -6,6 +6,7 @@ import { AccountMenu } from "./AccountMenu";
 import { TvQuote } from "./TvQuote";
 import StatusMarquee from "./StatusMarquee";
 import { AmbientToggle } from "./SpacetimeAmbient";
+import { QuantCopilotDrawer } from "./QuantCopilotDrawer";
 import { ownerView, useRole, type Role } from "../lib/access";
 import { omegaCell, roomCell } from "../lib/headerStatus";
 import { useWarRoom } from "../lib/warroom";
@@ -135,6 +136,19 @@ export function SideNav({ current, mobile, choices, onToggle, navigate, role = "
 
 export default function AppShell({ current, children }: { current: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const [copilotOpen, setCopilotOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCopilotOpen((v) => !v);
+      } else if (e.key === "Escape") {
+        setCopilotOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   // N1: the viewer's open/closed groups, kept in the browser (lib/navCollapse.ts).
   const [choices, setChoices] = useState<NavChoices>(() => readChoices());
   const toggle = (g: NavGroup) => setChoices((c) => { const next = toggleGroup(g, current, c); writeChoices(next); return next; });
@@ -169,6 +183,7 @@ export default function AppShell({ current, children }: { current: string; child
   };
 
   const sideNav = (mobile: boolean) => <SideNav current={current} mobile={mobile} choices={choices} onToggle={toggle} navigate={navigate} role={role} />;
+  const flatNav = NAV_GROUPS.flatMap((g) => g.items.filter((i) => !i.soon).map((i) => ({ label: i.label, href: i.href, key: i.key, group: g.title })));
 
   return (
     <div className="min-h-screen text-slate-100" style={{ ["--hdr" as string]: `${hdr}px` }}>
@@ -213,6 +228,11 @@ export default function AppShell({ current, children }: { current: string; child
       <div className="flex">
         <aside className="sticky top-[var(--hdr,0px)] hidden h-[calc(100vh-var(--hdr,0px))] w-56 shrink-0 flex-col gap-4 overflow-y-auto border-r border-white/10 bg-obsidian-bar px-2 pb-16 pt-4 md:flex" aria-label="Nexus">
           {/* N1c (owner 2026-12-06): no account panel here, it is in the header. */}
+          <button type="button" onClick={() => setCopilotOpen(true)} title="Open Quant OS Copilot & Command Bar (Ctrl+K / Cmd+K)"
+            className="mx-1 flex items-center gap-2 rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-3 py-2 text-[12px] font-semibold text-cyan-200 transition hover:border-cyan-400/60 hover:bg-cyan-400/15">
+            <Brain className="h-3.5 w-3.5 shrink-0" /><span>Quant Copilot</span>
+            <span className="mono ml-auto rounded bg-black/30 px-1.5 py-0.5 text-[10px] text-cyan-300/80">⌘K</span>
+          </button>
           {sideNav(false)}
         </aside>
         <main className="min-w-0 flex-1">{children}</main>
@@ -221,9 +241,14 @@ export default function AppShell({ current, children }: { current: string; child
       <footer className="sticky bottom-0 z-20 border-t border-white/10 bg-obsidian-foot/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-[1680px] items-center gap-4 overflow-x-auto px-3 py-3 text-[11px] font-medium text-muted sm:px-6">
           <AmbientToggle />
+          <button type="button" onClick={() => setCopilotOpen(true)} title="Open Quant OS Copilot & Command Bar (Ctrl+K / Cmd+K)"
+            className="inline-flex items-center gap-1.5 rounded-md border border-cyan-400/30 bg-cyan-400/10 px-2.5 py-1 text-[11px] font-semibold text-cyan-200 transition hover:border-cyan-400/60 hover:bg-cyan-400/15">
+            <Brain className="h-3 w-3" /><span>Copilot</span><span className="mono text-[10px] text-cyan-300/80">⌘K</span>
+          </button>
           <a href="https://nexus.cryptophys.work/console/" target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex items-center gap-1 whitespace-nowrap text-cyan-300/80 hover:text-cyan-200">Console <ExternalLink className="h-3 w-3" /></a>
         </div>
       </footer>
+      <QuantCopilotDrawer open={copilotOpen} onClose={() => setCopilotOpen(false)} navItems={flatNav} role={role} current={current} navigate={navigate} />
     </div>
   );
 }

@@ -63,6 +63,11 @@ export function Constellation({ stars, armed, chosen, status }: { stars: Star[];
             );
           })}
         </svg>
+        {!stars.length && status.code !== "LOADING" ? (
+          <div className="pointer-events-none absolute inset-x-4 bottom-4 flex items-center justify-center">
+            <span className="mono rounded-md border border-white/10 bg-black/75 px-3 py-1.5 text-[11px] text-slate-300">{status.why}</span>
+          </div>
+        ) : null}
       </div>
     </Bezel>
   );

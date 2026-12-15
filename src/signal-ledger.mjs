@@ -35,6 +35,7 @@ import { roomWaivedTagOf } from "./room-waive.mjs";
 import { limitWindowEnd } from "./limit-signal.mjs";
 import { limitRrTp } from "./limit-rr.mjs";
 import { continuationOf, fiveMinuteBars } from "./trend-continuation.mjs";
+import { computeTcaSummary } from "./risk-kernel.mjs";
 
 export const LEDGER_VERSION = "cryptophys.signal-ledger.v1";
 /** The ledger's own schedule (owner 2026-11-12): every 5 minutes, 2 minutes past each 5m close. */
@@ -551,6 +552,7 @@ export function ledgerView(items, { days, omega4 = [], patterns = null } = {}) {
     },
     all: block(by(null), v4All), by_source: Object.fromEntries(SOURCES.map((s) => [s, block(by(s), s === "decision" ? v4All : [])])),
     by_mode: Object.fromEntries(TRADING_MODES.map((m) => [m, block(decisions.filter((x) => x.trading_mode === m), v4All.filter((x) => x.trading_mode === m))])),
+    tca_realistic: computeTcaSummary(decisions),
     // Track A PR 5: only with the engine_decisions join (readLedger); every other caller's view is as before.
     ...(patterns ? { by_pattern: patternBlocks(items, patterns) } : {}),
     items: items.slice().sort((a, b) => toMs(b.opened_at) - toMs(a.opened_at)).slice(0, LEDGER_ITEMS_MAX),
