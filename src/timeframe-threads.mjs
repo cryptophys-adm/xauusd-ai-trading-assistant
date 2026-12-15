@@ -31,6 +31,7 @@
 import { chatMessages } from "./model-text.mjs";
 import { naturalLanguageErrors } from "./natural-language.mjs";
 import { HUD_NAMES, calibrationCounts, calibrationNote, hudAgentsIn } from "./hud-reading.mjs";
+import { agentAliases } from "./indicator-manifests.mjs";
 import { loadHudSnapshot, hudReadings } from "./hud-store.mjs";
 import { BUS_DEFAULT_MODEL, BUS_MAX_TOKENS } from "./model-call.mjs";
 import { ensureThreadSchema, rowToThreadMessage, ROOM_STANCES, hudEvidenceLines, threadInternals } from "./agent-threads.mjs";
@@ -147,7 +148,9 @@ const ROOM_RULES = [
 /** Agent ids and rebuttal targets given as display names are mapped to their ids. */
 function normalizeTfNames(o, busAgents) {
   if (!o || typeof o !== "object") return o;
-  const byName = new Map(busAgents.map((id) => [tfAgentName(id).toLowerCase(), id]));
+  // The display name, and the other spellings that still name the agent (its former name, the name without its
+  // parenthetical; MN1 2026-12-15). A display name wins over another agent's alias.
+  const byName = new Map([...busAgents.flatMap((id) => agentAliases(id).map((n) => [n.toLowerCase(), id])), ...busAgents.map((id) => [tfAgentName(id).toLowerCase(), id])]);
   const toId = (r) => (busAgents.includes(r) ? r : byName.get(String(r ?? "").trim().toLowerCase()) ?? r);
   if (Array.isArray(o.rebuts)) o.rebuts = o.rebuts.map(toId);
   if (Array.isArray(o.dissent)) o.dissent = o.dissent.map(toId);

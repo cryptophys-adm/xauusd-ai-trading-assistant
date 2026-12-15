@@ -584,7 +584,7 @@ Pine HUD section: `hud_tdm` section 6 (GMI:2466-2504). Reading: READ:219-230.
 | Kinetic Engine (TVA) | Regression slope angle, its first and second difference, CV of absolute returns | **Trend Slope & Dispersion** | It is linear-regression slope dynamics plus a return-dispersion measure; "TVA" is undefined. |
 | Fabio AMT Sensors | POC, value area, volume-delta state | **Volume Profile (POC / Value Area)** | The fields are a standard volume profile; "Fabio" and "AMT" are not defined in the sources. |
 | Chronos Matrix | Session flags, daily and weekly CPR, composite signal | **Sessions & Central Pivot Range** | It reads trading sessions and CPR, both standard terms. |
-| Aegis Footprint Matrix | Volume-delta state, order-block and broken-level zone touches, low-volume flag, divergence state | **Volume Delta & Supply/Demand Zones** | No footprint (bid/ask at price) data exists; it is a delta proxy plus zone touches. |
+| Aegis Footprint Matrix | Volume-delta state, order-block and broken-level zone touches, low-volume flag, divergence state | **Volume Delta & Volume-Pivot Zones** | No footprint (bid/ask at price) data exists; it is a delta proxy plus zone touches. |
 | Tactical Muscles | Percentile rank of a JMA-based PPO | **Momentum Percentile (PPO Rank)** | The agent reads one number: a 200-bar percentile rank of momentum. |
 | Decision Matrix | Composite signal, confluence filter, source rule, dispersion flag | **Composite Signal & Confluence Filter** | It is a rule cascade with an agreement filter; nothing is a matrix or Bayesian. |
 | GABFX Price Action | Proximity to Quasimodo and broken-level retest lines | **Quasimodo & S/R Flip Levels** | These are the standard names of the patterns it tracks. |

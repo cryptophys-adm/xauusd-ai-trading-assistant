@@ -18,6 +18,7 @@ import { goldClosedAt } from "./market-hours.mjs";
 import { chatMessages } from "./model-text.mjs";
 import { naturalLanguageErrors } from "./natural-language.mjs";
 import { HUD_NAMES, calibrationCounts, calibrationNote, calibratedLines, hudAgentsIn } from "./hud-reading.mjs";
+import { agentAliases, formerNameOf } from "./indicator-manifests.mjs";
 import { loadHudSnapshot, hudReadings } from "./hud-store.mjs";
 import { BUS_DEFAULT_MODEL, BUS_MAX_TOKENS } from "./model-call.mjs";
 import { newsDeskEvidence, readNewsDaily } from "./news-daily.mjs";
@@ -138,8 +139,9 @@ const CONCLUSION_SCHEMA = Object.freeze({
 
 /** "interstellar eyes" or "Interstellar-Eyes" name the agent interstellar_eyes (production 16:00). */
 export function sameAgent(given, agent) {
-  const norm = (x) => String(x ?? "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_");
-  return norm(given) === norm(agent) || norm(given) === norm(agentName(agent));
+  const norm = (x) => String(x ?? "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  // Its id, its display name, or another spelling of it (its former name, the name without its parenthetical; MN1).
+  return [agent, agentName(agent), ...agentAliases(agent)].some((n) => norm(given) === norm(n));
 }
 
 /**
@@ -220,7 +222,8 @@ const INFERRED_METRICS = Object.freeze({
 });
 export function inferredMetrics(agent) {
   if (INFERRED_METRICS[agent]) return [...INFERRED_METRICS[agent]];
-  const name = agentName(agent);
+  // The display name without its parenthetical: "the Supertrend readings", "the Volume Profile readings".
+  const name = agentName(agent).replace(/\s*\([^)]*\)\s*$/, "");
   return [name && name !== agent ? `the ${name.replace(/^the\s+/i, "")} readings` : "this timeframe's own data"];
 }
 
@@ -255,25 +258,40 @@ const ACTOR_BEFORE = "(?:according to|as|with|unlike|agree with|disagree with|pe
  *   metric the owner allows ("the Prophet R38 buy confirmation"). Such a name counts only when it
  *   is used as an actor: "Supertrend says", "the Prophet's view", "according to Order Blocks".
  *   Production 2026-11-09 lost valid room answers that cited "the Supertrend has held" as a metric.
+ * - An entry { name, explicit: true } is a standard quant term a seat is named after since 2026-12-15 ("Volume
+ *   Profile", "Camarilla Levels"; docs/METRIC_NAMING.md decision 6). Any agent may cite it as a metric, in any position
+ *   ("with the volume profile above its POC", "as the Camarilla levels show"), so it counts only in the explicit form
+ *   "<name> agent / desk / seat".
  */
 export function namesErrors(text, names = []) {
   if (typeof text !== "string" || !text) return [];
   const t = text.toLowerCase();
   for (const n of names) {
-    const full = String(n || "").trim();
+    const explicit = Boolean(n && typeof n === "object" && n.explicit);
+    const full = String((n && typeof n === "object" ? n.name : n) || "").trim();
     const name = full.toLowerCase().replace(/^the\s+/, "").replace(/\s*\([^)]*\)\s*$/, "");
     if (name.length < 4) continue;
     const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const bound = (s) => new RegExp(`(^|[^a-z0-9])${s}([^a-z0-9]|$)`);
+    if (explicit) { if (bound(`${esc}\\s+(?:agent|desk|seat)`).test(t)) return ["names_an_agent"]; continue; }
     if (ROLE_NAME.test(full)) { if (bound(esc).test(t)) return ["names_an_agent"]; continue; }
     if (new RegExp(`(^|[^a-z0-9])${esc}${ACTOR_AFTER}`).test(t) || new RegExp(`${ACTOR_BEFORE}${esc}([^a-z0-9]|$)`).test(t)) return ["names_an_agent"];
   }
   return [];
 }
 
-/** The names an agent may not write: every other agent of the room (its own HUD name is its data source). */
+/**
+ * The names an agent may not write: every other agent of the room (its own HUD name is its data source). A seat whose
+ * display name became a standard quant term (MN1, 2026-12-15; docs/METRIC_NAMING.md decision 6) is checked by its
+ * former HUD name, as before the rename, and its new name only in the explicit form "<name> agent / desk / seat"
+ * (an { name, explicit: true } entry, see namesErrors): the standard term is a metric any agent may cite ("with the
+ * volume profile above its POC"), so forbidding it in the loose forms would refuse ordinary analysis.
+ */
 export function forbiddenNamesFor(agent, roster, nameOf = agentName) {
-  return (roster || []).filter((id) => id !== agent).map(nameOf);
+  return (roster || []).filter((id) => id !== agent).flatMap((id) => {
+    const former = formerNameOf(id), name = nameOf(id);
+    return former ? [former, ...(name !== former ? [{ name, explicit: true }] : [])] : [name];
+  });
 }
 
 /** The desk role names nobody writes (the moderator and the Reasoner cite metrics, not roles). */
@@ -312,7 +330,7 @@ export function validateOpening(o, agent, { verifiedLines = null, forbiddenNames
 
 /** Rebuttal targets as bus ids: an agent's id or display name in any spelling with the same slug (src/rebut-names.mjs). */
 export function normalizeRebuts(rebuts, busAgents) {
-  return matchRebuts(rebuts, busAgents, agentName);
+  return matchRebuts(rebuts, busAgents, agentName, agentAliases);
 }
 
 /**
