@@ -5,6 +5,7 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-15
+- fix(nexus): hardening from the owner's audit (Orchestrator-checked against main; Nexus Worker and UI only). No CORS (proxied reads drop the AI Worker's access-control headers, a cross-origin preflight gets 403; no cross-origin consumer of Nexus `/api/*` found); security headers on every Nexus response but the WebSocket upgrade and Omega's forwarded routes (nosniff, referrer policy, HSTS max-age=31536000 without preload, X-Frame-Options DENY, a strict Permissions-Policy); `/api/ohlcv` private and the owner-only reads no-store; `/api/stream` refuses another Origin and the push hub caps sockets at 200 (503 past it); `/api/ohlcv` timeframe allow-list (missing → H1, other → 400) and limit clamp 1..1000 (300 when not a number); the request host checked before the CSP uses it; headline links http(s) only in the War Room's News tab; a page-level error boundary with Reload. Tests NH1-NH7.
 - docs(metrics): the metric dictionary of the Pine-derived agents (`docs/metrics/PROPHET.md`, `GMI.md`, `MACRO_MIZAN.md`: every HUD field traced to its Pine and JS formula, with file and line) and the naming table with the owner's decisions of 2026-12-15 (`docs/METRIC_NAMING.md`: display-layer rename to standard quant terms, ids and stored fields unchanged; the reading corrections ship with the rename; a Wiki group in Nexus). Docs only: no code, no behaviour change.
 
 ## 2026-12-14

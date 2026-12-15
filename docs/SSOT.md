@@ -235,6 +235,15 @@ The earlier "8 + 1 Workers" plan in older documents is **cancelled**.
   - The verifier is the Omega Worker's, kept as a copy rather than an import (the Omega Worker deploys only on its own folder); test N1B-1 pins the two texts equal.
 - **Nexus** (`workers/xauusd-nexus-dashboard/src/index.ts`): the `/api/*` proxy passes the request's `cf-access-jwt-assertion` on `IDENTITY_READ_PATHS` only (those two reads and `/api/ledger`). Nexus adds no trust of its own; the AI Worker verifies the signature.
 - **The Nexus CSP**, on the SPA and its assets: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' wss://<request host>; frame-src https://www.tradingview-widget.com; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'`. The Omega Worker's own pages keep their CSP.
+- **Nexus hardening** (owner's audit, 2026-12-15; `workers/xauusd-nexus-dashboard/src/index.ts`, `push-hub.mjs`):
+  - **No CORS.** Nexus is same-origin behind Access. Proxied `/api/*` reads drop the AI Worker's `access-control-*` headers, an `OPTIONS` from another origin gets 403, and a same-origin `OPTIONS` gets 204 with `allow` only. No cross-origin consumer of Nexus `/api/*` exists (checked: the Console is mounted on the Nexus host with its own `/console/api`; Aether is read by Nexus over RPC; the bridge and the EA use `/omega`; the CTA calls nothing on Nexus).
+  - **Security headers** (`SECURITY_HEADERS`) on every Nexus response (pages, assets, `/api/*`, redirects, errors): nosniff, `strict-origin-when-cross-origin` (a response's own Referrer-Policy is kept: the account switch's `no-referrer`), `Strict-Transport-Security: max-age=31536000` (no preload), `X-Frame-Options: DENY`, and a Permissions-Policy that grants no powerful feature. Not on a WebSocket upgrade (101), and not on `/omega/api/*` or `/omega/health`, which forward unchanged (N1B-5).
+  - **Caching.** `/api/ohlcv` is `private, max-age=30`; the `IDENTITY_READ_PATHS` reads are `no-store`.
+  - **`/api/stream`** refuses an `Origin` other than the page's own with 403 (CSWSH). The hub holds at most `MAX_SOCKETS` (200) sockets, Nexus' and Omega's together; past that it answers 503 and the page keeps polling.
+  - **`/api/ohlcv`** takes a timeframe from `OHLCV_TIMEFRAMES` (M1, M5, M15, H1, H4, D1; missing → H1, anything else → 400 `unsupported_timeframe`, never sent on) and a limit clamped to 1..1000 (300 when it is not a number).
+  - **Request host:** a host that is not a hostname (`HOST_RE`) gets 400 before the CSP is built from it.
+  - **UI.** A headline's url is a link only when it is http(s) (`isHttpUrl`, the News page's filter). A page that throws shows a safe panel with Reload, with no error text and no stack (`components/PageBoundary.tsx`); it resets when the path or hash changes.
+  - Tests: `test/nexus-hardening.test.mjs` NH1-NH7.
 - **Known gap** (D3, a separate owner decision): `GET /api/ea/signal` is still readable by any signed-in person, because the EA's routes stay as they are.
 - Tests: `test/owner-reads.test.mjs` N1B-1 to N1B-6 and `test/omega-worker.test.mjs`.
 

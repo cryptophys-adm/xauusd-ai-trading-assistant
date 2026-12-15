@@ -8,7 +8,7 @@ import { Badge, Hint, PollError, PollStrip, Skeleton } from "./ui";
 import { useWarRoom } from "../lib/warroom";
 import { NEWS_PATH, threadPath, useMarket } from "../lib/market";
 import { TABS, useTab, tabLabel, type Tab } from "../lib/tab";
-import { ago, candleWhen, pct, utc } from "../lib/format";
+import { ago, candleWhen, isHttpUrl, pct, utc } from "../lib/format";
 import { CorrectionControl, ROW } from "./Correction";
 import { roomConclusionTarget, roomMessageTarget } from "../lib/corrections";
 
@@ -170,7 +170,7 @@ export function NewsTab({ d }: { d: any }) {
         {(Array.isArray(d.items) ? d.items : []).filter((i: any) => i && typeof i === "object").map((i: any, k: number) => (
           <div key={k} className="glass-inner px-3 py-2.5">
             <div className="mb-1 flex items-center gap-2 text-[11px] text-muted">{i.bias ? <Stance value={i.bias} /> : <span>untagged</span>}<span>{ago(i.published_at)}</span></div>
-            {i.url ? <a href={i.url} target="_blank" rel="noopener noreferrer" className="text-[12px] leading-snug text-slate-200 hover:text-cyan-200">{i.title}</a> : <span className="text-[12px] leading-snug text-slate-200">{i.title}</span>}
+            {isHttpUrl(i.url) ? <a href={i.url} target="_blank" rel="noopener noreferrer" className="text-[12px] leading-snug text-slate-200 hover:text-cyan-200">{i.title}</a> : <span className="text-[12px] leading-snug text-slate-200">{i.title}</span>}
             {i.why && <p className="mt-1 text-[11px] text-fg-2">{i.why}</p>}
           </div>
         ))}
