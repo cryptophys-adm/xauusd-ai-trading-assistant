@@ -623,8 +623,8 @@ export async function runWarRoomBar(env, task, { clock = () => Date.now() } = {}
   const threadId = `warroom:${day}`;
   const key15 = m15KeyForClose(barTime);
   const closeMs = Date.parse(barTime);
-  // Parallelize independent pre-phase reads (news, HUD, 15m series, calendar, desk, allocation, learned pack, thread check).
-  const [daily, hud, bars15, events, desk15, allocState, learnedPack, , existingRows] = await Promise.all([
+  // Parallelize independent pre-phase reads (news, HUD, 15m series, calendar, desk, learned pack, thread check).
+  const [daily, hud, bars15, events, desk15, learnedPack, , existingRows] = await Promise.all([
     newsDeskEvidence(db),
     (async () => {
       try {
@@ -640,7 +640,6 @@ export async function runWarRoomBar(env, task, { clock = () => Date.now() } = {}
       ? cachedCalendar(env).then((c) => c?.events ?? []).catch(() => [])
       : Promise.resolve([]),
     chartDeskReading(env, key15).catch(() => ({ available: false, reading: [], approved_by_parity: false })),
-    readAllocationState(env),
     learnedKnowledgeEnabled(env) ? effectiveLearnedPack(env) : Promise.resolve(undefined),
     upsertThread(db, { id: threadId, kind: "warroom", refKey: day, title: `Live War Room 15m · ${day}`, post: null, now: clock() }),
     db.prepare("SELECT * FROM agent_thread_messages WHERE thread_id = ? AND run_id = ?").bind(threadId, barTime).all().then((r) => r.results || [])
@@ -662,7 +661,7 @@ export async function runWarRoomBar(env, task, { clock = () => Date.now() } = {}
   const fullRoster = [...(desk15.available ? ["m15"] : []), "news", "technical", "risk", ...hudAgentsIn("M15").filter(id => hud?.readings?.[id]?.available)];
   // Neuron allocation by reputation (src/agent-allocation.mjs), frozen since 2026-12-14: an agent benched in this
   // room stays out of the bus, quorum and discussion, and no longer answers in shadow.
-  const allocation = rosterSplit(fullRoster, allocState.rooms?.M15);
+  const allocation = rosterSplit(fullRoster, (await readAllocationState(env)).rooms?.M15);
   const roster = allocation.live;
   const refs = busRefs(roster);
   const calibration = Object.fromEntries(fullRoster.map(id => {

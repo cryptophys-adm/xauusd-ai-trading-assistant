@@ -2674,26 +2674,28 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     await ensureDecisionSchema(env.DB);
     if (await env.DB.prepare("SELECT 1 AS x FROM engine_decisions WHERE decision_key = ?").bind(key).first()) return { status: "already_decided", decision_key: key };
     // Batch 1 (parallel): read decision config overrides & latest decision concurrently while keeping exact env mutation semantics.
-    const [previous, mode, knobs, vetoRule, roomWaive, freshMode, zoneHoldsRaw] = await Promise.all([
+    const [previous, mode, knobs, vetoRule, freshMode, zoneHoldsRaw] = await Promise.all([
       readLatestDecision(env),
       tradingMode(env).catch(() => env?.TRADING_MODE),
       import("./council-knobs.mjs").then((m) => m.readKnobOverrides(env, { now })).catch(() => ({})),
       resolveAgentVetoRule(env, { now }).then((r) => r.rule).catch(() => "classic"),
-      resolveRoomBreakoutWaive(env, { now }).then((r) => r.value).catch(() => "off"),
       resolveFreshPatternMode(env).then((r) => r.value).catch(() => "record"),
       readZoneHolds(env).catch(() => null)
     ]);
     let room = SQUEEZE_RULE.corridor_atr;
     try { room = (await (await import("./room-tuning.mjs")).activeRoom(env, mode, { now })).value; } catch { room = SQUEEZE_RULE.corridor_atr; }
-    env = { ...env, TRADING_MODE: mode, COUNCIL_KNOBS: knobs, ROOM_CORRIDOR_ATR: room, AGENT_VETO_RULE: vetoRule, ROOM_BREAKOUT_WAIVE: roomWaive, FRESH_PATTERN_MODE: freshMode };
+    env = { ...env, TRADING_MODE: mode, COUNCIL_KNOBS: knobs, ROOM_CORRIDOR_ATR: room, AGENT_VETO_RULE: vetoRule };
+    let roomWaive = "off";
+    try { roomWaive = (await resolveRoomBreakoutWaive(env, { now })).value; } catch { roomWaive = "off"; }
+    env = { ...env, ROOM_BREAKOUT_WAIVE: roomWaive };
+    env = { ...env, FRESH_PATTERN_MODE: freshMode };
     const ownerEnv = env;
     let zoneHeld = [];
     try { if (zoneHoldsRaw) ({ env, held: zoneHeld } = applyZoneHolds(env, zoneHoldsRaw)); } catch { env = ownerEnv; zoneHeld = []; }
 
-    // Batch 2 (parallel): load inputs, corridors, Lens A/B, Mizan, Algo Labs witness, witness tuning, plan learning, arms.
-    const [data, corridorsRes, lensRes, mizanRes, alWitnessRes, witnessWeights, agentRecords, armState] = await Promise.all([
+    // Batch 2 (parallel): load inputs, Lens A/B, Mizan, Algo Labs witness, witness tuning, plan learning, arms.
+    const [data, lensRes, mizanRes, alWitnessRes, witnessWeights, agentRecords, armState] = await Promise.all([
       loaded ? Promise.resolve(loaded) : loadDecisionInputs(env, { now }),
-      roomWaive === "on" && loaded?.room_corridors === undefined ? loadRoomCorridors(env.DB, closeIso) : Promise.resolve(undefined),
       loaded?.positioning === undefined || loaded?.liquidity === undefined ? (async () => {
         try {
           const lens = await readLensState(env, { now });
@@ -2726,7 +2728,7 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
       readPlanLearning(env).then((p) => p?.agents ?? null).catch(() => null),
       strategyArmMode(env) === "live" ? readArmState(env) : Promise.resolve(undefined)
     ]);
-    if (roomWaive === "on" && data.room_corridors === undefined) data.room_corridors = corridorsRes;
+    if (roomWaive === "on" && data.room_corridors === undefined) data.room_corridors = await loadRoomCorridors(env.DB, closeIso);
     if (lensRes) {
       if (data.positioning === undefined) data.positioning = lensRes.positioning;
       if (data.liquidity === undefined) data.liquidity = lensRes.liquidity;
@@ -2907,9 +2909,11 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     if (!Number(ins?.meta?.changes)) return { status: "already_decided", decision_key: key };
     // Batch 4 (parallel): persist council evidence, zone decision rule, Mizan reading, and latest KV cache concurrently.
     await Promise.all([
-      !council?.skipped && Array.isArray(council?.messages)
-        ? storeCouncilEvidence(env.DB, { key, barClose: closeIso, messages: council.messages, evidenceHash: council.prompt_accounting?.evidence_hash ?? null, model: council.model ?? null, now })
-        : Promise.resolve(),
+      (async () => {
+        if (!council?.skipped && Array.isArray(council?.messages)) {
+          await storeCouncilEvidence(env.DB, { key, barClose: closeIso, messages: council.messages, evidenceHash: council.prompt_accounting?.evidence_hash ?? null, model: council.model ?? null, now });
+        }
+      })(),
       recordDecisionRule(ownerEnv, { decisionKey: key, barClose: closeIso, now }),
       assessment?.mizan && isNum(assessment.mizan.lean) && Math.abs(assessment.mizan.lean) >= 0.15
         ? recordMizanReading(env.DB, { closeMs: keyCloseMs(key), lean: assessment.mizan.lean, mode: MODE }, { now }).catch(() => null)
