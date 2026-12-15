@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseValue, ruleOf, projectEvent, calendarOutlook } from "../src/calendar-agent.mjs";
+import { parseValue, ruleOf, projectEvent, calendarOutlook, consensusView } from "../src/calendar-agent.mjs";
 
 test("calendar values parse, with units", () => {
   assert.equal(parseValue("0.3%"), 0.3);
@@ -59,4 +59,74 @@ test("the outlook: high-impact USD events in the window and the net lean of the 
   assert.equal(o.consensus_lean, -0.5);
   assert.match(o.summary, /2 high-impact USD events in the next 24 hours; the consensus leans gold down/);
   assert.match(calendarOutlook([], now).summary, /No high-impact USD event/);
+});
+
+// Owner 2026-12-15: "perbaiki agar lean consensus selalu muncul", "seperti sebelumnya". The page's consensus is the
+// forecast against the previous reading, each event whole, whether or not the measured pre-release drift holds it.
+const CC_NOW = Date.parse("2026-12-15T12:00:00Z");
+const CC_PPI = { title: "PPI m/m", currency: "USD", time: "2026-12-15T13:30:00.000Z", impact: "High", forecast: "-0.1%", previous: "0.3%" };
+const CC_RETAIL = { title: "Retail Sales m/m", currency: "USD", time: "2026-12-16T13:30:00.000Z", impact: "High", forecast: "0.0%", previous: "0.2%" };
+const CC_NOT_HELD = { samples: 57, horizon_hours: 0, hit_rate: null, mean_atr: null, contrarian_hours: 0 };
+const CC_HELD = { samples: 38, horizon_hours: 1, hit_rate: 0.553, mean_atr: 0.06, contrarian_hours: null };
+
+test("CC-1 an event carries its consensus direction whole, beside the weighed lean", () => {
+  const unheld = projectEvent(CC_PPI, CC_NOW, { pre: CC_NOT_HELD });
+  assert.equal(unheld.consensus_lean, 0, "the engine weighs none of it");
+  assert.equal(unheld.consensus_direction, 1, "a softer PPI is expected: gold up");
+  assert.equal(unheld.consensus_strength, 0);
+  const held = projectEvent(CC_RETAIL, CC_NOW, { pre: CC_HELD });
+  assert.equal(held.consensus_direction, 1);
+  assert.equal(held.consensus_lean, 0.21);
+  assert.equal(held.consensus_strength, 0.21);
+  const unmeasured = projectEvent(CC_PPI, CC_NOW);
+  assert.deepEqual([unmeasured.consensus_direction, unmeasured.consensus_lean, unmeasured.consensus_strength], [1, 1, 1], "unmeasured: whole, as before");
+  const flat = projectEvent({ ...CC_PPI, forecast: "0.3%" }, CC_NOW, { pre: CC_NOT_HELD });
+  assert.deepEqual([flat.consensus_direction, flat.consensus_strength, flat.consensus_lean], [0, null, 0], "forecast equals previous: no consensus");
+  assert.equal(projectEvent({ ...CC_PPI, title: "Fed Chair Powell Speaks", forecast: "", previous: "" }, CC_NOW).consensus_direction, 0, "no number: no consensus");
+});
+
+test("CC-2 the outlook's consensus shows a direction the engine does not weigh, and consensus_lean is unchanged", () => {
+  const intel = { pre_stats: { inflation: CC_NOT_HELD, growth: CC_HELD } };
+  const o = calendarOutlook([CC_PPI, { ...CC_PPI, title: "Core PPI m/m", forecast: "0.2%" }, CC_RETAIL], CC_NOW, { intel });
+  assert.equal(o.consensus_lean, 0, "what the engine, the rooms and the news read is as before");
+  assert.match(o.summary, /the consensus does not lean either way/, "the summary the council reads is as before");
+  assert.deepEqual(o.consensus, { scope_hours: 24, n_events: 2, n_with_consensus: 2, direction: 1, raw_lean: 1, weighed_lean: 0, state: "not_weighed" });
+  // After the PPI release only Retail Sales is inside the next 24 hours: the held lean and the shown direction agree.
+  const later = calendarOutlook([CC_PPI, CC_RETAIL], Date.parse("2026-12-15T14:00:00Z"), { intel });
+  assert.equal(later.consensus_lean, 0.21);
+  assert.deepEqual(later.consensus, { scope_hours: 24, n_events: 1, n_with_consensus: 1, direction: 1, raw_lean: 1, weighed_lean: 0.21, state: "weighed" });
+});
+
+test("CC-3 the consensus states: contrarian, mixed, none, and the 48-hour scope when nothing is within 24 hours", () => {
+  const contrarian = calendarOutlook([{ ...CC_PPI, title: "Empire State Manufacturing Index", forecast: "10.4", previous: "7.8" }], CC_NOW,
+    { intel: { contrarian: true, pre_stats: { surveys: { samples: 40, horizon_hours: 0, hit_rate: null, mean_atr: null, contrarian_hours: 4, against_rate: 0.725, against_p: 0.003, against_mean_atr: -0.594 } } } });
+  assert.deepEqual([contrarian.consensus.direction, contrarian.consensus.weighed_lean, contrarian.consensus.state], [-1, 0.9, "contrarian"]);
+  const mixed = calendarOutlook([CC_PPI, { ...CC_PPI, title: "Core PPI m/m", forecast: "0.5%" }], CC_NOW);
+  assert.deepEqual([mixed.consensus.direction, mixed.consensus.raw_lean, mixed.consensus.state], [0, 0, "mixed"]);
+  const none = calendarOutlook([{ ...CC_PPI, forecast: "0.3%" }], CC_NOW);
+  assert.deepEqual([none.consensus.direction, none.consensus.n_with_consensus, none.consensus.state], [0, 0, "none"]);
+  const far = calendarOutlook([CC_RETAIL], Date.parse("2026-12-15T08:00:00Z"), { intel: { pre_stats: { growth: CC_HELD } } });
+  assert.equal(far.next_24h, 0);
+  assert.equal(far.consensus_lean, 0, "outside the next 24 hours the weighed lean stays 0, as before");
+  assert.deepEqual([far.consensus.scope_hours, far.consensus.direction, far.consensus.state], [48, 1, "weighed"]);
+  assert.deepEqual(calendarOutlook([], CC_NOW).consensus, { scope_hours: 48, n_events: 0, n_with_consensus: 0, direction: 0, raw_lean: 0, weighed_lean: 0, state: "none" });
+  assert.equal(consensusView([], 24).state, "none");
+  // Two events with the same stated direction, one weighed with it and one against it by the same amount: the engine
+  // weighs both, so the state is "offsetting", never "not_weighed".
+  const pair = [{ consensus_direction: -1, consensus_lean: -0.6 }, { consensus_direction: -1, consensus_lean: 0.6 }];
+  assert.deepEqual([consensusView(pair, 24).direction, consensusView(pair, 24).weighed_lean, consensusView(pair, 24).state], [-1, 0, "offsetting"]);
+  assert.equal(consensusView([{ consensus_direction: -1, consensus_lean: 0 }, { consensus_direction: -1, consensus_lean: 0 }], 24).state, "not_weighed");
+});
+
+test("CC-4 nothing but the calendar page reads the consensus view: the council's context and the rooms keep their fields", async () => {
+  const { readFileSync } = await import("node:fs");
+  const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
+  for (const f of ["src/decision-engine.mjs", "src/macro-room.mjs", "src/news-daily.mjs", "src/timeframe-threads.mjs", "src/model-dataset.mjs"]) {
+    const src = read(f);
+    assert.ok(!/consensus_direction|consensus_strength|consensusView|\.consensus\.(?:direction|state|raw_lean|weighed_lean)/.test(src), f);
+  }
+  const page = read("workers/xauusd-nexus-dashboard/ui/src/pages/Calendar.tsx");
+  assert.match(page, /export function consensusReading\(outlook: any\)/);
+  assert.match(page, /<ConsensusBadge outlook=\{v\.outlook\} \/>/, "always rendered, beside the surprise badge");
+  assert.ok(!/released\?\.length \? <Badge[^\n]*: <Badge[^\n]*consensus_lean/.test(page), "no longer either the surprise or the consensus");
 });
