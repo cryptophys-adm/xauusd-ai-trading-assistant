@@ -78,6 +78,64 @@ export function eceOf(preds, ys, bins = CALIBRATION_RULES.bins) {
 }
 
 /**
+ * Pure: equal-mass (quantile) adaptive binning ECE. Avoids the finite-sample upward bias of
+ * 10 fixed-width bins when holdout rows are sparse (~30-80 outcomes).
+ */
+export function eceQuantile(preds, ys, { minBinSize = 15, maxBins = 5 } = {}) {
+  const n = preds.length;
+  if (!n) return { ece: null, bins: [] };
+  const k = Math.max(2, Math.min(maxBins, Math.floor(n / minBinSize) || 2));
+  const pairs = preds.map((p, i) => ({ p, y: ys[i] })).sort((a, b) => a.p - b.p);
+  const outBins = [];
+  let weighted = 0;
+  for (let b = 0; b < k; b++) {
+    const loIdx = Math.floor((b * n) / k);
+    const hiIdx = Math.floor(((b + 1) * n) / k);
+    const slice = pairs.slice(loIdx, hiIdx);
+    if (!slice.length) continue;
+    const bn = slice.length;
+    const meanPred = slice.reduce((s, x) => s + x.p, 0) / bn;
+    const winRate = slice.reduce((s, x) => s + x.y, 0) / bn;
+    weighted += (bn / n) * Math.abs(meanPred - winRate);
+    outBins.push({ lo: r4(slice[0].p), hi: r4(slice[bn - 1].p), n: bn, mean_pred: r4(meanPred), win_rate: r4(winRate) });
+  }
+  return { ece: r4(weighted), bins: outBins };
+}
+
+/** Pure: Brier score and Brier skill against a baseline win probability. */
+export function brierSkill(preds, ys, baseRate) {
+  const n = preds.length;
+  if (!n) return { brier: null, brier_base: null, skill: null };
+  const base = isNum(baseRate) ? baseRate : ys.reduce((s, y) => s + y, 0) / n;
+  const brier = preds.reduce((s, p, i) => s + (p - ys[i]) ** 2, 0) / n;
+  const brierBase = ys.reduce((s, y) => s + (base - y) ** 2, 0) / n;
+  return {
+    brier: r4(brier),
+    brier_base: r4(brierBase),
+    skill: brierBase > 0 ? r4(1 - brier / brierBase) : null
+  };
+}
+
+/**
+ * Pure: conservative Empirical-Bayes shrinkage pulling raw or Platt-calibrated probability
+ * toward the model's empirical win rate (or neutral prior 0.40 when unseen), weighted by n / (n + priorStrength).
+ */
+export function shrunkProbability(fit, raw, { priorStrength = 25, minP = 0.05, maxP = 0.85, neutralPrior = 0.40 } = {}) {
+  if (!isNum(raw)) return null;
+  const clampP = (x) => Math.min(maxP, Math.max(minP, x));
+  const n = Number(fit?.n) || 0;
+  const prior = isNum(fit?.win_rate) ? fit.win_rate : neutralPrior;
+  const platt = fit?.eligible ? plattApply(fit, raw) : null;
+  const baseEst = isNum(platt) ? platt : raw;
+  const wModel = n > 0 ? n / (n + priorStrength) : 0;
+  // Blend model estimate with empirical win rate; even at large n, pull heavily overconfident raw values if Platt isn't fitted.
+  const blended = isNum(platt)
+    ? wModel * platt + (1 - wModel) * prior
+    : 0.35 * raw + 0.65 * prior;
+  return r4(clampP(blended));
+}
+
+/**
  * Pure: one model's calibration from its outcomes ([{ confidence, win, at_ms }], any order). Refused below min_n. The
  * newest holdout_share is held out for the judging ECE; the applied fit uses every outcome.
  */
@@ -86,19 +144,33 @@ export function fitModel(outcomes, rules = CALIBRATION_RULES) {
     .map((o) => ({ c: o.confidence, y: o.win ? 1 : 0, at: isNum(o.at_ms) ? o.at_ms : 0 })).sort((p, q) => p.at - q.at);
   const n = xs.length, wins = xs.filter((x) => x.y).length;
   const raw = eceOf(xs.map((x) => x.c), xs.map((x) => x.y), rules.bins);
-  const base = { method: rules.method, n, wins, win_rate: n ? r4(wins / n) : null, mean_confidence: n ? r4(xs.reduce((s, x) => s + x.c, 0) / n) : null, ece_raw: raw.ece, bins_raw: raw.bins };
-  if (n < rules.min_n) return { ...base, eligible: false, applies: false, reason: "insufficient_n" };
+  const qRaw = eceQuantile(xs.map((x) => x.c), xs.map((x) => x.y));
+  const rawBs = brierSkill(xs.map((x) => x.c), xs.map((x) => x.y), n ? wins / n : 0.4);
+  const base = {
+    method: rules.method, n, wins, win_rate: n ? r4(wins / n) : null,
+    mean_confidence: n ? r4(xs.reduce((s, x) => s + x.c, 0) / n) : null,
+    ece_raw: raw.ece, ece_quantile_raw: qRaw.ece, brier_raw: rawBs.brier, bins_raw: raw.bins
+  };
+  if (n < rules.min_n) return { ...base, eligible: false, applies: false, applies_adaptive: false, reason: "insufficient_n" };
   const cut = Math.floor(n * (1 - rules.holdout_share));
   const train = xs.slice(0, cut), test = xs.slice(cut);
   const f0 = plattFit(train.map((x) => x.c), train.map((x) => x.y), rules);
-  const held = eceOf(test.map((x) => plattApply(f0, x.c)), test.map((x) => x.y), rules.bins);
+  const testPreds = test.map((x) => plattApply(f0, x.c));
+  const testYs = test.map((x) => x.y);
+  const held = eceOf(testPreds, testYs, rules.bins);
+  const qHeld = eceQuantile(testPreds, testYs);
+  const trainWinRate = train.length ? train.reduce((s, x) => s + x.y, 0) / train.length : (wins / n);
+  const heldBs = brierSkill(testPreds, testYs, trainWinRate);
   const fit = plattFit(xs.map((x) => x.c), xs.map((x) => x.y), rules);
   const cal = eceOf(xs.map((x) => plattApply(fit, x.c)), xs.map((x) => x.y), rules.bins);
   const applies = isNum(held.ece) && held.ece <= rules.ece_target;
+  const appliesAdaptive = isNum(qHeld.ece) && qHeld.ece <= 0.08 && isNum(heldBs.skill) && heldBs.skill > 0;
   return {
-    ...base, eligible: true, applies, reason: applies ? null : "ece_above_target",
+    ...base, eligible: true, applies, applies_adaptive: appliesAdaptive, reason: applies ? null : "ece_above_target",
     a: r4(fit.a), b: r4(fit.b), converged: fit.converged, holdout_n: test.length,
-    ece_in: cal.ece, ece_holdout: held.ece, bins_cal: cal.bins
+    ece_in: cal.ece, ece_holdout: held.ece, ece_quantile_holdout: qHeld.ece,
+    brier_holdout: heldBs.brier, brier_base_holdout: heldBs.brier_base, brier_skill_holdout: heldBs.skill,
+    bins_cal: cal.bins
   };
 }
 
@@ -122,7 +194,16 @@ export function calibrateFor(cal, model, raw) {
   if (!isNum(raw) || !model) return null;
   const f = cal?.models?.[model] ?? null;
   const calibrated = f?.eligible ? plattApply(f, raw) : null;
-  return { model, raw: r4(raw), calibrated: r4(calibrated), n: f?.n ?? 0, ece_holdout: f?.ece_holdout ?? null, applies: Boolean(f?.eligible && f?.applies && isNum(calibrated)), reason: !f ? "no_fit" : f.reason ?? null, fitted_at: cal?.fitted_at ?? null };
+  const shrunk = shrunkProbability(f, raw);
+  const applies = Boolean(f?.eligible && f?.applies && isNum(calibrated));
+  const effective = applies ? r4(calibrated) : (shrunk ?? r4(raw));
+  return {
+    model, raw: r4(raw), calibrated: r4(calibrated), shrunk, effective_confidence: effective,
+    overconfidence_gap: isNum(effective) ? r4(raw - effective) : null,
+    n: f?.n ?? 0, ece_holdout: f?.ece_holdout ?? null, ece_quantile_holdout: f?.ece_quantile_holdout ?? null,
+    applies, applies_adaptive: Boolean(f?.eligible && f?.applies_adaptive && isNum(calibrated)),
+    reason: !f ? "no_fit" : f.reason ?? null, fitted_at: cal?.fitted_at ?? null
+  };
 }
 
 /** The outcomes: each council decision's own closed trade in the Signal Ledger (read-only). */

@@ -205,8 +205,20 @@ export function Calibration({ c }: { c: any }) {
                   <td className="mono py-1.5 pr-3">{pct(m?.win_rate)}</td>
                   <td className="mono py-1.5 pr-3">{num(m?.mean_confidence, 2)}</td>
                   <td className="mono py-1.5 pr-3">{num(m?.ece_raw)}</td>
-                  <td className="mono py-1.5 pr-3">{num(m?.ece_in)} / {num(m?.ece_holdout)}</td>
-                  <td className="py-1.5 pr-3"><Badge tone={m?.applies ? "ok" : m?.eligible ? "late" : "off"}>{status(m)}</Badge></td>
+                  <td className="mono py-1.5 pr-3">
+                    {num(m?.ece_in)} / {num(m?.ece_holdout)}
+                    {typeof m?.ece_quantile_holdout === "number" || typeof m?.brier_skill_holdout === "number" ? (
+                      <div className="mt-0.5 text-[10px] text-muted">
+                        Q-ECE {num(m?.ece_quantile_holdout)} · BS {sgn(m?.brier_skill_holdout)}
+                      </div>
+                    ) : null}
+                  </td>
+                  <td className="py-1.5 pr-3">
+                    <div className="flex flex-wrap items-center gap-1">
+                      <Badge tone={m?.applies ? "ok" : m?.eligible ? "late" : "off"}>{status(m)}</Badge>
+                      {m?.applies_adaptive ? <Badge tone="ok">adaptive</Badge> : null}
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>

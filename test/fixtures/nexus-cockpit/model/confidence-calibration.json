@@ -21,6 +21,8 @@
       "win_rate": 0.4595,
       "mean_confidence": 0.6687,
       "ece_raw": 0.2188,
+      "ece_quantile_raw": 0.2092,
+      "brier_raw": 0.243,
       "bins_raw": [
         {
           "lo": 0.4,
@@ -67,6 +69,7 @@
       ],
       "eligible": false,
       "applies": false,
+      "applies_adaptive": false,
       "reason": "insufficient_n"
     },
     "@cf/openai/gpt-oss-120b": {
@@ -76,6 +79,8 @@
       "win_rate": 0.6568,
       "mean_confidence": 0.671,
       "ece_raw": 0.0501,
+      "ece_quantile_raw": 0.0341,
+      "brier_raw": 0.2172,
       "bins_raw": [
         {
           "lo": 0.3,
@@ -129,6 +134,7 @@
       ],
       "eligible": true,
       "applies": true,
+      "applies_adaptive": true,
       "reason": null,
       "a": 0.8093,
       "b": 0.061,
@@ -136,6 +142,10 @@
       "holdout_n": 143,
       "ece_in": 0.0158,
       "ece_holdout": 0.0424,
+      "ece_quantile_holdout": 0.0649,
+      "brier_holdout": 0.2085,
+      "brier_base_holdout": 0.2211,
+      "brier_skill_holdout": 0.0571,
       "bins_cal": [
         {
           "lo": 0.3,
@@ -188,6 +198,8 @@
       "win_rate": 0.2676,
       "mean_confidence": 0.6579,
       "ece_raw": 0.3903,
+      "ece_quantile_raw": 0.3903,
+      "brier_raw": 0.3511,
       "bins_raw": [
         {
           "lo": 0.3,
@@ -241,6 +253,7 @@
       ],
       "eligible": true,
       "applies": false,
+      "applies_adaptive": false,
       "reason": "ece_above_target",
       "a": 0.35,
       "b": -1.2631,
@@ -248,6 +261,10 @@
       "holdout_n": 107,
       "ece_in": 0.0203,
       "ece_holdout": 0.1239,
+      "ece_quantile_holdout": 0.1239,
+      "brier_holdout": 0.1597,
+      "brier_base_holdout": 0.1626,
+      "brier_skill_holdout": 0.0179,
       "bins_cal": [
         {
           "lo": 0.1,

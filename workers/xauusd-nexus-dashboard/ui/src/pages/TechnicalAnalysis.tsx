@@ -269,7 +269,15 @@ export function TechnicalAnalysisView({ parts, patterns, harmonics, orb, decisio
   let top: ReactNode;
   if (card) top = <TechnicalCardView card={card} />;
   else if (polls.parts && phaseOf(polls.parts) === "loading") top = <Panel title="Technical witness"><Skeleton rows={3} /></Panel>;
-  else top = <Panel title="Technical witness"><p className="text-[12px] text-fg-2">The Technical witness is not in the decision record yet: it arrives with the engine's SW2. The charts below already show every live chart pattern and harmonic.</p></Panel>;
+  else top = (
+    <Panel title="Technical witness">
+      <p className="text-[12px] text-fg-2">The Technical witness is not in the decision record yet: it arrives with the engine's SW2. The charts below already show every live chart pattern and harmonic.</p>
+      <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-cyan-300">
+        <a href="/#/feeds" className="hover:underline">Inspect Data Feeds →</a>
+        <a href="/#/status" className="hover:underline">System Health →</a>
+      </div>
+    </Panel>
+  );
   return (
     <div className="flex flex-col gap-4">
       {top}

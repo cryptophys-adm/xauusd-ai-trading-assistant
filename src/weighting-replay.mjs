@@ -37,7 +37,7 @@ export const REPLAY_DAYS = Object.freeze({ "15": 10, "60": 30, "240": 90, "1D": 
  * ({ agent, close_ms, result, brier, regime }) sorted by close_ms; `rooms` ({ candle_key, close_ms,
  * bias, regime, entries: [{ agent, bias }] }) sorted by close_ms. Returns Map candle_key -> { stance, share }.
  */
-export function replayQuorum(params, rows, rooms, { horizonMs = SCORING.horizon * 3_600_000, analytics = null } = {}) {
+export function replayQuorum(params, rows, rooms, { horizonMs = SCORING.horizon * 3_600_000, analytics = null, excludeNeutral = false, minActiveShare = 0.25 } = {}) {
   const p = { ...WEIGHTING_DEFAULT, ...params };
   const hl = p.half_life_days ? p.half_life_days * DAY_MS : null;
   const origin = rows.length ? rows[0].close_ms : 0;
@@ -72,7 +72,10 @@ export function replayQuorum(params, rows, rooms, { horizonMs = SCORING.horizon 
       weighted[e.bias in weighted ? e.bias : "NEUTRAL"] += w; total += w;
     }
     const side = SIDE[room.bias];
-    const share = side && total ? weighted[room.bias] / total : null;
+    const activeTotal = weighted.BULLISH + weighted.BEARISH;
+    const share = excludeNeutral
+      ? (side && total > 0 && activeTotal > 0 && (activeTotal / total) >= minActiveShare ? weighted[room.bias] / activeTotal : null)
+      : (side && total ? weighted[room.bias] / total : null);
     out.set(room.candle_key, { stance: side && share > quorumFor(p, room.regime, { analytics }) ? side : "WAIT", share: r3(share) });
   }
   return out;

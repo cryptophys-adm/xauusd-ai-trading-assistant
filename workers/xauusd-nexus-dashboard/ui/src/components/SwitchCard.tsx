@@ -31,7 +31,7 @@ export function SwitchCardView({ d, keys, title = "Switches", id = "switches", s
         {read && !sw.canControl ? <span className="mono text-[11px] text-muted" title="viewer.can_control is false: the owner alone changes a switch.">read only</span> : null}
       </div>
       {!read
-        ? <p className="py-2 text-[12px] text-muted">switches not read</p>
+        ? <div className="py-2 text-[12px] text-muted">switches not read <a href="/#/switches" className="ml-2 text-[11px] text-cyan-300/80 hover:underline">Open Master Switch</a></div>
         : rows.length === 0
           ? <p className="py-2 text-[12px] text-muted">not a switch yet</p>
           : rows.map((r) => <SwitchRowView key={r.key} r={r} canControl={sw.canControl} open={open === r.key} status={status[r.key]} onTip={onTip} onChange={onChange} />)}

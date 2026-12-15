@@ -7,7 +7,8 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync, readdirSync } from "node:fs";
 import {
   fitLogistic, predict, auc, judge, decisiveRows, trainBaseline, shadowPredictions, prospectiveRecord, modelReport,
-  runModelBaseline, readBaseline, baselineStatus, MODEL_BASELINE_KEY, MODEL_REPORT_SCHEMA, BASELINE
+  runModelBaseline, readBaseline, baselineStatus, MODEL_BASELINE_KEY, MODEL_REPORT_SCHEMA, BASELINE,
+  selectFeatures, pruneCollinearFeatures, fitRegularizedLogistic, trainRegularizedBaseline
 } from "../src/model-baseline.mjs";
 import { runModelDataset, loadLabeledRows, resetModelDatasetSchemaForTests, WIDE_RULES } from "../src/model-dataset.mjs";
 import { pushModelReport } from "../src/aether-push.mjs";
@@ -453,4 +454,48 @@ test("MA1b-4 the owner hears only of a real connection; /api/model/gbm shows the
   const row = switchByKey("MODEL_GBM_CONNECT");
   assert.equal(row.default_value, "off");
   assert.doesNotMatch(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /MODEL_GBM_CONNECT/, "off until the owner turns it on in FS1");
+});
+
+test("MA1b-5 pruneCollinearFeatures drops duplicate collinear features and fitRegularizedLogistic avoids negative Brier blowup", async () => {
+  const r = rng(42);
+  const noisyRows = Array.from({ length: 240 }, (_, i) => {
+    const f1 = r() * 2 - 1;
+    const f1Dup = f1 * 0.995 + (r() - 0.5) * 0.01;
+    const f2 = r() * 2 - 1;
+    const f3 = r() * 2 - 1;
+    // Pure noise / weak signal where weak L2 overfits out of sample
+    const up = r() < 0.38;
+    return {
+      bar_close: new Date(T0 + i * 900_000).toISOString(),
+      features: { w_h1_lean: f1, w_h1_dup: f1Dup, noise_a: f2, noise_b: f3 },
+      labels: {
+        tight: { long: { outcome: up ? "target" : "stop", r: up ? 1.5 : -1 }, short: { outcome: up ? "stop" : "target", r: up ? -1 : 1.5 } },
+        wide: { long: { outcome: up ? "target" : "stop", r: up ? 1.5 : -1 }, short: { outcome: up ? "stop" : "target", r: up ? -1 : 1.5 } }
+      }
+    };
+  });
+
+  const dec = decisiveRows(noisyRows, "tight", "long");
+  const sc = selectFeatures(dec);
+  const pruned = pruneCollinearFeatures(dec, sc, { maxCorr: 0.92 });
+  assert.equal(Object.keys(sc).length, 4);
+  assert.equal(Object.keys(pruned).length, 3, "dropped 1 of the two r>0.99 collinear features");
+
+  const train = dec.slice(0, 168);
+  const testSet = dec.slice(168);
+  const legacyM = fitLogistic(train);
+  const regM = fitRegularizedLogistic(train);
+  const legacyJudge = judge(legacyM, testSet);
+  const regJudge = judge(regM, testSet);
+  assert.ok(regM.l2_selected >= 0.2);
+  assert.ok(regJudge.brier <= legacyJudge.brier + 0.005, `regularized Brier (${regJudge.brier}) <= legacy (${legacyJudge.brier})`);
+
+  const regBase = trainRegularizedBaseline(noisyRows, { now: T0 });
+  assert.equal(regBase.status, "ok");
+  assert.ok(regBase.models.tight_long.features_after_prune < regBase.models.tight_long.features_before_prune);
+
+  const { modelBaselineRegularizedMode } = await import("../src/model-baseline.mjs");
+  assert.equal(modelBaselineRegularizedMode({}), "off");
+  assert.equal(modelBaselineRegularizedMode({ MODEL_BASELINE_REGULARIZED: "on" }), "on");
+  assert.equal(modelBaselineRegularizedMode({ MODEL_BASELINE_REGULARIZED: "invalid" }), "off");
 });

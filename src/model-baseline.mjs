@@ -48,6 +48,11 @@ export function modelBaselineMode(env) {
   return String(env?.MODEL_BASELINE_MODE ?? "on").trim().toLowerCase() === "off" ? "off" : "on";
 }
 
+/** Switch for regularized collinearity-pruned + purged CV ridge trainer: MODEL_BASELINE_REGULARIZED = "off" (default) | "on". */
+export function modelBaselineRegularizedMode(env) {
+  return String(env?.MODEL_BASELINE_REGULARIZED ?? "").trim().toLowerCase() === "on" ? "on" : "off";
+}
+
 /**
  * Features a model never uses: the decision's own outputs (its stance, bias, confidence and the plan it
  * chose). The model must read only what was known before the council answered, so the council can be
@@ -104,13 +109,142 @@ export function fitLogistic(rows, { scale = selectFeatures(rows), steps = BASELI
   return { keys, scale, weights: w.map(r4), bias: r4(b), base_rate: r4(base), n };
 }
 
-/** Pure: a fitted model's probability for one feature set. */
+/**
+ * Pure: greedily drops collinear features with |Pearson r| > maxCorr across `rows`,
+ * preferring features with higher presence and variance.
+ */
+export function pruneCollinearFeatures(rows, scale, { maxCorr = 0.92 } = {}) {
+  const keys = Object.keys(scale || {});
+  if (keys.length <= 1 || !rows?.length) return scale;
+  const presence = new Map();
+  for (const k of keys) {
+    let cnt = 0;
+    for (const r of rows) if (num(r?.features?.[k])) cnt += 1;
+    presence.set(k, cnt);
+  }
+  // Order candidates by higher presence first, then deterministic name.
+  const ordered = [...keys].sort((a, b) => (presence.get(b) - presence.get(a)) || (a < b ? -1 : 1));
+  const vecs = new Map();
+  for (const k of ordered) {
+    const [m, sd] = scale[k];
+    const xs = rows.map((r) => { const v = r?.features?.[k]; return num(v) ? Math.max(-6, Math.min(6, (v - m) / sd)) : 0; });
+    const xm = mean(xs) ?? 0;
+    const norm = Math.sqrt(xs.reduce((s, x) => s + (x - xm) ** 2, 0));
+    vecs.set(k, { xs, xm, norm });
+  }
+  const kept = [];
+  for (const k of ordered) {
+    const vk = vecs.get(k);
+    if (!(vk.norm > 1e-9)) continue;
+    let collinear = false;
+    for (const prev of kept) {
+      const vp = vecs.get(prev);
+      let dot = 0;
+      for (let i = 0; i < rows.length; i++) dot += (vk.xs[i] - vk.xm) * (vp.xs[i] - vp.xm);
+      const corr = Math.abs(dot / (vk.norm * vp.norm));
+      if (corr > maxCorr) { collinear = true; break; }
+    }
+    if (!collinear) kept.push(k);
+  }
+  const out = {};
+  for (const k of kept.sort()) out[k] = scale[k];
+  return out;
+}
+
+/**
+ * Pure: trains collinearity-pruned L2-regularized logistic regression using a purged
+ * chronological validation split to select L2 and optimal shrinkage alpha toward base_rate.
+ */
+export function fitRegularizedLogistic(rows, {
+  l2Grid = [0.2, 1.0, 3.0, 10.0, 25.0],
+  valShare = 0.2,
+  purgeMs = 4 * 3_600_000,
+  maxCorr = 0.92,
+  presence = BASELINE.feature_presence,
+  steps = BASELINE.steps,
+  lr = BASELINE.learning_rate
+} = {}) {
+  const fullScale = selectFeatures(rows, { presence });
+  const beforeCount = Object.keys(fullScale).length;
+  const prunedScale = pruneCollinearFeatures(rows, fullScale, { maxCorr });
+  const afterCount = Object.keys(prunedScale).length;
+
+  const n = rows.length;
+  const cut = Math.floor(n * (1 - valShare));
+  const valRows = rows.slice(cut);
+  const valFrom = valRows[0]?.bar_close ? Date.parse(valRows[0].bar_close) : NaN;
+  const trainRows = Number.isFinite(valFrom)
+    ? rows.slice(0, cut).filter((r) => !(Date.parse(r.bar_close) > valFrom - purgeMs))
+    : rows.slice(0, cut);
+
+  if (trainRows.length < 20 || valRows.length < 10 || !afterCount) {
+    const m = fitLogistic(rows, { scale: prunedScale, steps, lr, l2: 3.0 });
+    return {
+      ...m,
+      l2_selected: 3.0,
+      shrink_alpha: 0.5,
+      features_before_prune: beforeCount,
+      features_after_prune: afterCount,
+      val_brier_skill: null
+    };
+  }
+
+  const subScale = pruneCollinearFeatures(trainRows, selectFeatures(trainRows, { presence }), { maxCorr });
+  const activeSubScale = Object.keys(subScale).length ? subScale : prunedScale;
+
+  let bestL2 = l2Grid[0];
+  let bestValBrier = Infinity;
+  let bestValPreds = null;
+  let bestBase = 0.5;
+
+  for (const l2 of l2Grid) {
+    const cand = fitLogistic(trainRows, { scale: activeSubScale, steps, lr, l2 });
+    const ps = valRows.map((r) => predict(cand, r.features));
+    const brier = mean(ps.map((p, i) => (p - valRows[i].y) ** 2)) ?? Infinity;
+    if (brier < bestValBrier) {
+      bestValBrier = brier;
+      bestL2 = l2;
+      bestValPreds = ps;
+      bestBase = cand.base_rate;
+    }
+  }
+
+  // Fit optimal shrinkage alpha in [0, 1] on validation set: p_shrunk = base + alpha * (p - base).
+  let bestAlpha = 1.0;
+  let bestShrunkBrier = bestValBrier;
+  const baseBrier = mean(valRows.map((r) => (bestBase - r.y) ** 2)) ?? 0;
+  if (bestValPreds) {
+    for (const alpha of [0, 0.1, 0.25, 0.5, 0.75, 1.0]) {
+      const brier = mean(bestValPreds.map((p, i) => (bestBase + alpha * (p - bestBase) - valRows[i].y) ** 2)) ?? Infinity;
+      if (brier < bestShrunkBrier - 1e-6) {
+        bestShrunkBrier = brier;
+        bestAlpha = alpha;
+      }
+    }
+  }
+
+  const finalModel = fitLogistic(rows, { scale: prunedScale, steps, lr, l2: bestL2 });
+  return {
+    ...finalModel,
+    l2_selected: bestL2,
+    shrink_alpha: bestAlpha,
+    features_before_prune: beforeCount,
+    features_after_prune: afterCount,
+    val_brier_skill: baseBrier > 0 ? r4(1 - bestShrunkBrier / baseBrier) : null
+  };
+}
+
+/** Pure: a fitted model's probability for one feature set (supports regularized shrink_alpha). */
 export function predict(model, features) {
   if (!model?.keys?.length) return null;
   const x = vector(features, model.keys, model.scale);
   let z = model.bias;
   for (let j = 0; j < x.length; j++) z += model.weights[j] * x[j];
-  return r4(sigmoid(z));
+  const raw = sigmoid(z);
+  const p = num(model.shrink_alpha) && num(model.base_rate)
+    ? model.base_rate + model.shrink_alpha * (raw - model.base_rate)
+    : raw;
+  return r4(Math.min(0.99, Math.max(0.01, p)));
 }
 
 /** Pure: the area under the ROC curve (ties count half), or null without both classes. */
@@ -150,7 +284,7 @@ export function decisiveRows(rows, set, side) {
 }
 
 /** Pure: the whole baseline from the labeled rows ({ bar_close, features, labels: { tight: { long, short }, wide } }). */
-export function trainBaseline(rows, { now = Date.now(), rules = BASELINE } = {}) {
+export function trainBaseline(rows, { now = Date.now(), rules = BASELINE, regularized = false } = {}) {
   const models = {}, checks = {};
   for (const set of LABEL_SETS) for (const side of SIDES) {
     const id = `${set}_${side}`;
@@ -161,9 +295,9 @@ export function trainBaseline(rows, { now = Date.now(), rules = BASELINE } = {})
     const testFrom = Date.parse(data[cut].bar_close), purge = rules.purge_ms?.[set] ?? 0;
     const train = Number.isFinite(testFrom) ? data.slice(0, cut).filter((r) => !(Date.parse(r.bar_close) > testFrom - purge)) : data.slice(0, cut);
     if (train.length < rules.min_test) { checks[id] = { status: "not_enough_rows", rows: data.length, needed: rules.min_rows }; continue; }
-    const check = fitLogistic(train);
+    const check = regularized ? fitRegularizedLogistic(train, { purgeMs: purge }) : fitLogistic(train);
     checks[id] = { status: "ok", train: train.length, purged: cut - train.length, train_from: data[0].bar_close, test_from: data[cut].bar_close, ...judge(check, data.slice(cut)) };
-    const model = fitLogistic(data);
+    const model = regularized ? fitRegularizedLogistic(data, { purgeMs: purge }) : fitLogistic(data);
     const top = model.keys.map((k, j) => ({ feature: k, weight: model.weights[j] })).sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight)).slice(0, rules.top_features);
     models[id] = { ...model, top_features: top };
   }
@@ -172,6 +306,11 @@ export function trainBaseline(rows, { now = Date.now(), rules = BASELINE } = {})
     version: MODEL_BASELINE_VERSION, model_id: `baseline@${new Date(now).toISOString().slice(0, 16)}Z`, trained_at: new Date(now).toISOString(),
     rows: rows.length, models, checks, status: trained.length ? "ok" : "not_enough_rows"
   };
+}
+
+/** Pure: collinearity-pruned & purged CV ridge baseline trainer. */
+export function trainRegularizedBaseline(rows, opts = {}) {
+  return trainBaseline(rows, { ...opts, regularized: true });
 }
 
 /** Pure: the shadow predictions of a baseline for one feature set ({ tight: { long, short }, wide: ... }). */
@@ -337,7 +476,8 @@ export async function runModelBaseline(env, { now = Date.now(), loadRows, loadLi
     const current = await readBaseline(env);
     if (current?.trained_at && now - Date.parse(current.trained_at) < BASELINE.retrain_ms) return { status: "fresh", model_id: current.model_id };
     const rows = await loadRows();
-    const baseline = trainBaseline(rows, { now });
+    const regularized = modelBaselineRegularizedMode(env) === "on";
+    const baseline = trainBaseline(rows, { now, regularized });
     baseline.prospective = prospectiveRecord(rows);
     const gate = modelGateMode(env) === "off" ? { status: "not_promoted", set: null, reason: "MODEL_AUTO_CONNECT is off" } : promotionGate(baseline.prospective);
     // A promoted set needs its model; without one (too few rows now) it is not connected.
