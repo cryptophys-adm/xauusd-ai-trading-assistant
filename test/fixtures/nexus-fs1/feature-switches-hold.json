@@ -836,6 +836,29 @@
       "write": "feature-switch"
     },
     {
+      "key": "DEBIAS_QUORUM_MODE",
+      "label": "Correlated source discount (signal sources that move together)",
+      "description": "Signal-source cards that point the same way and are known to move together (fixed pair correlations, e.g. H1 with H4) are discounted so they are not counted as independent votes (each card's factor at least 0.25). record stamps decision.debias_audit (the factors, the effective number of independent sources, the vote shares with and without the discount, bias flags) and changes nothing the council reads or decides. on applies the discounted weights to the weighted majority rule, adds an anti-bias sentence to the council prompt and, when a calibration fit exists, its win-rate anchor to the evidence. off computes nothing.",
+      "group": "plans",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "off",
+      "source": "default",
+      "config_value": null,
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": true,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "ICT_SETUP_MODE",
       "label": "ICT setup (confirmation and context)",
       "description": "The 15m ICT setup (liquidity sweep, displacement, market structure shift, the retrace into the leg's FVG or OTE; 5m trigger; kill zones; H1/H4 bias). record stores decision.ict_setup (state, side, with or counter trend, kill zone, invalidation, next-liquidity target) and the plan's agreement or conflict with it, and lets the shadow agent ict_sweep_mss record its plans; on also gives the council an explicit caution when the plan conflicts with a live setup and a confluence note when they agree, never a block; off computes nothing.",
@@ -2255,6 +2278,28 @@
       "key": "MODEL_GBM_CONNECT",
       "label": "Decision model (GBM) to the council (MA1 b)",
       "description": "MA1 (b): the daily decision model (LightGBM) may reach the Decision Engine council as advice once its own prospective record passes the baseline's gate (300 decisions per side, p < 0.05, AUC ≥ 0.55; a model older than 48 hours never). off: the gate still runs and records would_promote, nothing reaches the council. With both models connected, the one with the higher worse-side skill advises (a tie: the baseline). The guardrails still decide what can trade.",
+      "group": "knowledge",
+      "worker": "ai",
+      "values": [
+        "on",
+        "off"
+      ],
+      "value": "off",
+      "source": "default",
+      "config_value": null,
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
+      "key": "MODEL_BASELINE_REGULARIZED",
+      "label": "Baseline model: regularized trainer",
+      "description": "The daily baseline model's trainer. on: features that move together (correlation above 0.92) are pruned, the ridge strength and a shrinkage toward the base rate are chosen on a purged validation split, and the model's probabilities are shrunk and kept inside 1% to 99%. off (the default): the plain logistic fit, as before. Takes effect at the next retrain; a model reaches the council only through its own promotion gate.",
       "group": "knowledge",
       "worker": "ai",
       "values": [

@@ -2597,7 +2597,9 @@ export async function askCouncil(env, evidence, { clock = () => Date.now(), dead
   // The council's learned notes (chart 15, the bar's session); none unless LEARNED_KNOWLEDGE_ENABLED.
   const closeMs = Date.parse(evidence?.bar_close ?? "");
   const learned = Number.isFinite(closeMs) && learnedKnowledgeEnabled(env) ? learnedBlock(env, { agent: COUNCIL_AGENT, chart: "15", session: sessionOf(closeMs), pack: await effectiveLearnedPack(env) }) : null;
-  const base = councilMessages(evidence, { learned, antiBias: debiasQuorumMode(env) !== "off" });
+  // DEBIAS_QUORUM_MODE: the anti-bias sentence only under "on". "record" stamps decision.debias_audit and changes nothing
+  // the model reads (the council's messages and evidence are "off"'s byte for byte; test DQF-1).
+  const base = councilMessages(evidence, { learned, antiBias: debiasQuorumMode(env) === "on" });
   // Step A (record only): the prompt's size per block and each attempt's metered tokens (decision.council_prompt).
   let accounting = null;
   try { accounting = councilPromptAccounting(evidence, base, { learned }); } catch { accounting = null; }
@@ -2809,7 +2811,8 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
     // CONFIDENCE_CALIBRATION_MODE (FS1; default record): load cached fits early so debiasing can provide a non-price empirical win-rate anchor.
     const calMode = calibrationMode(env);
     const calibration = calMode === "off" ? null : { mode: calMode, fits: await readCalibration(env) };
-    if (debiasQuorumMode(env) !== "off" && calibration?.fits?.models) {
+    // The anchor is evidence the model reads, so only under DEBIAS_QUORUM_MODE "on" (never "record").
+    if (debiasQuorumMode(env) === "on" && calibration?.fits?.models) {
       const fitted = Object.entries(calibration.fits.models).filter(([, f]) => f && Number.isFinite(f.win_rate) && (f.n ?? 0) >= 20).sort((a, b) => (b[1].n ?? 0) - (a[1].n ?? 0));
       if (fitted.length) {
         const [mName, mFit] = fitted[0];

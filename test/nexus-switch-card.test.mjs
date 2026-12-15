@@ -424,7 +424,7 @@ test("SC19 Strategy Agents: its 3 rows (a small page, so a card) under the regis
   assert.ok(!viewer.includes('role="switch"') && !viewer.includes('role="group"'), "a viewer gets no control");
 });
 
-test("SC20 Model Lab: its 7 rows (a large page, so a tab) on Setup beside Models; #/model/setup opens it; the router card links there; all left Master Switch, the last", { skip: NO_UI_DEPS }, async () => {
+test("SC20 Model Lab: its 8 rows (a large page, so a tab) on Setup beside Models; #/model/setup opens it; the router card links there; all left Master Switch, the last", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   const p = read("workers/xauusd-nexus-dashboard/ui/src/pages/Model.tsx");
   assert.match(p, /import SwitchCard from "\.\.\/components\/SwitchCard";/);
@@ -446,9 +446,10 @@ test("SC20 Model Lab: its 7 rows (a large page, so a tab) on Setup beside Models
   assert.match(rc, /Read-only here\. Change them on Model Lab's Setup tab\./);
   // Seven rows: the two Anthropic shadow switches left (2026-12-14) and SB1's SHADOW_MODEL_ROUTER with the news shadow
   // comparison (owner 2026-12-13); OUTCOME_SCORING_V4_MODE joined (2026-12-13). The tab was made for nine and stays.
-  const keys = ["ROUTER_DECISION", "ROUTER_TEXT", "CONFIDENCE_CALIBRATION_MODE", "MODEL_GBM_CONNECT", "RSI_MODE", "RSI_META_MODE", "OUTCOME_SCORING_V4_MODE"];
+  // MODEL_BASELINE_REGULARIZED (#1036's trainer switch, registered 2026-12-15) is the eighth.
+  const keys = ["ROUTER_DECISION", "ROUTER_TEXT", "CONFIDENCE_CALIBRATION_MODE", "MODEL_GBM_CONNECT", "MODEL_BASELINE_REGULARIZED", "RSI_MODE", "RSI_META_MODE", "OUTCOME_SCORING_V4_MODE"];
   assert.deepEqual(u.homeKeys("model"), keys);
-  assert.equal(keys.length, 7, "the page's seven model rows");
+  assert.equal(keys.length, 8, "the page's eight model rows");
   assert.equal(u.homeOf("ROUTER_DECISION").href, "/#/model/setup");
   for (const k of keys) {
     assert.equal(u.onMaster(k), false, k);
@@ -456,7 +457,7 @@ test("SC20 Model Lab: its 7 rows (a large page, so a tab) on Setup beside Models
   }
   // The last page: only the master rows stay on Master Switch, and TP_PARTIAL_1R_MODE and QUORUM_DISCOUNT_MODE (2026-12-12, added without a UI
   // change) until a UI PR gives it a page.
-  assert.deepEqual(u.masterPayload(FS1).switches.map((r) => r.key).sort(), ["ALGO_LABS_MODE", "COUNCIL_SUBSTITUTE_GATE_MODE", "QUORUM_DISCOUNT_MODE", "RSI_BREAKER_MODE", "TP_PARTIAL_1R_MODE"]);
+  assert.deepEqual(u.masterPayload(FS1).switches.map((r) => r.key).sort(), ["ALGO_LABS_MODE", "COUNCIL_SUBSTITUTE_GATE_MODE", "DEBIAS_QUORUM_MODE", "QUORUM_DISCOUNT_MODE", "RSI_BREAKER_MODE", "TP_PARTIAL_1R_MODE"]);
   const owner = await html({ d: FS1, keys });
   assert.match(owner, new RegExp(`data-switch-card="${keys.join(",")}"`));
   const viewer = await html({ d: FS1_VIEWER, keys });

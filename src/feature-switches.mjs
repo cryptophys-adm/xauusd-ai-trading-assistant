@@ -336,6 +336,15 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
   }),
   entry({
+    // DEBIAS_QUORUM_MODE (src/debias-quorum.mjs; #1036, registered 2026-12-15): same-direction collinear witnesses
+    // discounted before the quorum. Not an era switch (no ENGINE_CODE module reads it); not in wrangler (code default off).
+    // "on" changes the quorum every mode's pass shares, so it restarts the mode evidence (src/mode-shadow.mjs
+    // ruleVersionOf "+debias_quorum@1"). The rule is debiasQuorumMode's; test FS-2 pins the two equal.
+    key: "DEBIAS_QUORUM_MODE", label: "Correlated source discount (signal sources that move together)", group: "plans", restarts_mode_evidence: true,
+    description: "Signal-source cards that point the same way and are known to move together (fixed pair correlations, e.g. H1 with H4) are discounted so they are not counted as independent votes (each card's factor at least 0.25). record stamps decision.debias_audit (the factors, the effective number of independent sources, the vote shares with and without the discount, bias flags) and changes nothing the council reads or decides. on applies the discounted weights to the weighted majority rule, adds an anti-bias sentence to the council prompt and, when a calibration fit exists, its win-rate anchor to the evidence. off computes nothing.",
+    values: ["on", "record", "off"], default_value: "off", config_value: null, read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
+  }),
+  entry({
     // ICT setup layer (src/ict-setup.mjs): ICT as confirmation and context. Not an era switch and no mode-evidence
     // restart: the decision engine is outside ENGINE_CODE; record changes no stance, trade, EA signal or Omega input, and
     // on only adds a caution and a confluence note for the council (evidence, never a block).
@@ -674,6 +683,14 @@ export const FEATURE_SWITCHES = Object.freeze([
   entry({
     key: "MODEL_GBM_CONNECT", label: "Decision model (GBM) to the council (MA1 b)", group: "knowledge",
     description: "MA1 (b): the daily decision model (LightGBM) may reach the Decision Engine council as advice once its own prospective record passes the baseline's gate (300 decisions per side, p < 0.05, AUC ≥ 0.55; a model older than 48 hours never). off: the gate still runs and records would_promote, nothing reaches the council. With both models connected, the one with the higher worse-side skill advises (a tie: the baseline). The guardrails still decide what can trade.",
+    values: ["on", "off"], default_value: "off", config_value: null, read: offUnlessOn
+  }),
+  entry({
+    // MODEL_BASELINE_REGULARIZED (src/model-baseline.mjs; #1036, registered 2026-12-15): the baseline's trainer. Not an era
+    // switch and no mode-evidence restart: it changes how the daily baseline model is fitted, not a decision rule. Not in
+    // wrangler (code default off). The rule is modelBaselineRegularizedMode's; test FS-2 pins the two equal.
+    key: "MODEL_BASELINE_REGULARIZED", label: "Baseline model: regularized trainer", group: "knowledge",
+    description: "The daily baseline model's trainer. on: features that move together (correlation above 0.92) are pruned, the ridge strength and a shrinkage toward the base rate are chosen on a purged validation split, and the model's probabilities are shrunk and kept inside 1% to 99%. off (the default): the plain logistic fit, as before. Takes effect at the next retrain; a model reaches the council only through its own promotion gate.",
     values: ["on", "off"], default_value: "off", config_value: null, read: offUnlessOn
   }),
   // RSI-1 P1 (docs/RFC_RSI1_RECURSIVE_SELF_IMPROVEMENT.md, owner 2026-12-06): the improvement ledger's switch. The rule is
