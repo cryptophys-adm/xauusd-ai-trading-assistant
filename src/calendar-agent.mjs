@@ -152,11 +152,40 @@ export function projectEvent(e, now = Date.now(), { release = null, stat = null,
     title: e.title, time: e.time, impact: e.impact, kind: rule.kind, generic: Boolean(rule.generic),
     gold_if_above_forecast: beat || null, gold_if_below_forecast: beat ? -beat : null,
     consensus_lean: (consensus && Math.round(consensus * strength * 100) / 100) || 0, status,
+    // The consensus as the forecast states it (owner 2026-12-15: "perbaiki agar lean consensus selalu muncul", "seperti
+    // sebelumnya"): +1 gold up, -1 gold down, 0 when no forecast differs from the previous reading. For the page only:
+    // consensus_lean above stays what the engine weighs (this direction x the measured pre-release strength).
+    consensus_direction: consensus, consensus_strength: consensus ? strength : null,
     horizon: { from: new Date(t - beforeMs).toISOString(), to: new Date(t + afterMs).toISOString(), hours_before: beforeMs / 3_600_000, learned_before: pre?.horizon_hours > 0, hours_after: afterMs / 3_600_000, learned: stat?.horizon_hours > 0 },
     ...(consensus && pre?.samples ? { pre_release: { samples: pre.samples, horizon_hours: pre.horizon_hours, hit_rate: pre.hit_rate ?? null, mean_atr: pre.mean_atr ?? null, strength, ...(strength < 0 ? { contrarian: true, contrarian_hours: pre.contrarian_hours, against_rate: pre.against_rate, against_p: pre.against_p } : {}) } } : {}),
     ...(surprise ? { release: surprise } : {}),
     ...(stat?.samples ? { history: { samples: stat.samples, horizon_hours: stat.horizon_hours, hit_rate: stat.hit_rate ?? null, peak: stat.peak } } : {}),
     text: lines.join(" ")
+  };
+}
+
+/**
+ * Pure: the consensus the page always shows (owner 2026-12-15: "perbaiki agar lean consensus selalu muncul", "seperti
+ * sebelumnya"), over the coming events of `scope` (the next 24 hours; the next 48 when none is that near):
+ *   - direction and raw_lean: the forecast against the previous reading as the rule reads it, each event whole, as the
+ *     consensus lean was before the pre-release drift scaled it (the mean over the scope's events, -1 to +1);
+ *   - weighed_lean: the same mean with each event at its measured strength, which is what the engine weighs;
+ *   - state: "weighed" (the engine weighs it this way), "not_weighed" (shown as a rule; the measured drift holds none of
+ *     it), "contrarian" (the engine weighs the other way), "offsetting" (the engine weighs the events opposite ways and
+ *     they cancel out), "mixed" (the events' consensus cancel out) or "none" (no coming event has a forecast that differs
+ *     from its previous reading).
+ * Display only: nothing reads it but GET /api/calendar's page; the engine, the rooms and the news keep consensus_lean.
+ */
+export function consensusView(scope, scopeHours) {
+  const mean = (f) => (scope.length ? Math.round((scope.reduce((s, p) => s + f(p), 0) / scope.length) * 100) / 100 : 0);
+  const withConsensus = scope.filter((p) => p.consensus_direction);
+  const raw = mean((p) => p.consensus_direction || 0), weighed = mean((p) => p.consensus_lean || 0);
+  const direction = Math.sign(raw);
+  return {
+    scope_hours: scopeHours, n_events: scope.length, n_with_consensus: withConsensus.length,
+    direction, raw_lean: raw, weighed_lean: weighed,
+    // A weighed mean of 0 is "not_weighed" only when no event is weighed; events weighed opposite ways that cancel are "offsetting".
+    state: !withConsensus.length ? "none" : !direction ? "mixed" : !weighed ? (scope.some((p) => p.consensus_lean) ? "offsetting" : "not_weighed") : Math.sign(weighed) !== direction ? "contrarian" : "weighed"
   };
 }
 
@@ -175,6 +204,7 @@ export function calendarOutlook(events, now = Date.now(), { impacts = ["High"], 
   const next24 = list.filter((p) => { const t = Date.parse(p.time); return t > now && t <= now + 24 * 3_600_000; });
   const leaning = next24.filter((p) => p.consensus_lean);
   const lean = leaning.length ? Math.round((leaning.reduce((s, p) => s + p.consensus_lean, 0) / next24.length) * 100) / 100 : 0;
+  const consensus = consensusView(next24.length ? next24 : list.filter((p) => Date.parse(p.time) > now), next24.length ? 24 : 48);
   // The surprise lean of the releases still inside their horizon (owner 2026-11-10): the rule's direction
   // weighted by the size of the surprise, -1 to +1.
   const live = list.filter((p) => p.status === "released" && p.release && p.release.gold_direction);
@@ -186,6 +216,7 @@ export function calendarOutlook(events, now = Date.now(), { impacts = ["High"], 
     events: list,
     next_24h: next24.length,
     consensus_lean: lean,
+    consensus,
     summary: !list.length ? "No high-impact USD event in the next 48 hours."
       : next24.length ? `${next24.length} high-impact USD event${next24.length > 1 ? "s" : ""} in the next 24 hours; the consensus ${lean > 0 ? "leans gold up" : lean < 0 ? "leans gold down" : "does not lean either way"}. The surprise against the forecast decides the move.`
       : `No high-impact USD event in the next 24 hours; ${list.length} within 48 hours or just released.`
