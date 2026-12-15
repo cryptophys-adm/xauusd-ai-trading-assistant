@@ -1,6 +1,6 @@
 import { memo, useMemo } from "react";
 import clsx from "clsx";
-import { QUOTE_FRAME_PX, QUOTE_SHOWN_PX, pageUriOf, singleQuoteUrl, tickerTapeUrl } from "../lib/tvWidget";
+import { QUOTE_SHOWN_PX, pageUriOf, singleQuoteUrl, tickerTapeUrl } from "../lib/tvWidget";
 
 /**
  * N1-C: TradingView's widget in the sticky header (lib/tvWidget.ts), mounted once by AppShell so hash navigation never
@@ -22,7 +22,7 @@ export const TvQuote = memo(function TvQuote({ kind = "quote", className }: { ki
       <div className={clsx("relative overflow-hidden rounded-lg border border-white/10", kind === "tape" ? "h-[46px] w-full" : "w-[300px] max-w-full")}
         style={kind === "tape" ? undefined : { height: QUOTE_SHOWN_PX }}>
         <iframe src={src} title={kind === "tape" ? "XAUUSD, DXY, US10Y and WTI quotes by TradingView" : "XAUUSD quote by TradingView"}
-          className="block w-full border-0 bg-transparent" style={{ colorScheme: "light", height: kind === "tape" ? 46 : QUOTE_FRAME_PX }}
+          className="block w-full overflow-hidden border-0 bg-transparent" style={{ colorScheme: "light", height: kind === "tape" ? 46 : QUOTE_SHOWN_PX }}
           scrolling="no" loading="eager" referrerPolicy="strict-origin-when-cross-origin" />
       </div>
     </div>
