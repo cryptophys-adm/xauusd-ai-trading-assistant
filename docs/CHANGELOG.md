@@ -4,6 +4,9 @@ This file is the single source of truth for repository changes. Topology and
 deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
+## 2026-12-15
+- docs(metrics): the metric dictionary of the Pine-derived agents (`docs/metrics/PROPHET.md`, `GMI.md`, `MACRO_MIZAN.md`: every HUD field traced to its Pine and JS formula, with file and line) and the naming table with the owner's decisions of 2026-12-15 (`docs/METRIC_NAMING.md`: display-layer rename to standard quant terms, ids and stored fields unchanged; the reading corrections ship with the rename; a Wiki group in Nexus). Docs only: no code, no behaviour change.
+
 ## 2026-12-14
 - feat(record): compressed council evidence (`src/council-evidence-store.mjs`, `council-evidence.v1`): each council decision that asked the model keeps its exact first request (D1 `council_evidence`, gzip; the system message once per text in `council_prompt_texts`), pruned after 60 days, for offline replay. Record only, best effort; no switch, binding or model call; ENGINE hashes c4460dcd / 88a589e8 unchanged. Tests CE-1..4.
 - fix(omega): the close race (owner 2026-12-14, "Izinkan, file itu saja": `src/omega-broker.mjs` only). The planner no longer adds a delegated stop on a ticket the same plan closes in full (a partial close keeps it), and a stop answered `position_not_found` at most 60 s after a done full close on its ticket is recorded `superseded_by_close` with no rejection alert (every other rejection alerts). No EA or executor change; ENGINE hashes c4460dcd / 88a589e8 unchanged. Tests OCR-1..4.
