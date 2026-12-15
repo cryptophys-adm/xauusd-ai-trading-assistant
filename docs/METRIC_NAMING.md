@@ -20,6 +20,12 @@ Ids and stored field names are listed only to show what each new label maps to.
    code, not wording, and are not part of it.
 4. **Wiki: its own menu group in Nexus**, with Architecture, Agents & Metrics, Decision Pipeline, Execution, Switches
    and Glossary. The agent and metric content is generated from code so it cannot drift.
+5. **"Volume-Pivot Zones", not "Supply/Demand Zones".** Nexus already has a "Supply & Demand" page (the key-level
+   zones, a different source), so `order_blocks` is "Volume-Pivot Zones" and `aegis_footprint` is "Volume Delta &
+   Volume-Pivot Zones". This replaces the first proposal for those two rows.
+6. **The room name check keeps the former names.** For a seat with a former name, the check that stops an agent naming
+   another seat uses the former name and the id; a new generic name is flagged only in the explicit form
+   "<name> agent / desk / seat", so ordinary analysis ("with the volume profile above its POC") stays valid.
 
 ## 1. Agent display names
 
@@ -28,13 +34,13 @@ Ids and stored field names are listed only to show what each new label maps to.
 | `prophet` | Prophet | Momentum & Divergence (Composite Stochastic) | A volume-weighted 13/34/55 stochastic, its divergences and four regime statistics; nothing is forecast |
 | `trade_management` | Trade Management | Confluence & Entry Readiness | Direction agreement, the confluence gate and zone entry readiness; no open position is managed |
 | `r37_funnel` (dismantled) | R37 Funnel | Signal Confirmation Gate | The stages of the R38 confirmation window |
-| `order_blocks` | Order Blocks | Supply/Demand Zones (Volume-Pivot) | Zones from a volume-pivot candle, not ICT order blocks |
+| `order_blocks` | Order Blocks | Volume-Pivot Zones | Zones from a volume-pivot candle, not ICT order blocks |
 | `supertrend` | Supertrend | Supertrend (ATR 10, x3) | Already standard |
 | `interstellar_eyes` | The Interstellar Eyes | Camarilla Levels (Multi-Timeframe) | It reads only Camarilla pivots |
 | `kinetic_engine` | Kinetic Engine (TVA) | Trend Slope & Dispersion | Regression-slope dynamics plus a return-dispersion measure |
 | `fabio_amt` | Fabio AMT Sensors | Volume Profile (POC / Value Area) | The fields are a rolling volume profile |
 | `chronos_matrix` | Chronos Matrix | Sessions & Central Pivot Range | Standard terms for both things it reads |
-| `aegis_footprint` | Aegis Footprint Matrix | Volume Delta & Supply/Demand Zones | No footprint data exists: a delta proxy plus zone touches |
+| `aegis_footprint` | Aegis Footprint Matrix | Volume Delta & Volume-Pivot Zones | No footprint data exists: a delta proxy plus zone touches |
 | `tactical_muscles` | Tactical Muscles | Momentum Percentile (PPO Rank) | It reads one number |
 | `macro_aether` | Macro & Aether Sensors | Multi-Timeframe Statistics & Cross-Asset Monitor | Gold's own MTF z-score and Hurst, DXY/USDT momentum, a WTI RSI, a volume-profile skew, two FVG measures |
 | `gabfx_price_action` (dismantled) | GABFX Price Action | Quasimodo & S/R Flip Levels | Standard names of the patterns tracked |
@@ -64,7 +70,7 @@ Ids and stored field names are listed only to show what each new label maps to.
 | `buy_/sell_high_quality` | Confirmed + RVOL >= 1.0 + window z beyond 0.618 | Confirmed + volume and depth filter |
 | `gate_status` | State of the confirmation window | Signal window state |
 | `gate`, `conflict` | Agreement of oscillator direction, composite signal and price versus value area | Confluence gate / conflict flag |
-| `ob_filter_status`, `active_bull_ob/bear_ob` | Best eligible zone scored >= 55, live zones per side | Zone filter / active demand and supply zones |
+| `ob_filter_status`, `active_bull_ob/bear_ob` | Best eligible zone scored >= 55, live zones per side | Zone filter / active bullish and bearish volume-pivot zones |
 | `buy_/sell_trade_ready` | Alignment + zone score + target + R:R >= 2 | Zone limit-entry ready |
 
 ### GMI-derived agents
@@ -83,7 +89,7 @@ Ids and stored field names are listed only to show what each new label maps to.
 | `daily_cpr`, `weekly_cpr` | Floor-pivot CPR of the previous day / week | Central Pivot Range (daily / weekly) |
 | `verdict` | Fixed-priority rule cascade | Composite signal |
 | `branch` | Which rule of the cascade fired | Signal source rule |
-| `in_bull/bear_order_block` | Bar overlaps a live volume-pivot zone | Touching demand / supply zone |
+| `in_bull/bear_order_block` | Bar overlaps a live volume-pivot zone | Touching bullish / bearish volume-pivot zone |
 | `in_bull/bear_mitigation` | Bar overlaps a broken band around a high-volume bar's close | Retest of broken high-volume level |
 | `volume_veto` | Mean volume of prior 3 bars < 35% of the 20-bar mean | Low relative volume flag |
 | `pct_rank` | 200-bar percentile rank of a PPO(35, 75) on a JMA approximation | Momentum percentile rank |
