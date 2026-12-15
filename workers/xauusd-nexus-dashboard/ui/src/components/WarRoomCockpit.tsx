@@ -387,7 +387,9 @@ function RiskKernelInst({ rk }: { rk: any }) {
   const th = rk?.risk_throttle ?? null;
   const v = rk?.var_template_per_001_lot ?? null;
   const tone: LampTone = th?.state === "halted" ? "fault" : th?.state === "throttled" || (tca?.net_r != null && tca.net_r < 0) ? "late" : rk ? "ok" : "off";
-  const label = th?.state ? String(th.state) : "unread";
+  const label = th?.state ? String(th.state) : rk?.status === "ok" ? "standby" : "unread";
+  const sw = rk?.active_switches;
+  const swNote = sw ? `Debias ${sw.debias_quorum_mode ?? "off"} · RegML ${sw.model_baseline_regularized ?? "off"}` : null;
   return (
     <section className="relative flex min-h-[178px] min-w-0 flex-col gap-2 rounded-[14px] border border-white/9 bg-linear-to-b from-white/4 to-white/1 px-3.5 pt-3 pb-3.5"
       data-quant-os="risk-kernel" aria-label="Risk Kernel & TCA">
@@ -402,7 +404,7 @@ function RiskKernelInst({ rk }: { rk: any }) {
         ["24h 95% VaR (0.01)", v?.var_95_usd != null ? `$${v.var_95_usd} (CVaR $${v.cvar_95_usd})` : "—"]
       ]} />
       <div className="mt-auto pt-1 text-[11px] text-fg-2">
-        {th?.reason ? th.reason : "Realistic cost model (spread, 8-pt slip, $7 comm, swap)"}
+        {th?.reason ? th.reason : swNote ? `${swNote} · realistic cost model` : "Realistic cost model (spread, 8-pt slip, $7 comm, swap)"}
       </div>
     </section>
   );

@@ -121,3 +121,17 @@ test("DQ-4 buildDecisionRecord stamps debias_audit in record/on mode and leaves 
   assert.equal(rec.debias_audit.mode, "record");
   assert.equal(rec.debias_audit.version, DEBIAS_QUORUM_VERSION);
 });
+
+test("DQ-5 DEBIAS_QUORUM_MODE is live in wrangler.jsonc and registered in FS1", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { switchByKey } = await import("../src/feature-switches.mjs");
+  const { councilMessages } = await import("../src/decision-engine.mjs");
+  const row = switchByKey("DEBIAS_QUORUM_MODE");
+  assert.equal(row.config_value, "on");
+  assert.deepEqual(row.values, ["on", "record", "off"]);
+  assert.match(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /"DEBIAS_QUORUM_MODE":\s*"on"/);
+  const recMsgs = councilMessages({ witnesses: [], long: { checks: [] }, short: { checks: [] }, quorum: {} }, { antiBias: false });
+  const onMsgs = councilMessages({ witnesses: [], long: { checks: [] }, short: { checks: [] }, quorum: {} }, { antiBias: true });
+  assert.doesNotMatch(recMsgs[0].content, /Anti-bias discipline/);
+  assert.match(onMsgs[0].content, /Anti-bias discipline/);
+});
