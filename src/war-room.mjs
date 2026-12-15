@@ -619,44 +619,44 @@ export async function runWarRoomBar(env, task, { clock = () => Date.now() } = {}
   // 15m candles, its own 15m HUD snapshot and local records and the news; never the H1 chain, the 1H
   // room or the 5m lane. (liveEvidence still builds the 15m candles from the 5m bars of the feed.)
   const { evidence } = live;
-  // News Daily (owner decision 2026-11-06): the News Analyst reads the last 24 hours when present.
-  const daily = await newsDeskEvidence(db);
+  const day = barTime.slice(0, 10);
+  const threadId = `warroom:${day}`;
+  const key15 = m15KeyForClose(barTime);
+  const closeMs = Date.parse(barTime);
+  // Parallelize independent pre-phase reads (news, HUD, 15m series, calendar, desk, learned pack, thread check).
+  const [daily, hud, bars15, events, desk15, learnedPack, , existingRows] = await Promise.all([
+    newsDeskEvidence(db),
+    (async () => {
+      try {
+        const carried = task.hud && typeof task.hud === "object" && task.hud.candle_key === key15 ? task.hud : null;
+        const snapshot = carried || await loadHudSnapshot(env, { timeframe: "15", candleKey: key15 });
+        return snapshot ? await hudReadings(env, snapshot) : null;
+      } catch { return null; }
+    })(),
+    (async () => {
+      try { return (await seriesOf15(env)).filter((b) => Date.parse(b.close_time) <= closeMs); } catch { return []; }
+    })(),
+    orbMode(env) === "on"
+      ? cachedCalendar(env).then((c) => c?.events ?? []).catch(() => [])
+      : Promise.resolve([]),
+    chartDeskReading(env, key15).catch(() => ({ available: false, reading: [], approved_by_parity: false })),
+    learnedKnowledgeEnabled(env) ? effectiveLearnedPack(env) : Promise.resolve(undefined),
+    upsertThread(db, { id: threadId, kind: "warroom", refKey: day, title: `Live War Room 15m · ${day}`, post: null, now: clock() }),
+    db.prepare("SELECT * FROM agent_thread_messages WHERE thread_id = ? AND run_id = ?").bind(threadId, barTime).all().then((r) => r.results || [])
+  ]);
   if (daily) evidence.news = daily;
-
-  let hud = null;
-  try {
-    const key15 = m15KeyForClose(barTime);
-    const carried = task.hud && typeof task.hud === "object" && task.hud.candle_key === key15 ? task.hud : null;
-    const snapshot = carried || await loadHudSnapshot(env, { timeframe: "15", candleKey: key15 });
-    hud = snapshot ? await hudReadings(env, snapshot) : null;
-  } catch { hud = null; }
-  // The closed 15m bars (the Projection Agent that also read them left the rooms on 2026-12-14, owner: "setuju,
-  // hapus projection").
-  let bars15 = [];
-  try {
-    const closeMs = Date.parse(barTime);
-    bars15 = (await seriesOf15(env)).filter((b) => Date.parse(b.close_time) <= closeMs);
-  } catch { bars15 = []; }
-  // Track A PR 9: the open session's opening range for the Technical Analyst, while orb_breakout is on; the 1H ATR from
-  // the same 15m bars (src/opening-range.mjs h1AtrOf15) and the calendar's releases. None outside a session window.
   if (orbMode(env) === "on") {
     try {
-      let events = [];
-      try { events = (await cachedCalendar(env))?.events ?? []; } catch { events = []; }
       const range = sessionRangeReading(bars15, { atr: h1AtrOf15(bars15), events });
       if (range) evidence.session_range = range;
     } catch { /* no reading this bar */ }
   }
-  // #707 PR 3: price-free AMD summary for Technical Analyst only when AMD_MODE === "on".
   if (amdMode(env) === "on") {
     try {
       const amd = amdReading(analyzeAmd(bars15, { atr1h: h1AtrOf15(bars15) }));
       if (amd.state !== "INSUFFICIENT_DATA" && amd.state !== "NONE") evidence.amd = amd;
     } catch { /* no AMD reading this bar */ }
   }
-  // The 15m Desk: the 15m local records of the candle that just closed (owner decision 2026-11-06).
-  let desk15 = { available: false, reading: [], approved_by_parity: false };
-  try { desk15 = await chartDeskReading(env, m15KeyForClose(barTime)); } catch { /* no desk this bar */ }
   const confirmations = m15Confirmations(desk15);
   const fullRoster = [...(desk15.available ? ["m15"] : []), "news", "technical", "risk", ...hudAgentsIn("M15").filter(id => hud?.readings?.[id]?.available)];
   // Neuron allocation by reputation (src/agent-allocation.mjs), frozen since 2026-12-14: an agent benched in this
@@ -664,7 +664,6 @@ export async function runWarRoomBar(env, task, { clock = () => Date.now() } = {}
   const allocation = rosterSplit(fullRoster, (await readAllocationState(env)).rooms?.M15);
   const roster = allocation.live;
   const refs = busRefs(roster);
-  // Evidence status, shown once per agent (owner decision A): no agent repeats it in its text.
   const calibration = Object.fromEntries(fullRoster.map(id => {
     const lines = hud?.readings?.[id]?.lines;
     if (Array.isArray(lines)) return [id, calibrationCounts(lines)];
@@ -678,17 +677,10 @@ export async function runWarRoomBar(env, task, { clock = () => Date.now() } = {}
     return calibrationNote(c, "no statement calibrated yet");
   };
 
-  const day = barTime.slice(0, 10);
-  const threadId = `warroom:${day}`;
-  await upsertThread(db, { id: threadId, kind: "warroom", refKey: day, title: `Live War Room 15m · ${day}`, post: null, now: clock() });
-  const existing = new Map(((await db.prepare("SELECT * FROM agent_thread_messages WHERE thread_id = ? AND run_id = ?").bind(threadId, barTime).all()).results || []).map(r => [r.step, rowToThreadMessage(r)]));
+  const existing = new Map(existingRows.map(r => [r.step, rowToThreadMessage(r)]));
   if (existing.get("conclusion")?.status === "ok") return { status: "already_complete", calls: 0 };
   const base = (step, agent, parent_id = null) => ({ thread_id: threadId, run_id: barTime, step, agent, parent_id, bar_time: barTime });
-  // Aether A9 in the 15m room too (owner 2026-11-13: "strengthen autonomous learning & knowledge looping"):
-  // the bundled learned notes per agent, chart 15 and the bar's session; none unless LEARNED_KNOWLEDGE_ENABLED.
-  const learnedCtx = { chart: "15", session: sessionOf(Date.parse(barTime)) };
-  // The bundled pack plus the notes promoted autonomously (src/learned-live.mjs); read only when the notes are on.
-  const learnedPack = learnedKnowledgeEnabled(env) ? await effectiveLearnedPack(env) : undefined;
+  const learnedCtx = { chart: "15", session: sessionOf(closeMs) };
   const learnedFor = (agent) => learnedBlock(env, { agent, ...learnedCtx, pack: learnedPack });
   // The Positioning & Liquidity analyst's line (docs/RFC_POSITIONING_LIQUIDITY.md §2, §4.3): context, not on the
   // roster, so outside the quorum and the crowd; no price. B16: the risk desk and the moderator read lens B's conditions
@@ -716,8 +708,13 @@ export async function runWarRoomBar(env, task, { clock = () => Date.now() } = {}
     return (stepBase, opts) => { calls += 1; return runStep(roomEnv, db, stepBase, { inferMetrics: (b) => inferredMetrics(b?.agent), ...opts, deadline, clock, runState, budgetOk }); };
   };
 
-  // Phase 1: the communication bus. Open pages see the room start (ADR-0015 phase 1).
-  await publishWarRoom(env);
+  // Pre-fetch 15m reputation weighting concurrently while Phase 1/2 LLM calls run.
+  const w15Promise = (async () => {
+    let w = { reputation: await agentReputation(db, "15"), quorumShare: undefined, weighting: null, regime: null };
+    try { w = await roomWeighting(env, db, "15", { closeMs, base: w.reputation }); } catch { /* P7 reputation */ }
+    return w;
+  })();
+  // Phase 1: the communication bus. Open pages see the room start (ADR-0015 phase 1) concurrently with openings.
   const open = phase(WAR_ROOM_OPENING_MS);
   // The agents promoted to the metric opening (owner 2026-11-19, src/metric-shadow.mjs METRIC_LIVE_AGENTS).
   const metricLive = new Set(metricLiveAgents(env));
@@ -744,14 +741,17 @@ export async function runWarRoomBar(env, task, { clock = () => Date.now() } = {}
     toBody: (o) => ({ body: { claim: clip(o.claim, CLAIM_MAX), bias: o.bias, metrics: o.metrics, name: agentName(agent) }, refs: [] })
     };
   };
-  const openings = await Promise.all(roster.map(agent => {
-    const prior = existing.get("open:" + agent);
-    if (prior?.status === "ok") return prior;
-    return open(base("open:" + agent, agent), openingOpts(agent));
-  }));
+  const [, openings] = await Promise.all([
+    publishWarRoom(env).catch(() => null),
+    Promise.all(roster.map(agent => {
+      const prior = existing.get("open:" + agent);
+      if (prior?.status === "ok") return prior;
+      return open(base("open:" + agent, agent), openingOpts(agent));
+    }))
+  ]);
   const answered = openings.filter(m => m?.status === "ok");
-  await publishWarRoom(env);
   if (answered.length && answered.length * 2 < roster.length && clock() - Date.parse(barTime) < WAR_ROOM_QUORUM_WAIT_MS) {
+    await publishWarRoom(env);
     return { status: "waiting_for_quorum", calls, openings: answered.length, roster: roster.length };
   }
   const bus = answered.map(m => ({ id: m.agent, name: agentName(m.agent), stance: m.stance, bias: m.bias ?? null, confidence: m.confidence, evidence: evidenceNote(m.agent), metrics: m.metrics ?? [], claim: m.claim }));
@@ -767,23 +767,28 @@ export async function runWarRoomBar(env, task, { clock = () => Date.now() } = {}
   const biasSplit = unanimous && rebutters.some(a => a !== "risk") ? roomBias : null;
   const debateStep = phase(WAR_ROOM_DEBATE_MS);
   const openingId = new Map(answered.map(m => [m.agent, m.id]));
-  const debate = (await Promise.all(rebutters.map(agent => {
-    const prior = existing.get("debate:" + agent);
-    if (prior?.status === "ok") return prior;
-    const own = answered.find(m => m.agent === agent);
-    return debateStep(base("debate:" + agent, agent, openingId.get(agent) ?? null), {
-      messages: rebuttalMessages(agent, own, anonBus, unanimous, biasSplit), schemaName: "war_room_rebuttal", schema: REBUTTAL_SCHEMA,
-      maxTokens: BUS_MAX_TOKENS.agent, effort: "low", validate: (o) => validateRebuttal(o, agent, busAgents, { unanimous, ownStance: own?.stance ?? null, ownBias: own?.bias ?? null, forbiddenNames: forbiddenNamesFor(agent, roster), refs }),
-      toBody: (o) => ({ body: { argument: clip(o.argument, ARGUMENT_MAX), bias: o.bias, rebuts: [...new Set(o.rebuts)].slice(0, 4), metrics: o.metrics, ...(o.conceded ? { conceded: true } : {}), name: agentName(agent) }, refs: [] })
-    });
-  }))).filter(m => m?.status === "ok");
+  const [, debateRaw] = await Promise.all([
+    publishWarRoom(env).catch(() => null),
+    Promise.all(rebutters.map(agent => {
+      const prior = existing.get("debate:" + agent);
+      if (prior?.status === "ok") return prior;
+      const own = answered.find(m => m.agent === agent);
+      return debateStep(base("debate:" + agent, agent, openingId.get(agent) ?? null), {
+        messages: rebuttalMessages(agent, own, anonBus, unanimous, biasSplit), schemaName: "war_room_rebuttal", schema: REBUTTAL_SCHEMA,
+        maxTokens: BUS_MAX_TOKENS.agent, effort: "low", validate: (o) => validateRebuttal(o, agent, busAgents, { unanimous, ownStance: own?.stance ?? null, ownBias: own?.bias ?? null, forbiddenNames: forbiddenNamesFor(agent, roster), refs }),
+        toBody: (o) => ({ body: { argument: clip(o.argument, ARGUMENT_MAX), bias: o.bias, rebuts: [...new Set(o.rebuts)].slice(0, 4), metrics: o.metrics, ...(o.conceded ? { conceded: true } : {}), name: agentName(agent) }, refs: [] })
+      });
+    }))
+  ]);
+  const debate = debateRaw.filter(m => m?.status === "ok");
 
-  await publishWarRoom(env);
   // Phase 3: the conclusion for the main panel, with the crowd line (P7, RFC §7) and its quorum.
-  if (!answered.length) return { status: "no_openings", calls };
-  // The 15m timeframe's own active weighting, in the regime of this bar (owner decisions 2026-11-09).
-  let w15 = { reputation: await agentReputation(db, "15"), quorumShare: undefined, weighting: null, regime: null };
-  try { w15 = await roomWeighting(env, db, "15", { closeMs: Date.parse(barTime), base: w15.reputation }); } catch { /* P7 reputation */ }
+  if (!answered.length) {
+    await w15Promise.catch(() => null);
+    await publishWarRoom(env);
+    return { status: "no_openings", calls };
+  }
+  const w15 = await w15Promise;
   const crowd = buildCrowdLine(finalEntries(answered, debate), w15.reputation, { quorumShare: w15.quorumShare, weighting: w15.weighting, regime: w15.regime });
   const conclude = phase(WAR_ROOM_CONCLUSION_MS);
   const concludeOpts = {
@@ -792,7 +797,10 @@ export async function runWarRoomBar(env, task, { clock = () => Date.now() } = {}
     validate: (o) => validateConclusion(o, null, busAgents, null, { supportStances: new Set([...answered.map(m => m.stance), ...debate.map(m => m.stance)]), supportBiases: new Set([...answered.map(biasOf), ...debate.map(biasOf)]), roomBias, crowd, forbiddenNames: deskNames(), refs }),
     toBody: (o) => ({ body: { summary: clip(o.summary, 400), bias: o.bias, reasons: o.reasons.slice(0, 3).map(r => clip(r, 200)), dissent: [...new Set(o.dissent)], metrics: o.metrics, majority, majority_bias: roomBias, crowd }, refs: [] })
   };
-  const concluded = await conclude(base("conclusion", "moderator"), concludeOpts);
+  const [, concluded] = await Promise.all([
+    publishWarRoom(env).catch(() => null),
+    conclude(base("conclusion", "moderator"), concludeOpts)
+  ]);
   await publishWarRoom(env);
   const result = { status: "complete", calls, openings: answered.length, rebuttals: debate.length };
   // Shadow jobs, handed back to the caller to run after the decision, so they never delay it. Not enumerable.

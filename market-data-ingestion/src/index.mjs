@@ -1,11 +1,12 @@
 import { buildLocalEngineInput } from "./engine-inputs.mjs";
-import { applyMt5Fallback, applyBrokerSeries, fillHoles, recordPrimaryShadow } from "./mt5-fallback.mjs";
+import { feedPrimary, applyMt5Fallback, applyBrokerSeries, fillHoles, recordPrimaryShadow } from "./mt5-fallback.mjs";
 import { applyCmcUsdt } from "./cmc-usdt-series.mjs";
 import { applyUs10y } from "./us10y-series.mjs";
 import { runBrokerShadow } from "./broker-shadow.mjs";
 import { runBrokerTrigger } from "./broker-trigger.mjs";
 import { calculateProphetR38Core } from "../../local-engines/prophet-r38/src/core.mjs";
 import { publishLocalComputation, publishM5LocalComputation, publishM15LocalComputation, publishHtfLocalComputation, publishHudSnapshots, LAST_PUBLISH_KEY, LAST_HUD_PUBLISH_KEY } from "./local-publisher.mjs";
+import { m5WebhookCandleKey } from "../../local-engines/producer/src/m5-local-producer.mjs";
 import { SERIES, LAST_REFRESH_KEY, refreshSeries, buildBundle, closedCandlesFromColumns, mergeCandles, planRequest, marketClosed, closureId, settleSeconds, SETTLE_SECONDS } from "./tradingview-source.mjs";
 
 const JSON_HEADERS = {
@@ -324,42 +325,92 @@ const worker = {
       } catch (error) {
         console.error(JSON.stringify({ worker: WORKER_NAME, event: "fill_holes_failed", code: asString(error?.code) || "fill_holes_failed" }));
       }
-      // TV-exit #2, FEED_PRIMARY "shadow": TradingView's minutes against the corpus's, counted (publishes nothing).
-      try {
-        const shadow = await recordPrimaryShadow(env);
-        if (["recorded", "failed"].includes(shadow.status)) console.log(JSON.stringify({ worker: WORKER_NAME, event: "primary_shadow", ...shadow }));
-      } catch { /* never fatal */ }
-      // TV-exit #3, USDT_SOURCE "cmc": the USDT market cap 4h bars from CoinMarketCap's hourly samples.
-      try {
-        const usdt = await applyCmcUsdt(env);
-        if (["appended", "failed"].includes(usdt.status)) { if (usdt.status === "appended") records.length = 0; console.log(JSON.stringify({ worker: WORKER_NAME, event: "cmc_usdt_series", ...usdt })); }
-      } catch { /* never fatal */ }
-      // TV-exit #13, US10Y_SOURCE "fred": the daily 10-year yield from the AI Worker's FRED and Treasury samples.
-      try {
-        const us10y = await applyUs10y(env);
-        if (["written", "marked_tradingview", "failed"].includes(us10y.status)) console.log(JSON.stringify({ worker: WORKER_NAME, event: "us10y_series", ...us10y }));
-      } catch { /* never fatal */ }
-      // QB1 O3: the broker-built series (silver 4H, context only) from the broker's bars, whatever TradingView's state;
-      // the broker is asked only once a new bucket can have closed. Never in the engines' bundle (role "context").
-      try {
-        const broker = await applyBrokerSeries(env);
-        if (broker.some((x) => x.bars || x.status === "failed")) console.log(JSON.stringify({ worker: WORKER_NAME, event: "broker_series", series: broker }));
-      } catch (error) {
-        console.error(JSON.stringify({ worker: WORKER_NAME, event: "broker_series_failed", code: asString(error?.code) || "broker_series_failed" }));
-      }
+      // Independent pre-bundle maintenance steps run concurrently before building the bundle.
+      await Promise.all([
+        (async () => {
+          try {
+            const shadow = await recordPrimaryShadow(env);
+            if (["recorded", "failed"].includes(shadow.status)) console.log(JSON.stringify({ worker: WORKER_NAME, event: "primary_shadow", ...shadow }));
+          } catch { /* never fatal */ }
+        })(),
+        (async () => {
+          try {
+            const usdt = await applyCmcUsdt(env);
+            if (["appended", "failed"].includes(usdt.status)) { if (usdt.status === "appended") records.length = 0; console.log(JSON.stringify({ worker: WORKER_NAME, event: "cmc_usdt_series", ...usdt })); }
+          } catch { /* never fatal */ }
+        })(),
+        (async () => {
+          try {
+            const us10y = await applyUs10y(env);
+            if (["written", "marked_tradingview", "failed"].includes(us10y.status)) console.log(JSON.stringify({ worker: WORKER_NAME, event: "us10y_series", ...us10y }));
+          } catch { /* never fatal */ }
+        })(),
+        (async () => {
+          try {
+            const broker = await applyBrokerSeries(env);
+            if (broker.some((x) => x.bars || x.status === "failed")) console.log(JSON.stringify({ worker: WORKER_NAME, event: "broker_series", series: broker }));
+          } catch (error) {
+            console.error(JSON.stringify({ worker: WORKER_NAME, event: "broker_series_failed", code: asString(error?.code) || "broker_series_failed" }));
+          }
+        })()
+      ]);
       // Build the bundle once for both publish and informational 5m context.
       let latestBundle = null;
       try { latestBundle = await buildBundle(env, Date.now(), records); } catch { latestBundle = null; }
-      // 5m execution for Omega (docs/RFC_OMEGA_5M_EXECUTION.md): the broker 5m bar's trigger and structure.
+      let { m5Status, m5CandleKey } = await publishBundleCycle(env, latestBundle);
+      // Near a 15m close in MT5 primary mode, if the broker minute closing the 15m bar has not settled by
+      // cron +1s, retry quickly (10s intervals) rather than stalling the 15m War Room until the next cron tick.
+      const fastDelayMs = env?.FAST_SETTLE_15M_DELAY_MS != null && Number.isFinite(Number(env.FAST_SETTLE_15M_DELAY_MS)) && Number(env.FAST_SETTLE_15M_DELAY_MS) >= 0
+        ? Number(env.FAST_SETTLE_15M_DELAY_MS) : FAST_SETTLE_15M_DELAY_MS;
+      for (let retry = 0; retry < FAST_SETTLE_15M_MAX_RETRIES && shouldFastSettle15m({ env, nowMs: Date.now(), m5Status, m5CandleKey }); retry++) {
+        if (fastDelayMs > 0) await new Promise((r) => setTimeout(r, fastDelayMs));
+        try { await applyMt5Fallback(env, pullStatus); } catch { /* retry bundle cleanly */ }
+        let retryBundle = null;
+        try { retryBundle = await buildBundle(env, Date.now(), []); } catch { retryBundle = null; }
+        ({ m5Status, m5CandleKey } = await publishBundleCycle(env, retryBundle));
+      }
+    })());
+  }
+};
+
+export const FAST_SETTLE_15M_DELAY_MS = 10_000;
+export const FAST_SETTLE_15M_MAX_RETRIES = 2;
+export const FAST_SETTLE_15M_WINDOW_SEC = 35;
+
+/**
+ * Pure: within the first FAST_SETTLE_15M_WINDOW_SEC seconds after a 15m close in MT5 primary mode,
+ * if the M5/M15 bucket for the just-closed 15m boundary has not settled yet (either `no_fresh_m5_close`
+ * or `published`/`already_published` for an earlier bar), retry quickly instead of waiting a full minute.
+ */
+export function shouldFastSettle15m({ env, nowMs = Date.now(), m5Status, m5CandleKey = null } = {}) {
+  if (feedPrimary(env) !== "mt5") return false;
+  const nowSec = Math.floor(Number(nowMs) / 1000);
+  if (!Number.isFinite(nowSec) || (nowSec % 900) >= FAST_SETTLE_15M_WINDOW_SEC) return false;
+  if (m5Status === "no_fresh_m5_close") return true;
+  if (m5Status === "already_published" || m5Status === "published") {
+    const boundarySec = Math.floor(nowSec / 900) * 900;
+    const expectedM5Key = m5WebhookCandleKey((boundarySec - 300) * 1000);
+    return Boolean(m5CandleKey) && m5CandleKey !== expectedM5Key;
+  }
+  return false;
+}
+
+async function publishBundleCycle(env, latestBundle) {
+  let m5Context = null;
+  let m5Status = null;
+  let m5CandleKey = null;
+  let publishedM15 = null;
+  // Stage A (parallel critical path): publish HUD BEFORE H1 (2026-11-09 invariant) alongside M5, M15, and 5m trigger.
+  await Promise.all([
+    (async () => {
       try {
         const trigger = await runBrokerTrigger(env, { bundle: latestBundle });
         if (!["off", "unavailable", "already_sent"].includes(trigger.status)) console.log(JSON.stringify({ worker: WORKER_NAME, event: "broker_trigger", ...trigger }));
       } catch (error) {
         console.error(JSON.stringify({ worker: WORKER_NAME, event: "broker_trigger_failed", code: asString(error?.code) || "broker_trigger_failed" }));
       }
-      // Phase C2: HUD snapshots for the HUD agents (flag-gated; never decision evidence). Published
-      // BEFORE the H1 record (2026-11-09): the H1 record parks the evidence and starts the 1H room at
-      // once, and the room waits for its HUD snapshot; published after it, the room lost a retry.
+    })(),
+    (async () => {
       try {
         const hud = await publishHudSnapshots(env, { bundle: latestBundle });
         const failed = Object.entries(hud.charts || {}).filter(([, r]) => !["published", "already_published", "no_fresh_close"].includes(r.status));
@@ -367,21 +418,12 @@ const worker = {
       } catch (error) {
         console.error(JSON.stringify({ worker: WORKER_NAME, event: "hud_snapshot_publish_failed", code: asString(error?.code) || "publish_failed" }));
       }
-      // Publish the local_computation lane for a newly closed H1 bar (runs on cached data
-      // even if this cycle's pull failed; the publisher enforces freshness and dedupe).
-      try {
-        const published = await publishLocalComputation(env, { bundle: latestBundle });
-        if (!["no_fresh_h1_close", "already_published"].includes(published.status)) {
-          console.log(JSON.stringify({ worker: WORKER_NAME, event: "local_computation_publish", status: published.status, candle_key: published.candle_key || null }));
-        }
-      } catch (error) {
-        console.error(JSON.stringify({ worker: WORKER_NAME, event: "local_computation_publish_failed", code: asString(error?.code) || "publish_failed" }));
-      }
-      // TV-exit #7: republishRevisedH1 (TradingView provisional H1 re-pull) retired.
-      // C0 verified 5m lane: publish the 5m local records for parity (flag-gated).
-      let m5Context = null;
+    })(),
+    (async () => {
       try {
         const publishedM5 = await publishM5LocalComputation(env, { bundle: latestBundle });
+        m5Status = publishedM5?.status ?? null;
+        m5CandleKey = publishedM5?.candle_key ?? null;
         m5Context = publishedM5.context || null;
         if (!["m5_publish_disabled", "no_fresh_m5_close", "already_published"].includes(publishedM5.status)) {
           console.log(JSON.stringify({ worker: WORKER_NAME, event: "local_computation_publish_m5", status: publishedM5.status, candle_key: publishedM5.candle_key || null, gmi_error: publishedM5.gmi_error || null }));
@@ -389,34 +431,21 @@ const worker = {
       } catch (error) {
         console.error(JSON.stringify({ worker: WORKER_NAME, event: "local_computation_publish_m5_failed", code: asString(error?.code) || "publish_failed" }));
       }
-      // Verified 15m lane: publish the 15m local records for parity (flag-gated).
+    })(),
+    (async () => {
       try {
-        const publishedM15 = await publishM15LocalComputation(env, { bundle: latestBundle });
+        publishedM15 = await publishM15LocalComputation(env, { bundle: latestBundle });
         if (!["m15_publish_disabled", "no_fresh_m15_close", "already_published"].includes(publishedM15.status)) {
           console.log(JSON.stringify({ worker: WORKER_NAME, event: "local_computation_publish_m15", status: publishedM15.status, candle_key: publishedM15.candle_key || null, gmi_error: publishedM15.gmi_error || null }));
-        }
-        // Corpus Oracle phase 2: the same engines on the broker's M15 bars, compared; feeds nothing.
-        if (publishedM15.status === "published" || publishedM15.status === "partial_failure") {
-          const shadow = await runBrokerShadow(env, { bundle: latestBundle, tvRecords: publishedM15.records, candleKey: publishedM15.candle_key });
-          if (!["off", "unavailable"].includes(shadow.status)) console.log(JSON.stringify({ worker: WORKER_NAME, event: "broker_shadow", ...shadow }));
         }
       } catch (error) {
         console.error(JSON.stringify({ worker: WORKER_NAME, event: "local_computation_publish_m15_failed", code: asString(error?.code) || "publish_failed" }));
       }
-      // H4/D1 lane (owner decision 2026-11-05): local records for parity on those charts.
-      try {
-        const htf = await publishHtfLocalComputation(env, { bundle: latestBundle });
-        const notable = Object.entries(htf.charts || {}).filter(([, r]) => !["no_fresh_close", "already_published"].includes(r.status));
-        if (htf.status !== "htf_publish_disabled" && notable.length) {
-          console.log(JSON.stringify({ worker: WORKER_NAME, event: "local_computation_publish_htf", charts: Object.fromEntries(notable.map(([c, r]) => [c, { status: r.status, candle_key: r.candle_key || null, gmi_error: r.gmi_error || null }])) }));
-        }
-      } catch (error) {
-        console.error(JSON.stringify({ worker: WORKER_NAME, event: "local_computation_publish_htf_failed", code: asString(error?.code) || "publish_failed" }));
-      }
-      // B2: the 5m execution context of the bar just published, reshaped from its 5m parity
-      // record (same values the AI Worker verifies), forwarded once per closed 5m bar. It
-      // never enters the trusted local_computation lane; the AI Worker labels it VERIFIED 5m
-      // only while prophet_m5 and gmi_m5 are approved.
+    })()
+  ]);
+  // Stage B (parallel): immediately forward 5m/15m trigger context alongside H1/HTF/broker-shadow (HUD already landed in Stage A).
+  await Promise.all([
+    (async () => {
       try {
         if (m5Context && typeof env.AI_WORKER?.submitContext === "function") {
           const result = await env.AI_WORKER.submitContext(m5Context);
@@ -427,9 +456,41 @@ const worker = {
       } catch (error) {
         console.error(JSON.stringify({ worker: WORKER_NAME, event: "m5_context_submit_failed", code: asString(error?.code) || "submit_failed" }));
       }
-    })());
-  }
-};
+    })(),
+    (async () => {
+      try {
+        const published = await publishLocalComputation(env, { bundle: latestBundle });
+        if (!["no_fresh_h1_close", "already_published"].includes(published.status)) {
+          console.log(JSON.stringify({ worker: WORKER_NAME, event: "local_computation_publish", status: published.status, candle_key: published.candle_key || null }));
+        }
+      } catch (error) {
+        console.error(JSON.stringify({ worker: WORKER_NAME, event: "local_computation_publish_failed", code: asString(error?.code) || "publish_failed" }));
+      }
+    })(),
+    (async () => {
+      try {
+        const htf = await publishHtfLocalComputation(env, { bundle: latestBundle });
+        const notable = Object.entries(htf.charts || {}).filter(([, r]) => !["no_fresh_close", "already_published"].includes(r.status));
+        if (htf.status !== "htf_publish_disabled" && notable.length) {
+          console.log(JSON.stringify({ worker: WORKER_NAME, event: "local_computation_publish_htf", charts: Object.fromEntries(notable.map(([c, r]) => [c, { status: r.status, candle_key: r.candle_key || null, gmi_error: r.gmi_error || null }])) }));
+        }
+      } catch (error) {
+        console.error(JSON.stringify({ worker: WORKER_NAME, event: "local_computation_publish_htf_failed", code: asString(error?.code) || "publish_failed" }));
+      }
+    })(),
+    (async () => {
+      if (publishedM15 && (publishedM15.status === "published" || publishedM15.status === "partial_failure")) {
+        try {
+          const shadow = await runBrokerShadow(env, { bundle: latestBundle, tvRecords: publishedM15.records, candleKey: publishedM15.candle_key });
+          if (!["off", "unavailable"].includes(shadow.status)) console.log(JSON.stringify({ worker: WORKER_NAME, event: "broker_shadow", ...shadow }));
+        } catch (error) {
+          console.error(JSON.stringify({ worker: WORKER_NAME, event: "local_computation_publish_m15_failed", code: asString(error?.code) || "publish_failed" }));
+        }
+      }
+    })()
+  ]);
+  return { m5Status, m5CandleKey, m5Context };
+}
 
 export const internals = {
   closedCandlesFromColumns,
@@ -439,6 +500,11 @@ export const internals = {
   SERIES,
   settleSeconds,
   SETTLE_SECONDS,
+  FAST_SETTLE_15M_DELAY_MS,
+  FAST_SETTLE_15M_MAX_RETRIES,
+  FAST_SETTLE_15M_WINDOW_SEC,
+  shouldFastSettle15m,
+  publishBundleCycle,
   buildBundle,
   constantTimeEqual,
   resetForTests() {}
