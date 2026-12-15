@@ -1,6 +1,8 @@
 export const DEBIAS_QUORUM_VERSION: string;
 export const DEBIAS_QUORUM_MODES: readonly string[];
 export const DEFAULT_REDUNDANCY_MATRIX: Record<string, number>;
+export const STALE_LATENCY_WARN_S: number;
+export const STALE_LATENCY_CRITICAL_S: number;
 export function debiasQuorumMode(env: unknown): string;
 export function debiasWeights(
   cards: unknown[],

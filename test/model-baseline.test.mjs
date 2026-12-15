@@ -495,7 +495,10 @@ test("MA1b-5 pruneCollinearFeatures drops duplicate collinear features and fitRe
   assert.ok(regBase.models.tight_long.features_after_prune < regBase.models.tight_long.features_before_prune);
 
   const { modelBaselineRegularizedMode } = await import("../src/model-baseline.mjs");
+  const { switchByKey } = await import("../src/feature-switches.mjs");
   assert.equal(modelBaselineRegularizedMode({}), "off");
   assert.equal(modelBaselineRegularizedMode({ MODEL_BASELINE_REGULARIZED: "on" }), "on");
   assert.equal(modelBaselineRegularizedMode({ MODEL_BASELINE_REGULARIZED: "invalid" }), "off");
+  assert.equal(switchByKey("MODEL_BASELINE_REGULARIZED").config_value, "on");
+  assert.match(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /"MODEL_BASELINE_REGULARIZED":\s*"on"/, "MODEL_BASELINE_REGULARIZED is live in wrangler.jsonc");
 });

@@ -283,6 +283,15 @@ export function decisiveRows(rows, set, side) {
     .sort((a, b) => (a.bar_close < b.bar_close ? -1 : 1));
 }
 
+/**
+ * The trainer that fitted a baseline (MODEL_BASELINE_REGULARIZED). A baseline and its shadow predictions carry it, and the
+ * promotion gate reads only the current trainer's prospective record: a model fitted another way never inherits the old
+ * trainer's record (2026-12-15). A shadow prediction without the field predates it and is the fixed-L2 trainer's.
+ */
+export const TRAINER_FIXED_L2 = "fixed_l2";
+export const TRAINER_REGULARIZED = "regularized";
+export const trainerOf = (x) => (x?.trainer === TRAINER_REGULARIZED ? TRAINER_REGULARIZED : TRAINER_FIXED_L2);
+
 /** Pure: the whole baseline from the labeled rows ({ bar_close, features, labels: { tight: { long, short }, wide } }). */
 export function trainBaseline(rows, { now = Date.now(), rules = BASELINE, regularized = false } = {}) {
   const models = {}, checks = {};
@@ -304,7 +313,7 @@ export function trainBaseline(rows, { now = Date.now(), rules = BASELINE, regula
   const trained = Object.keys(models);
   return {
     version: MODEL_BASELINE_VERSION, model_id: `baseline@${new Date(now).toISOString().slice(0, 16)}Z`, trained_at: new Date(now).toISOString(),
-    rows: rows.length, models, checks, status: trained.length ? "ok" : "not_enough_rows"
+    trainer: regularized ? TRAINER_REGULARIZED : TRAINER_FIXED_L2, rows: rows.length, models, checks, status: trained.length ? "ok" : "not_enough_rows"
   };
 }
 
@@ -316,7 +325,7 @@ export function trainRegularizedBaseline(rows, opts = {}) {
 /** Pure: the shadow predictions of a baseline for one feature set ({ tight: { long, short }, wide: ... }). */
 export function shadowPredictions(baseline, features) {
   if (!baseline?.models || !Object.keys(baseline.models).length) return null;
-  const out = { model_id: baseline.model_id };
+  const out = { model_id: baseline.model_id, trainer: trainerOf(baseline) };
   for (const [id, m] of Object.entries(baseline.models)) {
     const [set, side] = id.split("_");
     out[set] = { ...(out[set] || {}), [side]: predict(m, features), [`${side}_base`]: m.base_rate };
@@ -327,11 +336,13 @@ export function shadowPredictions(baseline, features) {
 /**
  * Pure: the prospective record: the shadow predictions made before each decision, scored once its labels
  * arrived ({ shadow, labels } rows). Per model: Brier against the base rate it knew, and the R of its picks.
+ * With `trainer`, only that trainer's predictions count (see trainerOf); without it, every row (the GBM's record).
  */
-export function prospectiveRecord(rows) {
+export function prospectiveRecord(rows, { trainer = null } = {}) {
   const out = {};
+  const own = trainer ? (rows || []).filter((r) => r?.shadow && trainerOf(r.shadow) === trainer) : rows;
   for (const set of LABEL_SETS) for (const side of SIDES) {
-    const scored = rows.map((r) => ({ p: r.shadow?.[set]?.[side], base: r.shadow?.[set]?.[`${side}_base`], l: r.labels?.[set]?.[side] }))
+    const scored = own.map((r) => ({ p: r.shadow?.[set]?.[side], base: r.shadow?.[set]?.[`${side}_base`], l: r.labels?.[set]?.[side] }))
       .filter((x) => num(x.p) && num(x.base) && (x.l?.outcome === "target" || x.l?.outcome === "stop"));
     if (!scored.length) continue;
     const y = (x) => (x.l.outcome === "target" ? 1 : 0), rOf = (x) => (num(x.l.r) ? x.l.r : y(x) ? 1.5 : -1);
@@ -478,7 +489,8 @@ export async function runModelBaseline(env, { now = Date.now(), loadRows, loadLi
     const rows = await loadRows();
     const regularized = modelBaselineRegularizedMode(env) === "on";
     const baseline = trainBaseline(rows, { now, regularized });
-    baseline.prospective = prospectiveRecord(rows);
+    // The gate reads only this trainer's own predictions: a regularized model never passes on the fixed-L2 record.
+    baseline.prospective = prospectiveRecord(rows, { trainer: baseline.trainer });
     const gate = modelGateMode(env) === "off" ? { status: "not_promoted", set: null, reason: "MODEL_AUTO_CONNECT is off" } : promotionGate(baseline.prospective);
     // A promoted set needs its model; without one (too few rows now) it is not connected.
     baseline.promotion = gate.status === "promoted" && !baseline.models[`${gate.set}_long`] ? { status: "not_promoted", set: null, reason: `${gate.set}: no trained model` } : { ...gate, since: gate.status === "promoted" && current?.promotion?.set === gate.set ? current.promotion.since : gate.status === "promoted" ? baseline.trained_at : null };

@@ -458,17 +458,21 @@ test("ZA-18 shipped inert: under the live wrangler.jsonc vars (ZONE_PRIORITY on,
   // COUNCIL_SUBSTITUTE_GATE_MODE (2026-12-14, wrangler "record") adds decision.substitute_gate to the stored record only:
   // with it off the live vars give main's outputs byte for byte, and with wrangler's record everything but the record is
   // the same (test/substitute-gate.test.mjs SG-4 proves the stamp is the record's only difference).
-  const got = await inertOutputs({ se, de, ea, gunzipJson }, fx, { ...LIVE_VARS, COUNCIL_SUBSTITUTE_GATE_MODE: "off" });
+  // DEBIAS_QUORUM_MODE defaults to "on" in live wrangler.jsonc (activating debiased quorum + anti-bias discipline),
+  // while "record" stamps decision.debias_audit on the stored record only with everything else unchanged.
+  const got = await inertOutputs({ se, de, ea, gunzipJson }, fx, { ...LIVE_VARS, COUNCIL_SUBSTITUTE_GATE_MODE: "off", DEBIAS_QUORUM_MODE: "off" });
   assert.deepEqual(got, MAIN_6135237_INERT);
   const noRecord0 = (o) => JSON.stringify(o, (k, v) => (k === "record" ? undefined : v));
   assert.equal(LIVE_VARS.COUNCIL_SUBSTITUTE_GATE_MODE, "record");
-  assert.equal(noRecord0(await inertOutputs({ se, de, ea, gunzipJson }, fx, { ...LIVE_VARS })), noRecord0(MAIN_6135237_INERT));
+  assert.equal(LIVE_VARS.DEBIAS_QUORUM_MODE, "on");
+  assert.equal(noRecord0(await inertOutputs({ se, de, ea, gunzipJson }, fx, { ...LIVE_VARS, DEBIAS_QUORUM_MODE: "record" })), noRecord0(MAIN_6135237_INERT));
+  assert.notEqual((await inertOutputs({ se, de, ea, gunzipJson }, fx, { ...LIVE_VARS })).z0_buy.messages, MAIN_6135237_INERT.z0_buy.messages);
   // PR-RFC2a: the AMD switches at wrangler's "record" move only the stored record (its amd_guard / amd_corroboration stamps).
   const wv = wranglerVars(new URL("../wrangler.jsonc", import.meta.url));
   assert.deepEqual([wv.AMD_MANIPULATION_GUARD_MODE, wv.AMD_CORROBORATION_MODE, wv.ICT_SETUP_MODE, wv.MSS_WITNESS_MODE], ["record", "record", "record", "record"]);
   // RFC #943 stage C: wrangler's AL_INTEGRATION witness=record moves only the stored record too (decision.al_witness).
   assert.equal(parseAlIntegration(wv.AL_INTEGRATION).witness, "record");
-  const rec = await inertOutputs({ se, de, ea, gunzipJson }, fx, { ...LIVE_VARS, AMD_MANIPULATION_GUARD_MODE: "record", AMD_CORROBORATION_MODE: "record", ICT_SETUP_MODE: "record", MSS_WITNESS_MODE: "record", AL_INTEGRATION: wv.AL_INTEGRATION });
+  const rec = await inertOutputs({ se, de, ea, gunzipJson }, fx, { ...LIVE_VARS, DEBIAS_QUORUM_MODE: "record", AMD_MANIPULATION_GUARD_MODE: "record", AMD_CORROBORATION_MODE: "record", ICT_SETUP_MODE: "record", MSS_WITNESS_MODE: "record", AL_INTEGRATION: wv.AL_INTEGRATION });
   const noRecord = (o) => JSON.stringify(o, (k, v) => (k === "record" ? undefined : v));
   assert.equal(noRecord(rec), noRecord(MAIN_6135237_INERT));
   // Not vacuous: one rule on changes what the council reads (TP1's words in tp1_note).
@@ -477,10 +481,11 @@ test("ZA-18 shipped inert: under the live wrangler.jsonc vars (ZONE_PRIORITY on,
 });
 
 test("ZA-19 rule_version under the live vars: exactly Z2's while inert; the zone_aim token only with a rule on", () => {
-  assert.equal(ruleVersionOf(LIVE_VARS), "tp1_kz:on+zone_ahead@1+witness_rule@sw2");
+  // DEBIAS_QUORUM_MODE is live "on" (owner 2026-12-15: "Keduanya on sekarang"), so its token is in every live version.
+  assert.equal(ruleVersionOf(LIVE_VARS), "tp1_kz:on+zone_ahead@1+debias_quorum@2+witness_rule@sw2");
   assert.equal(zoneAimRuleToken(LIVE_VARS), null);
-  assert.equal(ruleVersionOf({ ...LIVE_VARS, ZONE_AIM_OFF: "stop,factor" }), "tp1_kz:on+zone_ahead@1+zone_aim@1:no_stop:no_factor+witness_rule@sw2");
-  assert.equal(ruleVersionOf({ ...LIVE_VARS, ZONE_AIM_OFF: "tp,factor" }), "tp1_kz:on+zone_ahead@1+zone_aim@1:no_tp:no_factor+witness_rule@sw2");
-  assert.equal(ruleVersionOf({ ...LIVE_VARS, ZONE_AIM_OFF: "tp,stop" }), "tp1_kz:on+zone_ahead@1+zone_aim@1:no_tp:no_stop+witness_rule@sw2");
-  assert.equal(ruleVersionOf({ ...LIVE_VARS, ZONE_AIM_OFF: "" }), "tp1_kz:on+zone_ahead@1+zone_aim@1+witness_rule@sw2");
+  assert.equal(ruleVersionOf({ ...LIVE_VARS, ZONE_AIM_OFF: "stop,factor" }), "tp1_kz:on+zone_ahead@1+zone_aim@1:no_stop:no_factor+debias_quorum@2+witness_rule@sw2");
+  assert.equal(ruleVersionOf({ ...LIVE_VARS, ZONE_AIM_OFF: "tp,factor" }), "tp1_kz:on+zone_ahead@1+zone_aim@1:no_tp:no_factor+debias_quorum@2+witness_rule@sw2");
+  assert.equal(ruleVersionOf({ ...LIVE_VARS, ZONE_AIM_OFF: "tp,stop" }), "tp1_kz:on+zone_ahead@1+zone_aim@1:no_tp:no_stop+debias_quorum@2+witness_rule@sw2");
+  assert.equal(ruleVersionOf({ ...LIVE_VARS, ZONE_AIM_OFF: "" }), "tp1_kz:on+zone_ahead@1+zone_aim@1+debias_quorum@2+witness_rule@sw2");
 });
