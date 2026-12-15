@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { MANIFESTS, HUD_MANIFESTS, MANIFEST_FAMILIES, manifestOf, formerNameOf, agentAliases } from "../src/indicator-manifests.mjs";
+import { MANIFESTS, HUD_MANIFESTS, MANIFEST_FAMILIES, manifestOf, formerNameOf, agentAliases, VOLUME_PIVOT_ZONES } from "../src/indicator-manifests.mjs";
 import { wikiMetrics, WIKI_METRICS_VERSION, METRIC_GLOSSARY } from "../src/metric-glossary.mjs";
 import { matchRebuts } from "../src/rebut-names.mjs";
 import { sameAgent, normalizeRebuts, agentName } from "../src/war-room.mjs";
@@ -74,13 +74,14 @@ const RENAMED = {
   prophet: ["Prophet", "Momentum & Divergence (Composite Stochastic)"],
   trade_management: ["Trade Management", "Confluence & Entry Readiness"],
   r37_funnel: ["R37 Funnel", "Signal Confirmation Gate"],
-  order_blocks: ["Order Blocks", "Supply/Demand Zones (Volume-Pivot)"],
+  // Owner 2026-12-15: "Volume-Pivot Zones", not "Supply/Demand Zones" (Nexus has a "Supply & Demand" page for another source).
+  order_blocks: ["Order Blocks", "Volume-Pivot Zones"],
   supertrend: ["Supertrend", "Supertrend (ATR 10, x3)"],
   interstellar_eyes: ["The Interstellar Eyes", "Camarilla Levels (Multi-Timeframe)"],
   kinetic_engine: ["Kinetic Engine (TVA)", "Trend Slope & Dispersion"],
   fabio_amt: ["Fabio AMT Sensors", "Volume Profile (POC / Value Area)"],
   chronos_matrix: ["Chronos Matrix", "Sessions & Central Pivot Range"],
-  aegis_footprint: ["Aegis Footprint Matrix", "Volume Delta & Supply/Demand Zones"],
+  aegis_footprint: ["Aegis Footprint Matrix", "Volume Delta & Volume-Pivot Zones"],
   tactical_muscles: ["Tactical Muscles", "Momentum Percentile (PPO Rank)"],
   macro_aether: ["Macro & Aether Sensors", "Multi-Timeframe Statistics & Cross-Asset Monitor"],
   gabfx_price_action: ["GABFX Price Action", "Quasimodo & S/R Flip Levels"],
@@ -95,6 +96,9 @@ test("MN1-1 the display names are the spec's, each with its former name; ids, ki
     const x = manifestOf(id);
     assert.deepEqual([x.name, x.formerly, formerNameOf(id)], [name, formerly, formerly], id);
   }
+  // The zone name is one constant, and no display name says "supply" or "demand".
+  assert.equal(VOLUME_PIVOT_ZONES, "Volume-Pivot Zones");
+  for (const x of MANIFESTS) assert.doesNotMatch(x.name, /supply|demand/i, x.id);
   // Every other manifest keeps its name and has no former one.
   for (const x of MANIFESTS) if (!RENAMED[x.id]) assert.equal(x.formerly, null, x.id);
   assert.deepEqual(MANIFESTS.filter((x) => !RENAMED[x.id]).map((x) => x.id), ["prophet_r38", "prophet_r37", "gmi_v12_70", "m15", "h1", "h4", "d1", "htf", "news", "technical", "risk", "projection", "moderator"]);

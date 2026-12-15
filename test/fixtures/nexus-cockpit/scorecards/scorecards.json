@@ -2810,7 +2810,7 @@
         },
         {
           "id": "order_blocks",
-          "name": "Supply/Demand Zones (Volume-Pivot)",
+          "name": "Volume-Pivot Zones",
           "family": "order flow",
           "n": 28,
           "decisive": 23,
@@ -3005,7 +3005,7 @@
         },
         {
           "id": "aegis_footprint",
-          "name": "Volume Delta & Supply/Demand Zones",
+          "name": "Volume Delta & Volume-Pivot Zones",
           "family": "order flow",
           "n": 19,
           "decisive": 15,
@@ -3059,7 +3059,7 @@
         },
         {
           "id": "order_blocks",
-          "name": "Supply/Demand Zones (Volume-Pivot)",
+          "name": "Volume-Pivot Zones",
           "family": "order flow",
           "n": 21,
           "decisive": 20,
@@ -3215,7 +3215,7 @@
         },
         {
           "id": "aegis_footprint",
-          "name": "Volume Delta & Supply/Demand Zones",
+          "name": "Volume Delta & Volume-Pivot Zones",
           "family": "order flow",
           "n": 18,
           "decisive": 17,

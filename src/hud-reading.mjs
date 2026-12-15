@@ -53,14 +53,15 @@ const R38_GATE = {
   SELL_WAIT_VOLUME: "a sell setup is waiting for volume confirmation",
   SELL_WAIT: "a sell setup is waiting for its last confirmation"
 };
-// The zone filter: the zones are halves of a volume-pivot candle (not ICT order blocks), demand below and supply above.
+// The zone filter: the zones are halves of a volume-pivot candle (not ICT order blocks; owner 2026-12-15: "Volume-Pivot
+// Zones", never "supply / demand", which names the key-level zones of another page).
 const OB_FILTER = {
-  "BULL OB PASS": "a qualified demand zone supports a long",
-  "BEAR OB PASS": "a qualified supply zone supports a short",
-  BLOCK_NO_ACTIVE_BULL_OB: "the range-position alignment is up but no active demand zone exists",
-  BLOCK_NO_ACTIVE_BEAR_OB: "the range-position alignment is down but no active supply zone exists",
-  BLOCK_NO_QUALIFIED_BULL_OB: "the range-position alignment is up but no demand zone is qualified",
-  BLOCK_NO_QUALIFIED_BEAR_OB: "the range-position alignment is down but no supply zone is qualified",
+  "BULL OB PASS": "a qualified bullish volume-pivot zone supports a long",
+  "BEAR OB PASS": "a qualified bearish volume-pivot zone supports a short",
+  BLOCK_NO_ACTIVE_BULL_OB: "the range-position alignment is up but no active bullish volume-pivot zone exists",
+  BLOCK_NO_ACTIVE_BEAR_OB: "the range-position alignment is down but no active bearish volume-pivot zone exists",
+  BLOCK_NO_QUALIFIED_BULL_OB: "the range-position alignment is up but no bullish volume-pivot zone is qualified",
+  BLOCK_NO_QUALIFIED_BEAR_OB: "the range-position alignment is down but no bearish volume-pivot zone is qualified",
   BLOCK_TREND_UNRESOLVED: "the range-position alignment is mixed, so the zone filter is blocked"
 };
 // The volume-delta state: a proxy from intrabar candle direction (each intrabar's volume counted as buying when it closed
@@ -229,7 +230,7 @@ export function readHud(agentId, hud = {}) {
       if (CONFLUENCE_GATE[f.gate] !== undefined) add(`The confluence gate reports that ${CONFLUENCE_GATE[f.gate]}.`, ["gate"]);
       add(`For entry readiness, ${alignment(f.cycle_intensity)}${isNum(f.kww_zscore) ? ` and the price z-score is ${fixed(f.kww_zscore)}` : ""}.`);
       if (OB_FILTER[f.ob_filter_status]) add(`The zone filter says ${OB_FILTER[f.ob_filter_status]}.`);
-      if (isNum(f.active_bull_ob) && isNum(f.active_bear_ob)) add(`There are ${f.active_bull_ob} active demand zones and ${f.active_bear_ob} active supply zones.`);
+      if (isNum(f.active_bull_ob) && isNum(f.active_bear_ob)) add(`There are ${f.active_bull_ob} active bullish and ${f.active_bear_ob} active bearish volume-pivot zones.`);
       add(f.buy_trade_ready ? "A long zone limit entry is ready on the zone rules." : f.sell_trade_ready ? "A short zone limit entry is ready on the zone rules." : "No zone limit entry is ready on the zone rules.");
       break;
     }
@@ -270,8 +271,8 @@ export function readHud(agentId, hud = {}) {
     case "aegis_footprint": {
       add(`The divergence state shows ${divergenceState(f.d_enc)}.`, ["d_enc"]);
       if (VOLUME_DELTA[f.footprint_status]) add(`The volume-delta state shows ${VOLUME_DELTA[f.footprint_status]}.`);
-      const zones = [f.in_bull_order_block && "a demand zone", f.in_bear_order_block && "a supply zone", f.in_bull_mitigation && "a retest from above of a broken high-volume level", f.in_bear_mitigation && "a retest from below of a broken high-volume level"].filter(Boolean);
-      if ("in_bull_order_block" in f) add(zones.length ? `Price is touching ${zones.join(" and ")}.` : "Price is not touching any demand zone, supply zone or broken high-volume level.");
+      const zones = [f.in_bull_order_block && "a bullish volume-pivot zone", f.in_bear_order_block && "a bearish volume-pivot zone", f.in_bull_mitigation && "a retest from above of a broken high-volume level", f.in_bear_mitigation && "a retest from below of a broken high-volume level"].filter(Boolean);
+      if ("in_bull_order_block" in f) add(zones.length ? `Price is touching ${zones.join(" and ")}.` : "Price is not touching any volume-pivot zone or broken high-volume level.");
       if (f.volume_veto) add("The low relative volume flag is set: the last three bars average under 35% of the 20-bar mean volume.");
       break;
     }
@@ -298,13 +299,13 @@ export function readHud(agentId, hud = {}) {
     }
     case "order_blocks": {
       // P6: the zones the R38 zone filter tracks (halves of a volume-pivot candle) and GMI's zone touches.
-      if (isNum(f.active_bull) || isNum(f.active_bear)) add(`Active volume-pivot zones: ${f.active_bull ?? 0} demand and ${f.active_bear ?? 0} supply.`);
-      if (isNum(f.bull_top) && isNum(f.bull_bottom)) add(`The best demand zone runs from ${price(f.bull_bottom)} to ${price(f.bull_top)}${isNum(f.close) ? `, ${f.close >= f.bull_bottom && f.close <= f.bull_top ? "with price inside it" : f.close > f.bull_top ? "below price" : "above price"}` : ""}.`);
-      if (isNum(f.bear_top) && isNum(f.bear_bottom)) add(`The best supply zone runs from ${price(f.bear_bottom)} to ${price(f.bear_top)}${isNum(f.close) ? `, ${f.close >= f.bear_bottom && f.close <= f.bear_top ? "with price inside it" : f.close < f.bear_bottom ? "above price" : "below price"}` : ""}.`);
+      if (isNum(f.active_bull) || isNum(f.active_bear)) add(`Active volume-pivot zones: ${f.active_bull ?? 0} bullish and ${f.active_bear ?? 0} bearish.`);
+      if (isNum(f.bull_top) && isNum(f.bull_bottom)) add(`The best bullish volume-pivot zone runs from ${price(f.bull_bottom)} to ${price(f.bull_top)}${isNum(f.close) ? `, ${f.close >= f.bull_bottom && f.close <= f.bull_top ? "with price inside it" : f.close > f.bull_top ? "below price" : "above price"}` : ""}.`);
+      if (isNum(f.bear_top) && isNum(f.bear_bottom)) add(`The best bearish volume-pivot zone runs from ${price(f.bear_bottom)} to ${price(f.bear_top)}${isNum(f.close) ? `, ${f.close >= f.bear_bottom && f.close <= f.bear_top ? "with price inside it" : f.close < f.bear_bottom ? "above price" : "below price"}` : ""}.`);
       if (isNum(f.bull_target) || isNum(f.bear_target)) add(`The next opposite zone to aim at is ${isNum(f.bull_target) ? `${price(f.bull_target)} for longs` : ""}${isNum(f.bull_target) && isNum(f.bear_target) ? " and " : ""}${isNum(f.bear_target) ? `${price(f.bear_target)} for shorts` : ""}.`);
       if (OB_FILTER[f.filter_status]) add(`The zone filter says ${OB_FILTER[f.filter_status]}.`);
-      const inside = [f.in_bull_order_block && "a demand zone", f.in_bear_order_block && "a supply zone", f.in_bull_mitigation && "a retest from above of a broken high-volume level", f.in_bear_mitigation && "a retest from below of a broken high-volume level"].filter(Boolean);
-      if (typeof f.in_bull_order_block === "boolean") add(inside.length ? `On the zone-touch tests, price is touching ${inside.join(" and ")}.` : "On the zone-touch tests, price is touching no demand zone, supply zone or broken high-volume level.");
+      const inside = [f.in_bull_order_block && "a bullish volume-pivot zone", f.in_bear_order_block && "a bearish volume-pivot zone", f.in_bull_mitigation && "a retest from above of a broken high-volume level", f.in_bear_mitigation && "a retest from below of a broken high-volume level"].filter(Boolean);
+      if (typeof f.in_bull_order_block === "boolean") add(inside.length ? `On the zone-touch tests, price is touching ${inside.join(" and ")}.` : "On the zone-touch tests, price is touching no volume-pivot zone or broken high-volume level.");
       break;
     }
     case "tactical_muscles": {

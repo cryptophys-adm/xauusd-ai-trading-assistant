@@ -40,7 +40,7 @@ const GATE = e(["gate"], "Confluence gate", "The agreement of the momentum direc
 const CONFLICT = e(["conflict"], "Conflict flag", "Set when the confluence gate neutralises the composite signal; it has four causes, only one of which is the momentum direction against the composite signal.", "Prophet and GMI in conflict", GMI);
 const HIGH_DISPERSION = e(["is_chaos"], "High-dispersion regime flag", "True when return dispersion is at or above 0.80; informational, it does not change the composite signal by itself.", "chaos / the system guard", GMI);
 const CLOSE = e(["close"], "Close of the last closed bar", "The close of the chart's last closed bar, the price the levels and zones are compared with.", null, "the chart's closed bars");
-const ZONE_TOUCH = e(["in_bull_order_block", "in_bear_order_block"], "Touching demand / supply zone", "True when the bar overlaps a live volume-pivot zone (a demand zone below, a supply zone above).", "inside a bullish / bearish order block", GMI);
+const ZONE_TOUCH = e(["in_bull_order_block", "in_bear_order_block"], "Touching bullish / bearish volume-pivot zone", "True when the bar overlaps a live volume-pivot zone on that side.", "inside a bullish / bearish order block", GMI);
 const LEVEL_RETEST = e(["in_bull_mitigation", "in_bear_mitigation"], "Retest of broken high-volume level", "True when the bar overlaps the band around a high-volume bar's close after price broke through it.", "a bullish / bearish mitigation zone", GMI);
 
 const AGENT_METRICS = {
@@ -66,7 +66,7 @@ const AGENT_METRICS = {
     e(["gmi_dir"], "Composite-signal direction", "The direction of the composite signal before the confluence gate resets it (+1 for a bullish signal, -1 for a bearish one, else 0).", "GMI's read", GMI),
     CONFLICT, GATE, ALIGNMENT, Z_SCORE,
     e(["ob_filter_status"], "Zone filter", "Whether the best eligible volume-pivot zone on the side of the range-position alignment scores 55 or more.", "the order-block filter", PROPHET),
-    e(["active_bull_ob", "active_bear_ob"], "Active demand / supply zones", "The count of live volume-pivot zones per side.", "active bullish / bearish order blocks", PROPHET),
+    e(["active_bull_ob", "active_bear_ob"], "Active bullish / bearish volume-pivot zones", "The count of live volume-pivot zones per side.", "active bullish / bearish order blocks", PROPHET),
     e(["buy_trade_ready", "sell_trade_ready"], "Zone limit-entry ready", "Alignment, a qualified zone, a target and a reward-to-risk of 2 or more on that side.", "trade-ready on the order-block rules", PROPHET)
   ],
   interstellar_eyes: [
@@ -106,10 +106,10 @@ const AGENT_METRICS = {
     e(["flipped", "bars_since_flip"], "Flip on this bar / bars since the flip", "Whether the direction changed on this closed bar, and the number of closed bars it has held since its last change.", null, BUILTIN)
   ],
   order_blocks: [
-    e(["active_bull", "active_bear"], "Active demand / supply zones", "The count of live volume-pivot zones per side.", "active bullish / bearish order blocks", PROPHET),
-    e(["bull_top", "bull_bottom"], "Best demand zone", "The top and bottom of the best eligible demand zone: half of a volume-pivot candle, capped at 3 ATR; not an ICT order block.", "the best bullish order block", PROPHET),
-    e(["bear_top", "bear_bottom"], "Best supply zone", "The top and bottom of the best eligible supply zone: half of a volume-pivot candle, capped at 3 ATR; not an ICT order block.", "the best bearish order block", PROPHET),
-    e(["bull_target", "bear_target"], "Opposite-zone target", "For longs the bottom edge of the top-scored supply zone above price; for shorts the top edge of the top-scored demand zone below it.", "the next opposite block", PROPHET),
+    e(["active_bull", "active_bear"], "Active bullish / bearish volume-pivot zones", "The count of live volume-pivot zones per side.", "active bullish / bearish order blocks", PROPHET),
+    e(["bull_top", "bull_bottom"], "Best bullish volume-pivot zone", "The top and bottom of the best eligible bullish zone: half of a volume-pivot candle, capped at 3 ATR; not an ICT order block.", "the best bullish order block", PROPHET),
+    e(["bear_top", "bear_bottom"], "Best bearish volume-pivot zone", "The top and bottom of the best eligible bearish zone: half of a volume-pivot candle, capped at 3 ATR; not an ICT order block.", "the best bearish order block", PROPHET),
+    e(["bull_target", "bear_target"], "Opposite-zone target", "For longs the bottom edge of the top-scored bearish zone above price; for shorts the top edge of the top-scored bullish zone below it.", "the next opposite block", PROPHET),
     e(["filter_status"], "Zone filter", "Whether the best eligible volume-pivot zone on the side of the range-position alignment scores 55 or more.", "the order-block filter", PROPHET),
     CLOSE, ZONE_TOUCH, LEVEL_RETEST
   ],

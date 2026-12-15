@@ -30,6 +30,9 @@ const GMI = "pinescript/ssot/Global-Multiverse-Interceptor-v12.70.txt";
 const MIZAN = "pinescript/ssot/CryptophysMizanLib-uploaded.txt";
 const GMI_HUD_CANDIDATE = "pinescript/candidates/Global-Multiverse-Interceptor-v12.70.hud.v1.txt";
 const ALL_ROOMS = Object.freeze(["M15", "H1", "H4", "D1"]);
+// The zones of a volume-pivot candle (owner 2026-12-15: "Volume-Pivot Zones", not "Supply/Demand Zones": Nexus already
+// has a "Supply & Demand" page for the key-level zones, a different source). One constant for the two seats named after it.
+export const VOLUME_PIVOT_ZONES = "Volume-Pivot Zones";
 const m = (o) => Object.freeze({ computed: true, rooms: [], scored: [], stuck_prefix: null, shadow_family: null, identity: null, hud_identity: null, reference: "none", formerly: null, ...o });
 
 export const MANIFESTS = Object.freeze([
@@ -48,7 +51,7 @@ export const MANIFESTS = Object.freeze([
   m({ id: "kinetic_engine", kind: "hud", name: "Trend Slope & Dispersion", formerly: "Kinetic Engine (TVA)", family: "trend", source: { indicator: "GMI v12.70", pine: GMI, section: "hud_main col 7" }, rooms: ALL_ROOMS }),
   m({ id: "fabio_amt", kind: "hud", name: "Volume Profile (POC / Value Area)", formerly: "Fabio AMT Sensors", family: "volume", source: { indicator: "GMI v12.70", pine: GMI, section: "hud_main col 9" }, rooms: ALL_ROOMS }),
   m({ id: "chronos_matrix", kind: "hud", name: "Sessions & Central Pivot Range", formerly: "Chronos Matrix", family: "levels", source: { indicator: "GMI v12.70", pine: GMI, section: "hud_aegis top" }, reference: "pine_ssot", rooms: ALL_ROOMS }),
-  m({ id: "aegis_footprint", kind: "hud", name: "Volume Delta & Supply/Demand Zones", formerly: "Aegis Footprint Matrix", family: "order flow", source: { indicator: "GMI v12.70", pine: GMI, section: "hud_aegis lower" }, reference: "pine_ssot", hud_identity: "prophet_hud", rooms: ALL_ROOMS }),
+  m({ id: "aegis_footprint", kind: "hud", name: `Volume Delta & ${VOLUME_PIVOT_ZONES}`, formerly: "Aegis Footprint Matrix", family: "order flow", source: { indicator: "GMI v12.70", pine: GMI, section: "hud_aegis lower" }, reference: "pine_ssot", hud_identity: "prophet_hud", rooms: ALL_ROOMS }),
   m({ id: "tactical_muscles", kind: "hud", name: "Momentum Percentile (PPO Rank)", formerly: "Tactical Muscles", family: "momentum", source: { indicator: "GMI v12.70", pine: GMI, section: "hud_tdm section 1" }, rooms: ALL_ROOMS }),
   m({ id: "macro_aether", kind: "hud", name: "Multi-Timeframe Statistics & Cross-Asset Monitor", formerly: "Macro & Aether Sensors", family: "macro", source: { indicator: "GMI v12.70", pine: GMI, section: "hud_tdm section 2" }, rooms: ALL_ROOMS }),
   m({ id: "gabfx_price_action", kind: "hud", name: "Quasimodo & S/R Flip Levels", formerly: "GABFX Price Action", family: "price action", source: { indicator: "GMI v12.70", pine: GMI, section: "hud_tdm section 3" }, dismantled: { on: "2026-11-11", why: "owner: dismantle sekarang; 15m War Room 2026-11-08..11: NEUTRAL in 87-97 % of about 190 openings, never a BUY or SELL" }, rooms: [] }),
@@ -60,7 +63,7 @@ export const MANIFESTS = Object.freeze([
   // New indicator agents (P6, owner decision 4, 2026-11-07: Supertrend first, then Order Block).
   // No comparator alert yet: their readings are formulas of verified bars or engine internals.
   m({ id: "supertrend", kind: "indicator", name: "Supertrend (ATR 10, x3)", formerly: "Supertrend", family: "trend", source: { indicator: "TradingView built-in ta.supertrend(3, 10)", builtin: "ta.supertrend" }, reference: "builtin", rooms: ALL_ROOMS, scored: ["indicator:supertrend"] }),
-  m({ id: "order_blocks", kind: "indicator", name: "Supply/Demand Zones (Volume-Pivot)", formerly: "Order Blocks", family: "order flow", source: { indicator: "Prophet R38 order-block filter and GMI v12.70 Aegis validated blocks", pine: R38 }, rooms: ALL_ROOMS }),
+  m({ id: "order_blocks", kind: "indicator", name: VOLUME_PIVOT_ZONES, formerly: "Order Blocks", family: "order flow", source: { indicator: "Prophet R38 order-block filter and GMI v12.70 Aegis validated blocks", pine: R38 }, rooms: ALL_ROOMS }),
 
   // Desks: room agents that read several sources (src/war-room.mjs, src/timeframe-threads.mjs).
   m({ id: "m15", kind: "desk", name: "15m Desk", family: "timeframe desk", source: { indicator: "Prophet R38, Prophet R37, GMI v12.70 (15m records)" }, reference: "pine_ssot", identity: "prophet", rooms: ["M15"] }),

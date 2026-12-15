@@ -678,27 +678,48 @@ test("CL3-WR1 no Claude shadow: CLAUDE_SHADOW set or not, the same room and no C
   assert.deepEqual(msgs(on.DB), msgs(off.DB));
 });
 
-// MN1 (2026-12-15): the display names became standard quant terms, which any agent may cite as a metric.
-test("MN1 the name check keeps the former HUD names: a standard term another seat is named after is ordinary analysis", async () => {
-  const { forbiddenNamesFor, namesErrors, validateOpening, inferredMetrics, agentName } = await import("../src/war-room.mjs");
+// MN1 (2026-12-15, docs/METRIC_NAMING.md decision 6): the display names became standard quant terms, which any agent
+// may cite as a metric.
+test("MN1 the name check keeps the former HUD names; a new name counts only as \"<name> agent / desk / seat\"", async () => {
+  const { forbiddenNamesFor, namesErrors, validateOpening, validateRebuttal, inferredMetrics, agentName } = await import("../src/war-room.mjs");
   const roster = ["m15", "risk", "fabio_amt", "interstellar_eyes", "kinetic_engine", "supertrend", "order_blocks", "prophet"];
   const names = forbiddenNamesFor("prophet", roster);
-  assert.deepEqual(names, ["15m Desk", "Risk Manager", "Fabio AMT Sensors", "The Interstellar Eyes", "Kinetic Engine (TVA)", "Supertrend", "Order Blocks"], "the list this check used before the rename; desks keep their role names");
+  assert.deepEqual(names, [
+    "15m Desk", "Risk Manager",
+    "Fabio AMT Sensors", { name: "Volume Profile (POC / Value Area)", explicit: true },
+    "The Interstellar Eyes", { name: "Camarilla Levels (Multi-Timeframe)", explicit: true },
+    "Kinetic Engine (TVA)", { name: "Trend Slope & Dispersion", explicit: true },
+    "Supertrend", { name: "Supertrend (ATR 10, x3)", explicit: true },
+    "Order Blocks", { name: "Volume-Pivot Zones", explicit: true }
+  ], "the former names as before the rename; each new name only in its explicit form; desks keep their role names");
   assert.equal(agentName("fabio_amt"), "Volume Profile (POC / Value Area)");
-  // Ordinary analysis that uses the new terms as metrics, in the actor positions the check looks at.
-  for (const ok of ["Price holds with the volume profile above its point of control.", "As Camarilla levels show, price sits between H3 and H4.", "According to the volume profile, value is higher.", "The trend slope & dispersion suggests a steady regime.", "Per the supply/demand zones, a demand zone is below price."]) {
-    assert.deepEqual(namesErrors(ok, names), [], ok);
-  }
+  // Ordinary analysis that uses the new terms as metrics, in every loose actor position the check looks at.
+  const fine = [
+    "Price holds with the volume profile above its POC.", "As the Camarilla levels show, price sits between H3 and H4.", "Supertrend is bearish.",
+    "According to the volume profile, value is higher.", "The trend slope & dispersion suggests a steady regime.", "Per the volume-pivot zones, a bullish zone is below price.",
+    "The volume profile says value moved up.", "I agree with the Camarilla levels here.", "The Supertrend has held for ten candles, confirming the strength."
+  ];
+  for (const ok of fine) assert.deepEqual(namesErrors(ok, names), [], ok);
   const opening = { agent: "prophet", stance: "WAIT", bias: "NEUTRAL", confidence: 0.5, claim: "Momentum is flat and, with the volume profile balanced, I wait for the next candle.", metrics: ["the composite stochastic", "the volume profile"] };
   assert.equal(validateOpening(opening, "prophet", { forbiddenNames: names }).valid, true);
-  // Another seat named as an actor is still refused, by its role name or its former HUD name.
+  // A new name in the explicit form is a reference to the seat.
+  for (const bad of ["The Volume Profile agent says value moved up.", "The camarilla levels desk is too early.", "I disagree with the Volume-Pivot Zones seat.", "The Supertrend agent is wrong.", "The trend slope & dispersion agent sees a turn."]) {
+    assert.deepEqual(namesErrors(bad, names), ["names_an_agent"], bad);
+  }
+  const named = { ...opening, claim: "Momentum is flat, and the Volume Profile agent says value is balanced." };
+  assert.deepEqual(validateOpening(named, "prophet", { forbiddenNames: names }).errors, ["names_an_agent"]);
+  const rebut = { agent: "prophet", stance: "WAIT", bias: "NEUTRAL", confidence: 0.5, rebuts: ["fabio_amt"], argument: "The camarilla levels desk reads this too early.", metrics: ["the composite stochastic"] };
+  assert.ok(validateRebuttal(rebut, "prophet", ["fabio_amt", "prophet"], { forbiddenNames: names }).errors.includes("names_an_agent"));
+  // Another seat named as an actor is still refused by its role name or its former HUD name, as before the rename.
   for (const bad of ["As the Risk Manager noted, volatility is high.", "According to Fabio AMT Sensors the value area moved.", "The Interstellar Eyes says price is extended.", "Supertrend says the trend is over."]) {
     assert.deepEqual(namesErrors(bad, names), ["names_an_agent"], bad);
   }
+  // A plain list of strings (the desks' names for the moderator) behaves as before.
+  assert.deepEqual(namesErrors("The volume profile agent says so.", ["Risk Manager"]), []);
   // A missing metrics list is named after the seat, without the parenthetical.
   assert.deepEqual(inferredMetrics("supertrend"), ["the Supertrend readings"]);
   assert.deepEqual(inferredMetrics("fabio_amt"), ["the Volume Profile readings"]);
   // The 1H/4H/D1 rooms pass their own name function: the same rule applies.
   const { tfAgentName } = await import("../src/timeframe-threads.mjs");
-  assert.deepEqual(forbiddenNamesFor("risk", ["h4", "risk", "kinetic_engine"], tfAgentName), ["4H Desk", "Kinetic Engine (TVA)"]);
+  assert.deepEqual(forbiddenNamesFor("risk", ["h4", "risk", "kinetic_engine"], tfAgentName), ["4H Desk", "Kinetic Engine (TVA)", { name: "Trend Slope & Dispersion", explicit: true }]);
 });

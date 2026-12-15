@@ -79,6 +79,10 @@ test("MG-4 the glossary carries no price, account or decision data, and the read
   const text = JSON.stringify({ METRIC_GLOSSARY, COUNCIL_VOCABULARY });
   assert.doesNotMatch(text, /\b\d{4}\.\d{2}\b/, "no price-like number");
   assert.doesNotMatch(text, /\b(account|balance|equity|lot size)\b|@/i);
+  // Owner 2026-12-15: the zones are "volume-pivot zones", never "supply / demand" (another page's key-level zones).
+  assert.doesNotMatch(text, /supply|demand/i);
+  assert.deepEqual(METRIC_GLOSSARY.order_blocks.map((x) => x.label).slice(0, 3), ["Active bullish / bearish volume-pivot zones", "Best bullish volume-pivot zone", "Best bearish volume-pivot zone"]);
+  assert.equal(METRIC_GLOSSARY.aegis_footprint.find((x) => x.fields.includes("in_bull_order_block")).label, "Touching bullish / bearish volume-pivot zone");
   assert.equal(HUD_READING_VERSION, "cryptophys.hud-reading.v3");
   // The old terms are gone from the sentences an agent receives (docs/METRIC_NAMING.md section 2).
   const all = (id, fields) => readHud(id, { fields }).lines.map((l) => l.text).join(" ");
@@ -91,8 +95,8 @@ test("MG-4 the glossary carries no price, account or decision data, and the read
     all("aegis_footprint", { d_enc: 3, footprint_status: "NEUTRAL", in_bull_order_block: false, volume_veto: true }),
     all("prophet", { buy_confirmed: true, buy_high_quality: true, prophet_dir: 1, d_enc: -3, structure_subtype: 2, t_enc: 5, cycle_intensity: 3, hurst: 0.5 })
   ].join(" ");
-  for (const gone of [/entropy/i, /footprint/i, /verdict/i, /order[- ]block/i, /chaos|chaotic/i, /\bProphet\b/, /\bGMI\b/, /three .*cycles/i, /system guard/i, /higher-timeframe filter/i, /mitigation/i, /high-quality/i]) assert.doesNotMatch(samples, gone);
-  for (const term of ["Return dispersion", "volume-delta state", "composite signal", "demand zone", "zone filter", "confluence gate", "Confirmed entry signal", "divergence state", "management state"]) assert.ok(samples.toLowerCase().includes(term.toLowerCase()), term);
+  for (const gone of [/entropy/i, /footprint/i, /verdict/i, /order[- ]block/i, /chaos|chaotic/i, /\bProphet\b/, /\bGMI\b/, /three .*cycles/i, /system guard/i, /higher-timeframe filter/i, /mitigation/i, /high-quality/i, /supply|demand/i]) assert.doesNotMatch(samples, gone);
+  for (const term of ["Return dispersion", "volume-delta state", "composite signal", "bullish volume-pivot zone", "zone filter", "confluence gate", "Confirmed entry signal", "divergence state", "management state"]) assert.ok(samples.toLowerCase().includes(term.toLowerCase()), term);
   // Every manifest the glossary covers exists, and the ids are unchanged.
   for (const id of Object.keys(METRIC_GLOSSARY)) assert.ok(MANIFESTS.some((m) => m.id === id), id);
 });
