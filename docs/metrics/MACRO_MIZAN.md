@@ -492,6 +492,17 @@ Related scoring: `src/lens-policy.mjs`:252-262 `lensScore` = `hits / (hits + mis
 
 ---
 
+#### B4.5 Review notes on B4 (the council's code owner, 2026-12-15)
+
+Checked against `src/decision-engine.mjs` on main. The constants and formulas of B4.1 to B4.4 stand. Two precision points and four quantities the tables leave out:
+
+- **Shares when nothing is directional.** If no card has |lean| >= 0.15, the denominator falls back to all weight (`total = dirWeight > 0 ? dirWeight : allWeight`): both shares are 0, not undefined, and `neutral_share` is 1.
+- **`discount_k` is 1 in production.** `quorumOf` reads `analytics.quorum_weighting_input.agent_weight_discounts` by card key, but those are keyed by agent names no card carries, so they never apply. The only working discount path is `QUORUM_DISCOUNT_MODE` (`src/quorum-discount.mjs`), in record mode (stamps only); under "on", `withQuorumDiscount` scales card weights before `quorumOf`.
+- **Confidence floor.** `MIN_CONFIDENCE` 0.40, or the live knob `decision.min_confidence` (`minConfidenceOf`). `decide()` clamps the model's confidence to [0, 0.95] and holds a council BUY or SELL below the floor. Standard term: model confidence threshold.
+- **Substitute gate** (`src/substitute-gate.mjs`, `COUNCIL_SUBSTITUTE_GATE_MODE`, record). `would_block` when the side share is below 0.70 and the signed score toward the side is below +0.10; it stamps `evidence_confidence = min(0.95, side_share)`. It reads the same `long_share` / `short_share`, so their caveat (neutral weight excluded) applies here too. Its stamps keep the internal names `side_share` and `lean`.
+- **Confidence calibration** (`CONFIDENCE_CALIBRATION_MODE`, record). A per-model Platt fit; only under "on" with a fit that applies does the floor read the calibrated value. No model has an applying fit today.
+- **The LIQUIDITY card.** `withLiquidity` adds it to the council's evidence only, never to `assessment.cards`, so it cannot reach `quorumOf`.
+
 ## 7. Proposed replacements for the display names
 
 | Current name | Where | Proposed | One-line reasoning |
