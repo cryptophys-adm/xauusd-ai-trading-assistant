@@ -359,12 +359,14 @@ const worker = {
       try { latestBundle = await buildBundle(env, Date.now(), records); } catch { latestBundle = null; }
       let { m5Status, m5CandleKey } = await publishBundleCycle(env, latestBundle);
       // Near a 15m close in MT5 primary mode, if the broker minute closing the 15m bar has not settled by
-      // cron +1s, retry quickly (10s intervals) rather than stalling the 15m War Room until the next cron tick.
+      // cron +1s, poll at 5s intervals (skipping bundle rebuilds when no new M1 arrived) up to +52s.
       const fastDelayMs = env?.FAST_SETTLE_15M_DELAY_MS != null && Number.isFinite(Number(env.FAST_SETTLE_15M_DELAY_MS)) && Number(env.FAST_SETTLE_15M_DELAY_MS) >= 0
         ? Number(env.FAST_SETTLE_15M_DELAY_MS) : FAST_SETTLE_15M_DELAY_MS;
       for (let retry = 0; retry < FAST_SETTLE_15M_MAX_RETRIES && shouldFastSettle15m({ env, nowMs: Date.now(), m5Status, m5CandleKey }); retry++) {
         if (fastDelayMs > 0) await new Promise((r) => setTimeout(r, fastDelayMs));
-        try { await applyMt5Fallback(env, pullStatus); } catch { /* retry bundle cleanly */ }
+        let fb = null;
+        try { fb = await applyMt5Fallback(env, pullStatus); } catch { fb = null; }
+        if (fb?.status !== "active") continue;
         let retryBundle = null;
         try { retryBundle = await buildBundle(env, Date.now(), []); } catch { retryBundle = null; }
         ({ m5Status, m5CandleKey } = await publishBundleCycle(env, retryBundle));
@@ -373,9 +375,9 @@ const worker = {
   }
 };
 
-export const FAST_SETTLE_15M_DELAY_MS = 10_000;
-export const FAST_SETTLE_15M_MAX_RETRIES = 2;
-export const FAST_SETTLE_15M_WINDOW_SEC = 35;
+export const FAST_SETTLE_15M_DELAY_MS = 5_000;
+export const FAST_SETTLE_15M_MAX_RETRIES = 8;
+export const FAST_SETTLE_15M_WINDOW_SEC = 52;
 
 /**
  * Pure: within the first FAST_SETTLE_15M_WINDOW_SEC seconds after a 15m close in MT5 primary mode,

@@ -1430,12 +1430,15 @@ async function processQueueTask(env: Env, task: QueueTask): Promise<void> {
     if (task.kind === "live_room") {
       // The Live War Room 15m meets at each 15m close; the legacy live room is retired (owner 2026-11-15).
       if (!warRoomEnabled(env)) { console.log("live_room_skipped", JSON.stringify({ bar_time: task.bar_time, reason: "war room off" })); return; }
-      const result = await runWarRoomBar(env, task);
+      const result = await runWarRoomBar(env, task, { deferFinalPublish: true });
       console.log("war_room", JSON.stringify({ bar_time: task.bar_time, ...result }));
       // Quorum (production 2026-11-06): redeliver after a model minute; the ok openings are kept.
       if (result?.status === "waiting_for_quorum") throw Object.assign(new Error("war room waiting for quorum"), { name: "WarRoomQuorumPending", retryDelaySeconds: 60 });
-      // Decision Engine (owner decisions 2026-11-09): the single decision, as soon as the 15m room has concluded.
-      if (result?.status === "complete" || result?.status === "already_complete") await decideBar(env, String(task.bar_time));
+      const finalPublish = typeof result?.final_publish === "function" ? (result.final_publish as () => Promise<unknown>)().catch(() => null) : Promise.resolve();
+      // Decision Engine (owner decisions 2026-11-09): the single decision, as soon as the 15m room has concluded,
+      // overlapped with pushing the War Room conclusion snapshot to Nexus.
+      if (result?.status === "complete" || result?.status === "already_complete") await Promise.all([finalPublish, decideBar(env, String(task.bar_time))]);
+      else await finalPublish;
       // The room's shadow calls, after the decision: Aether A7's notes under test (owner 2026-11-13) and the
       // metric-format arm (owner 2026-11-14), one result per job.
       const shadow = await runShadowJob(result);
