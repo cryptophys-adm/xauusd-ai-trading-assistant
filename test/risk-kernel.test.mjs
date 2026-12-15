@@ -7,10 +7,11 @@ import { DEFAULT_REALISTIC_COST_MODEL } from "../src/quant-cost-model.mjs";
 import { ledgerView } from "../src/signal-ledger.mjs";
 
 test("RK-1 auditOpenExposure detects naked manual positions and computes 2*ATR failsafe SL", () => {
+  // Synthetic values throughout this file: no ticket, price or account figure here is a real one.
   const res = auditOpenExposure([
-    { ticket: 420103849, source: "manual", side: "BUY", lots: 0.05, entry: 3666.0, stop_loss: null, current: 3678.7 },
-    { ticket: 420103850, source: "omega", side: "SELL", lots: 0.02, entry: 3680.0, stop_loss: 3695.0, current: 3678.7 }
-  ], { equity: 595, atr1h: 15 });
+    { ticket: 1001, source: "manual", side: "BUY", lots: 0.05, entry: 2000, stop_loss: null, current: 2010 },
+    { ticket: 1002, source: "omega", side: "SELL", lots: 0.02, entry: 2020, stop_loss: 2035, current: 2010 }
+  ], { equity: 1000, atr1h: 15 });
 
   assert.equal(res.positions_count, 2);
   assert.equal(res.manual_count, 1);
@@ -20,13 +21,13 @@ test("RK-1 auditOpenExposure detects naked manual positions and computes 2*ATR f
   assert.equal(res.gross_lots, 0.07);
   assert.equal(res.positions[0].unprotected, true);
   assert.equal(res.positions[0].reason, "missing_stop_loss");
-  assert.equal(res.positions[0].advisory_failsafe_sl, 3636.0);
+  assert.equal(res.positions[0].advisory_failsafe_sl, 1970);
   assert.equal(res.positions[1].unprotected, false);
   assert.equal(res.positions[1].protected_risk_usd, 30);
 });
 
 test("RK-2 computeVarCvar satisfies Cornish-Fisher 99% > 95% and CVaR > VaR monotonicity", () => {
-  const v = computeVarCvar({ netLots: 0.05, price: 3670, equity: 600, atr1h: 15, horizonHours: 24 });
+  const v = computeVarCvar({ netLots: 0.05, price: 2000, equity: 1000, atr1h: 15, horizonHours: 24 });
   assert.ok(v.var_95_usd > 0);
   assert.ok(v.cvar_95_usd > v.var_95_usd, `CVaR95 (${v.cvar_95_usd}) > VaR95 (${v.var_95_usd})`);
   assert.ok(v.var_99_usd > v.var_95_usd, `VaR99 (${v.var_99_usd}) > VaR95 (${v.var_95_usd})`);
@@ -57,12 +58,12 @@ test("RK-4 computeTcaSummary and ledgerView compute realistic post-cost drag and
   const items = [
     {
       id: "decision:1", source: "decision", status: "closed", side: "BUY",
-      entry: 3650, stop: 3640, tp1: 3665, r_tp1: 1.5,
+      entry: 2000, stop: 1990, tp1: 2015, r_tp1: 1.5,
       opened_at: "2026-12-10T10:00:00Z", filled_at: "2026-12-10T10:05:00Z", closed_at: "2026-12-10T14:00:00Z"
     },
     {
       id: "decision:2", source: "decision", status: "closed", side: "SELL",
-      entry: 3670, stop: 3680, tp1: 3655, r_tp1: -1.0,
+      entry: 2020, stop: 2030, tp1: 2005, r_tp1: -1.0,
       opened_at: "2026-12-11T10:00:00Z", filled_at: "2026-12-11T10:05:00Z", closed_at: "2026-12-12T02:00:00Z"
     }
   ];
@@ -78,13 +79,13 @@ test("RK-4 computeTcaSummary and ledgerView compute realistic post-cost drag and
   assert.ok(view.tca_realistic.cost_drag_r > 0);
 
   const attr = computeParityAttribution({
-    ledgerNetR: 28.6,
-    ledgerTrades: 187,
-    brokerPnlUsd: -928.80,
-    brokerTrades: 56,
-    brokerPf: 0.22,
-    brokerMaxDdUsd: 1082.34,
-    missedBy: { limit_through_price: 18 },
+    ledgerNetR: 10,
+    ledgerTrades: 100,
+    brokerPnlUsd: -100,
+    brokerTrades: 20,
+    brokerPf: 0.5,
+    brokerMaxDdUsd: 200,
+    missedBy: { limit_through_price: 5 },
     unprotectedCount: 1
   });
   assert.equal(attr.severity, "critical");
