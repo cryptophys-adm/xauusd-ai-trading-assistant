@@ -75,11 +75,12 @@ export function WarRoomView({ initialTab = "cockpit", tab: tabProp, onTab, cockp
 function Cockpit() {
   const { engine: e, strategy: s, news } = useMarket();
   const cal = usePoll(() => get("/api/calendar"), 300_000);
+  const rk = usePoll(() => get("/api/risk-kernel").catch(() => null), 60_000);
   const { levels } = useLevels();
   const tm = useTradingMode();
   const role = useRole();
   const now = useNow();
-  return <WarRoomCockpitView e={e} s={s} news={news} cal={cal.data} levels={levels} tm={tm} role={role} now={now} chart={<PriceChart />} />;
+  return <WarRoomCockpitView e={e} s={s} news={news} cal={cal.data} levels={levels} tm={tm} role={role} now={now} rk={rk.data} chart={<PriceChart />} />;
 }
 
 function Records() {

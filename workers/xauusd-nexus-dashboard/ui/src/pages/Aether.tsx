@@ -592,7 +592,7 @@ export default function Aether() {
   if (!o) return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
       <Panel title="Aether" icon={<Brain className="h-3.5 w-3.5" />}>
-        {loading && !error ? <Skeleton rows={4} /> : <Empty>Aether unavailable ({error ?? "no answer"}).</Empty>}
+        {loading && !error ? <Skeleton rows={4} /> : <Empty>Aether unavailable ({error ?? "AetherReader RPC did not return data yet"}). Check <a href="/#/status" className="text-cyan-300 underline">System Health</a> or <a href="/#/switches" className="text-cyan-300 underline">Master Switch</a>.</Empty>}
       </Panel>
       {switches}
     </div>
