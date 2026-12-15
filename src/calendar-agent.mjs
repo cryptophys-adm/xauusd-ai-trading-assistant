@@ -171,8 +171,9 @@ export function projectEvent(e, now = Date.now(), { release = null, stat = null,
  *     consensus lean was before the pre-release drift scaled it (the mean over the scope's events, -1 to +1);
  *   - weighed_lean: the same mean with each event at its measured strength, which is what the engine weighs;
  *   - state: "weighed" (the engine weighs it this way), "not_weighed" (shown as a rule; the measured drift holds none of
- *     it), "contrarian" (the engine weighs the other way), "mixed" (the events' consensus cancel out) or "none" (no coming
- *     event has a forecast that differs from its previous reading).
+ *     it), "contrarian" (the engine weighs the other way), "offsetting" (the engine weighs the events opposite ways and
+ *     they cancel out), "mixed" (the events' consensus cancel out) or "none" (no coming event has a forecast that differs
+ *     from its previous reading).
  * Display only: nothing reads it but GET /api/calendar's page; the engine, the rooms and the news keep consensus_lean.
  */
 export function consensusView(scope, scopeHours) {
@@ -183,7 +184,8 @@ export function consensusView(scope, scopeHours) {
   return {
     scope_hours: scopeHours, n_events: scope.length, n_with_consensus: withConsensus.length,
     direction, raw_lean: raw, weighed_lean: weighed,
-    state: !withConsensus.length ? "none" : !direction ? "mixed" : !weighed ? "not_weighed" : Math.sign(weighed) !== direction ? "contrarian" : "weighed"
+    // A weighed mean of 0 is "not_weighed" only when no event is weighed; events weighed opposite ways that cancel are "offsetting".
+    state: !withConsensus.length ? "none" : !direction ? "mixed" : !weighed ? (scope.some((p) => p.consensus_lean) ? "offsetting" : "not_weighed") : Math.sign(weighed) !== direction ? "contrarian" : "weighed"
   };
 }
 

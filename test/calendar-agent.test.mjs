@@ -111,6 +111,11 @@ test("CC-3 the consensus states: contrarian, mixed, none, and the 48-hour scope 
   assert.deepEqual([far.consensus.scope_hours, far.consensus.direction, far.consensus.state], [48, 1, "weighed"]);
   assert.deepEqual(calendarOutlook([], CC_NOW).consensus, { scope_hours: 48, n_events: 0, n_with_consensus: 0, direction: 0, raw_lean: 0, weighed_lean: 0, state: "none" });
   assert.equal(consensusView([], 24).state, "none");
+  // Two events with the same stated direction, one weighed with it and one against it by the same amount: the engine
+  // weighs both, so the state is "offsetting", never "not_weighed".
+  const pair = [{ consensus_direction: -1, consensus_lean: -0.6 }, { consensus_direction: -1, consensus_lean: 0.6 }];
+  assert.deepEqual([consensusView(pair, 24).direction, consensusView(pair, 24).weighed_lean, consensusView(pair, 24).state], [-1, 0, "offsetting"]);
+  assert.equal(consensusView([{ consensus_direction: -1, consensus_lean: 0 }, { consensus_direction: -1, consensus_lean: 0 }], 24).state, "not_weighed");
 });
 
 test("CC-4 nothing but the calendar page reads the consensus view: the council's context and the rooms keep their fields", async () => {

@@ -49,6 +49,7 @@ export function consensusReading(outlook: any): { dir: number; label: string; hi
   const state = c?.state === "weighed" ? ` The Decision Engine weighs it at ${weighed! > 0 ? "+" : ""}${weighed} (the measured drift before releases of this kind).`
     : c?.state === "not_weighed" ? " Shown as a rule: before past releases of this kind gold did not drift this way reliably, so the Decision Engine does not weigh it."
     : c?.state === "contrarian" ? ` Before past releases of this kind gold drifted the other way, so the Decision Engine weighs it at ${weighed! > 0 ? "+" : ""}${weighed} (CALENDAR_CONTRARIAN).`
+    : c?.state === "offsetting" ? " The Decision Engine weighs these events in opposite ways (one of them contrarian), and the weights cancel out."
     : c?.state === "mixed" ? " The events' forecasts point opposite ways and cancel out."
     : c?.state === "none" ? " No coming event has a forecast that differs from its previous reading."
     : "";
