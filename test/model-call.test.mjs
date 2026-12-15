@@ -248,3 +248,28 @@ test("both models failing returns agent_failed with the error, never throws", as
   assert.match(r.error, /down/);
   assert.equal(r.calls, 2);
 });
+
+test("role-aware primary timeouts fail over faster for agents than moderator while honouring BUS_PRIMARY_TIMEOUT_MS", async () => {
+  const { AGENT_PRIMARY_TIMEOUT_MS, MODERATOR_PRIMARY_TIMEOUT_MS, RATE_LIMIT_RETRY_MS } = await import("../src/model-call.mjs");
+  assert.equal(AGENT_PRIMARY_TIMEOUT_MS, 22_000);
+  assert.equal(MODERATOR_PRIMARY_TIMEOUT_MS, 35_000);
+  assert.equal(RATE_LIMIT_RETRY_MS, 6_000);
+
+  const never = new Promise(() => {});
+  const calls = [];
+  const ai = {
+    run: async (model) => {
+      calls.push(model);
+      if (model === BUS_DEFAULT_MODEL) return never;
+      return { choices: [{ message: { content: JSON.stringify(agentReply("technical", 1)) }, finish_reason: "stop" }] };
+    }
+  };
+  let now = 0;
+  const r = await callBusModel({ AI: ai, BUS_PRIMARY_TIMEOUT_MS: "5" }, {
+    messages: MSGS, schemaName: "war_room_opening", schema: AGENT_JSON_SCHEMA,
+    maxTokens: 100, effort: "low", deadline: 100_000, clock: () => now, runState: {}, role: "agent"
+  });
+  assert.equal(r.status, "answered");
+  assert.equal(r.fallback_used, true);
+  assert.deepEqual(calls, [BUS_DEFAULT_MODEL, BUS_DEFAULT_FALLBACK_MODEL]);
+});

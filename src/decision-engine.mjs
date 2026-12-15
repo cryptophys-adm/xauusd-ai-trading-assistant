@@ -2673,133 +2673,108 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
   try {
     await ensureDecisionSchema(env.DB);
     if (await env.DB.prepare("SELECT 1 AS x FROM engine_decisions WHERE decision_key = ?").bind(key).first()) return { status: "already_decided", decision_key: key };
-    const previous = await readLatestDecision(env);
-    // MS1 (2026-11-23): the mode in force (the configured TRADING_MODE, else KV trading:mode, else intraday), the
-    // council's knobs and the room travel on a copy of env for this decision only. env itself is never written: a mode
-    // the selector or a person chose must never read as the server's TRADING_MODE pin to later code in this isolate
-    // (the ledger cron's mode selector, the owner's pin, the range exit, readStrategy, the page's "pinned").
-    let mode = env?.TRADING_MODE;
-    try { mode = await tradingMode(env); } catch { /* the configured value */ }
-    // The council's live knob values (owner 2026-11-17, docs/RFC_COUNCIL_PROPOSALS.md): loaded lazily, so this module
-    // and the knob registry (which reads this module's constants) do not import each other. Unreadable: none.
-    let knobs = {};
-    try { knobs = await (await import("./council-knobs.mjs")).readKnobOverrides(env, { now }); } catch { knobs = {}; }
-    // The room guardrail's value for this mode (owner 2026-11-19: the learning protocol adjusts it, src/room-tuning.mjs);
-    // loaded lazily (that module reads this one). Unreadable: the rule's 1.
+    // Batch 1 (parallel): read decision config overrides & latest decision concurrently while keeping exact env mutation semantics.
+    const [previous, mode, knobs, vetoRule, freshMode, zoneHoldsRaw] = await Promise.all([
+      readLatestDecision(env),
+      tradingMode(env).catch(() => env?.TRADING_MODE),
+      import("./council-knobs.mjs").then((m) => m.readKnobOverrides(env, { now })).catch(() => ({})),
+      resolveAgentVetoRule(env, { now }).then((r) => r.rule).catch(() => "classic"),
+      resolveFreshPatternMode(env).then((r) => r.value).catch(() => "record"),
+      readZoneHolds(env).catch(() => null)
+    ]);
     let room = SQUEEZE_RULE.corridor_atr;
     try { room = (await (await import("./room-tuning.mjs")).activeRoom(env, mode, { now })).value; } catch { room = SQUEEZE_RULE.corridor_atr; }
-    // SV1b (src/agent-veto.mjs): the strategy agents' veto rule in force (the owner's force, else the automatic revert,
-    // else AGENT_VETO_RULE), on the same copy. Unreadable: "classic".
-    let vetoRule = "classic";
-    try { vetoRule = (await resolveAgentVetoRule(env, { now })).rule; } catch { vetoRule = "classic"; }
     env = { ...env, TRADING_MODE: mode, COUNCIL_KNOBS: knobs, ROOM_CORRIDOR_ATR: room, AGENT_VETO_RULE: vetoRule };
-    // RM1b (src/room-waive.mjs): the room waiver in force (the owner's FS1 override, else "off" while its automatic revert
-    // holds, else ROOM_BREAKOUT_WAIVE as the FS1-resolved env holds it), on the same copy. Unreadable: "off".
     let roomWaive = "off";
     try { roomWaive = (await resolveRoomBreakoutWaive(env, { now })).value; } catch { roomWaive = "off"; }
     env = { ...env, ROOM_BREAKOUT_WAIVE: roomWaive };
-    // FP1 (src/fresh-pattern.mjs): the fresh pattern mode in force (the owner's FS1 override, else "record" once its
-    // automatic revert ran, else FRESH_PATTERN_MODE), on the same copy. Unreadable: "record".
-    let freshMode = "off";
-    try { freshMode = (await resolveFreshPatternMode(env)).value; } catch { freshMode = "record"; }
     env = { ...env, FRESH_PATTERN_MODE: freshMode };
-    // Z5 (src/zone-readings.mjs): the zone breaker's held rules, read into this run's env copy as their own switches off
-    // (ZONE_AHEAD_MODE "record", ZONE_AIM_OFF tokens), for this decision only: the owner's FS1 values are never written.
-    // Recorded as zone_rules_held when a hold changed a rule. ZONE_READINGS "off", or nothing held: env as it is.
-    // MS2's shadow rows keep the owner's rule_version (ownerEnv), as the plan learner's live setups do.
     const ownerEnv = env;
     let zoneHeld = [];
-    try { ({ env, held: zoneHeld } = applyZoneHolds(env, await readZoneHolds(env))); } catch { env = ownerEnv; zoneHeld = []; }
-    const data = loaded ?? await loadDecisionInputs(env, { now });
-    // RM1b: the corridors the decisions of the last hour recorded (one bounded D1 read), only while the waiver is in force.
+    try { if (zoneHoldsRaw) ({ env, held: zoneHeld } = applyZoneHolds(env, zoneHoldsRaw)); } catch { env = ownerEnv; zoneHeld = []; }
+
+    // Batch 2 (parallel): load inputs, Lens A/B, Mizan, Algo Labs witness, witness tuning, plan learning, arms.
+    const [data, lensRes, mizanRes, alWitnessRes, witnessWeights, agentRecords, armState] = await Promise.all([
+      loaded ? Promise.resolve(loaded) : loadDecisionInputs(env, { now }),
+      loaded?.positioning === undefined || loaded?.liquidity === undefined ? (async () => {
+        try {
+          const lens = await readLensState(env, { now });
+          const pk = lensKnobs("positioning", env.TRADING_MODE, { policy: lens.policy, floor: lens.floor, enabled: lens.switches.positioning });
+          const [posFacts, liqState] = await Promise.all([
+            pk.enabled ? positioningNow(env, { now, knobs: pk }) : Promise.resolve(null),
+            lens.switches.liquidity ? readLiquidityState(env) : Promise.resolve(null)
+          ]);
+          return {
+            positioning: { knobs: pk, facts: posFacts },
+            liquidity: { state: liqState, knobs: lensKnobs("liquidity", env.TRADING_MODE, { policy: lens.policy, floor: lens.floor, enabled: lens.switches.liquidity, baseline: liqState?.baseline ?? null }) }
+          };
+        } catch { return { positioning: null, liquidity: null }; }
+      })() : Promise.resolve(null),
+      loaded?.mizan === undefined ? (async () => {
+        try {
+          const [mState, parity, reading] = await Promise.all([
+            readMizanState(env, { now }),
+            mizanParityState(env.DB, { now }),
+            mizanNow(env, { now })
+          ]);
+          const mk = mizanKnobs(env.TRADING_MODE, { policy: mState.policy, floor: mState.floor, parityApproved: parity.approved, parityFrozen: parity.frozen, parityRunning: parity.running, identityPinned: mizanIdentityPinned(reading) });
+          return { knobs: mk, reading: mk.active ? reading : null };
+        } catch { return null; }
+      })() : Promise.resolve(undefined),
+      loaded?.al_witness === undefined && alWitnessMode(env) !== "off"
+        ? readAlWitness(env, { closeMs: keyCloseMs(key) }).catch(() => null)
+        : Promise.resolve(undefined),
+      activeWitnessTuning(env, { now }).catch(() => null),
+      readPlanLearning(env).then((p) => p?.agents ?? null).catch(() => null),
+      strategyArmMode(env) === "live" ? readArmState(env) : Promise.resolve(undefined)
+    ]);
     if (roomWaive === "on" && data.room_corridors === undefined) data.room_corridors = await loadRoomCorridors(env.DB, closeIso);
-    // The Positioning & Liquidity analyst (docs/RFC_POSITIONING_LIQUIDITY.md): lens A's facts known at this close
-    // (cotAt: released before now) at the mode's knobs, lens B's state for the council's sweep evidence.
-    if (data.positioning === undefined || data.liquidity === undefined) {
-      try {
-        const lens = await readLensState(env, { now });
-        const pk = lensKnobs("positioning", env.TRADING_MODE, { policy: lens.policy, floor: lens.floor, enabled: lens.switches.positioning });
-        if (data.positioning === undefined) data.positioning = { knobs: pk, facts: pk.enabled ? await positioningNow(env, { now, knobs: pk }) : null };
-        if (data.liquidity === undefined) {
-          const st = lens.switches.liquidity ? await readLiquidityState(env) : null;
-          data.liquidity = { state: st, knobs: lensKnobs("liquidity", env.TRADING_MODE, { policy: lens.policy, floor: lens.floor, enabled: lens.switches.liquidity, baseline: st?.baseline ?? null }) };
-        }
-      } catch { data.positioning ??= null; data.liquidity ??= null; }
+    if (lensRes) {
+      if (data.positioning === undefined) data.positioning = lensRes.positioning;
+      if (data.liquidity === undefined) data.liquidity = lensRes.liquidity;
     }
-    if (data.mizan === undefined) {
-      try {
-        const mState = await readMizanState(env, { now });
-        const parity = await mizanParityState(env.DB, { now });
-        // F1 (aether review of #715): the identity pin is the check that runs (the parity group cannot compare since S3).
-        const reading = await mizanNow(env, { now });
-        const mk = mizanKnobs(env.TRADING_MODE, { policy: mState.policy, floor: mState.floor, parityApproved: parity.approved, parityFrozen: parity.frozen, parityRunning: parity.running, identityPinned: mizanIdentityPinned(reading) });
-        data.mizan = { knobs: mk, reading: mk.active ? reading : null };
-      } catch { data.mizan = null; }
-    }
-    // AL_INTEGRATION witness (RFC #943 stage C, src/al-witness.mjs): the Algo Labs 5m run's snapshot at or before this
-    // close (one KV read, closed bars only, no frame built here), reduced to the card's reading. "off": nothing read.
-    if (data.al_witness === undefined && alWitnessMode(env) !== "off") {
-      try { data.al_witness = await readAlWitness(env, { closeMs: keyCloseMs(key) }); } catch { data.al_witness = null; }
-    }
-    let witnessWeights = null;
-    try { witnessWeights = await activeWitnessTuning(env, { now }); } catch { witnessWeights = null; }
-    // The strategy agents' measured records (the plan learner's state): the breaker and the council read them.
-    let agentRecords = null;
-    try { agentRecords = (await readPlanLearning(env))?.agents ?? null; } catch { agentRecords = null; }
+    if (data.mizan === undefined) data.mizan = mizanRes;
+    if (data.al_witness === undefined && alWitnessMode(env) !== "off") data.al_witness = alWitnessRes;
+
     const assessment = assess(data, { now, env, analytics: data.analytics, witnessWeights, agentRecords });
-    // The strategy arm (owner 2026-11-17): the armed set read once per decision; AUTO when none is armed.
-    if (strategyArmMode(env) === "live") assessment.guards.arms = await readArmState(env);
-    // PRE_COUNCIL_GATES_MODE (src/pre-council-gates.mjs): the EA signal's gates knowable at this close (kill, pause, the
-    // event blackout, the strategy arm, the range mode, the cell gate), read before the council. "on": a gate that holds
-    // joins the affected side's guardrails (so with both sides closed the council is not asked); "record": stamped only;
-    // "off": nothing read. The EA signal's own gates stay as they are, the last line.
+    if (strategyArmMode(env) === "live") assessment.guards.arms = armState;
+
+    // Batch 3 (parallel): read pre-council gates, AL guard/filter snapshots, doctrine, and calibration fits concurrently.
     const preMode = preCouncilGatesMode(env);
+    const alGuardM = alGuardMode(env);
+    const alFilterM = alFilterMode(env);
+    const calMode = calibrationMode(env);
     const guardsBefore = assessment.guards;
+    const closeMs = Date.parse(closeIso);
+    const [preFacts, alGuard, alFilterSnap, doctrinePayload, calFits] = await Promise.all([
+      preMode !== "off" ? preCouncilFacts(env, { now, guards: assessment.guards, tradingMode: modeThresholds(env?.TRADING_MODE, env?.COUNCIL_KNOBS).mode, regime: typeof data.regime === "string" ? data.regime : null }).catch(() => null) : Promise.resolve(null),
+      alGuardM !== "off" ? readAlGuard(env, { closeMs }).catch(() => null) : Promise.resolve(null),
+      alFilterM !== "off" ? readAlFilterSnapshot(env, { closeMs }).catch(() => undefined) : Promise.resolve(undefined),
+      fetchEffectiveDoctrine(env, { now }).catch(() => null),
+      calMode === "off" ? Promise.resolve(null) : readCalibration(env)
+    ]);
+
     let preGates = null;
-    if (preMode !== "off") {
+    if (preMode !== "off" && preFacts) {
       try {
-        const facts = await preCouncilFacts(env, { now, guards: assessment.guards, tradingMode: modeThresholds(env?.TRADING_MODE, env?.COUNCIL_KNOBS).mode, regime: typeof data.regime === "string" ? data.regime : null });
-        preGates = preCouncilGates(assessment.guards, facts);
+        preGates = preCouncilGates(assessment.guards, preFacts);
         if (preMode === "on") assessment.guards = withPreGateChecks(assessment.guards, preGates, "on");
       } catch { preGates = null; }
     }
-    // AL_INTEGRATION guard (RFC #943 stage G, src/al-guard.mjs): Algo Labs' veto_side and per-side hard blocks from the
-    // snapshot its 5m run stored at a bar close at or before this close. "on": a hold joins that side's guardrails
-    // (veto only, it never opens a side); "record": stamped only; "off": nothing read.
-    const alGuardM = alGuardMode(env);
-    let alGuard = null;
-    if (alGuardM !== "off") {
-      try {
-        alGuard = await readAlGuard(env, { closeMs: Date.parse(closeIso) });
-        if (alGuardM === "on") assessment.guards = withAlGuardChecks(assessment.guards, alGuard, "on");
-      } catch { alGuard = null; }
-    }
-    // The counterfactual shadows (modes, harmonic arms) get the guard's holds beside the pre-gates' under "on", as the
-    // live decision does: the guard reads the market, not the trading mode.
+    if (alGuard && alGuardM === "on") assessment.guards = withAlGuardChecks(assessment.guards, alGuard, "on");
     const alGuardOnHolds = alGuardM === "on" && alGuard?.available ? alGuard : null;
-    // AL_INTEGRATION filter (src/al-filter.mjs): the owner's all-agree checklist per side, from the Algo Labs snapshot at or
-    // before this close and this decision's own plans, 15m bars, calendar and MACRO card. "on": a side that is not
-    // all-pass gets the al_filter check (veto only); "record": stamped only; "off": nothing read.
-    const alFilterM = alFilterMode(env);
     let alFilter = null;
-    if (alFilterM !== "off") {
+    if (alFilterM !== "off" && alFilterSnap !== undefined) {
       try {
-        const snap = await readAlFilterSnapshot(env, { closeMs: Date.parse(closeIso) });
-        alFilter = alFilterReading(snap ?? null, { closeMs: Date.parse(closeIso), bars15: data.inputs?.m15Bars ?? [], plans: { long: assessment.guards.long?.plan ?? null, short: assessment.guards.short?.plan ?? null }, events: data.inputs?.calendar?.events ?? [], releases: data.inputs?.releases ?? [], macroCard: (assessment.cards || []).find((c) => c?.key === "MACRO") ?? null });
+        alFilter = alFilterReading(alFilterSnap ?? null, { closeMs, bars15: data.inputs?.m15Bars ?? [], plans: { long: assessment.guards.long?.plan ?? null, short: assessment.guards.short?.plan ?? null }, events: data.inputs?.calendar?.events ?? [], releases: data.inputs?.releases ?? [], macroCard: (assessment.cards || []).find((c) => c?.key === "MACRO") ?? null });
         if (alFilterM === "on") assessment.guards = withAlFilterChecks(assessment.guards, alFilter, "on");
       } catch { alFilter = null; }
     }
-    // The shadows get the live decision's filter checks under "on" (computed on the live plans).
     const alFilterOnHolds = alFilterM === "on" && alFilter?.available ? alFilter : null;
     const context = councilContext({ inputs: data.inputs, correlations: data.correlations, regime: data.regime, previous, market: assessment.market, now });
-    try {
-      const doctrinePayload = await fetchEffectiveDoctrine(env, { now });
-      if (doctrinePayload?.rules?.length) {
-        context.doctrine = formatDoctrineDirectives(doctrinePayload.rules, { role: "council", confNote: councilConfRetryMode(env) === "on" });
-      }
-    } catch { /* keep context */ }
-    // The platform's own model, once its prospective record connected it by itself (src/model-baseline.mjs
-    // promotionGate, owner 2026-11-13: "buat agar autonomous"): its probabilities as advice; null otherwise.
+    if (doctrinePayload?.rules?.length) {
+      context.doctrine = formatDoctrineDirectives(doctrinePayload.rules, { role: "council", confNote: councilConfRetryMode(env) === "on" });
+    }
     const inputs = data.inputs || {};
     const advice = await modelAdvice(env, {
       barClose: closeIso, witnesses: assessment.cards, quorum: assessment.quorum,
@@ -2808,9 +2783,8 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
       context, feed: feedLabel(inputs.m5Feed), tradingMode: modeThresholds(env?.TRADING_MODE, env?.COUNCIL_KNOBS).mode
     });
     if (advice) context.model = advice;
-    // CONFIDENCE_CALIBRATION_MODE (FS1; default record): load cached fits early so debiasing can provide a non-price empirical win-rate anchor.
-    const calMode = calibrationMode(env);
-    const calibration = calMode === "off" ? null : { mode: calMode, fits: await readCalibration(env) };
+    // CONFIDENCE_CALIBRATION_MODE (FS1; default record): reused from Batch 3 above.
+    const calibration = calMode === "off" ? null : { mode: calMode, fits: calFits };
     // The anchor is evidence the model reads, so only under DEBIAS_QUORUM_MODE "on" (never "record").
     if (debiasQuorumMode(env) === "on" && calibration?.fits?.models) {
       const fitted = Object.entries(calibration.fits.models).filter(([, f]) => f && Number.isFinite(f.win_rate) && (f.n ?? 0) >= 20).sort((a, b) => (b[1].n ?? 0) - (a[1].n ?? 0));
@@ -2933,18 +2907,19 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
       // DS1 (src/decision-storage.mjs): the stored row keeps harmonic_prz.patterns only when they changed (readers restore them).
       .bind(key, closeIso, record.decided_at, record.stance, record.confidence ?? null, record.source, await decisionJsonForStorage(env.DB, record, closeIso)).run();
     if (!Number(ins?.meta?.changes)) return { status: "already_decided", decision_key: key };
-    // The council's exact prompt, compressed (src/council-evidence-store.mjs; record only, the replay set): only when the
-    // model was asked. Best effort: never the decision's concern.
-    if (!council?.skipped && Array.isArray(council?.messages)) {
-      await storeCouncilEvidence(env.DB, { key, barClose: closeIso, messages: council.messages, evidenceHash: council.prompt_accounting?.evidence_hash ?? null, model: council.model ?? null, now });
-    }
-    // Z5: the owner's rule version at this decision's time, in its own table (zone_decision_rules; never the record), for
-    // the readings and counterfactuals written hours later. ZONE_READINGS "off": nothing. A hold never changes it.
-    await recordDecisionRule(ownerEnv, { decisionKey: key, barClose: closeIso, now });
-    if (assessment?.mizan && isNum(assessment.mizan.lean) && Math.abs(assessment.mizan.lean) >= 0.15) {
-      try { await recordMizanReading(env.DB, { closeMs: keyCloseMs(key), lean: assessment.mizan.lean, mode: MODE }, { now }); } catch { /* non-fatal */ }
-    }
-    try { await env.SIGNAL_CACHE?.put?.(DECISION_LATEST_KEY, JSON.stringify(record), { expirationTtl: 2 * 86_400 }); } catch { /* D1 has it */ }
+    // Batch 4 (parallel): persist council evidence, zone decision rule, Mizan reading, and latest KV cache concurrently.
+    await Promise.all([
+      (async () => {
+        if (!council?.skipped && Array.isArray(council?.messages)) {
+          await storeCouncilEvidence(env.DB, { key, barClose: closeIso, messages: council.messages, evidenceHash: council.prompt_accounting?.evidence_hash ?? null, model: council.model ?? null, now });
+        }
+      })(),
+      recordDecisionRule(ownerEnv, { decisionKey: key, barClose: closeIso, now }),
+      assessment?.mizan && isNum(assessment.mizan.lean) && Math.abs(assessment.mizan.lean) >= 0.15
+        ? recordMizanReading(env.DB, { closeMs: keyCloseMs(key), lean: assessment.mizan.lean, mode: MODE }, { now }).catch(() => null)
+        : Promise.resolve(),
+      Promise.resolve(env.SIGNAL_CACHE?.put?.(DECISION_LATEST_KEY, JSON.stringify(record), { expirationTtl: 2 * 86_400 })).catch(() => null)
+    ]);
     // MS2 (src/mode-shadow.mjs): the deterministic part of this decision for each mode not in force, with the same
     // witnesses and council answer; a mode that would trade writes its plans to mode_shadow_plans, after the live record
     // (which stays as it is). The mode selector's evidence only. MODE_SHADOW_EVIDENCE "off": nothing is computed or written.

@@ -15,6 +15,8 @@ export function validateModeratorOutput(obj: unknown): { valid: boolean; errors:
 export function parseModelObject(result: unknown): { obj: Record<string, unknown> | null; text: string; truncated?: boolean };
 export const FALLBACK_TOKEN_FACTOR: number;
 export function affinityId(env: unknown, key: string | null): string | null;
+export const AGENT_PRIMARY_TIMEOUT_MS: number;
+export const MODERATOR_PRIMARY_TIMEOUT_MS: number;
 export const RATE_LIMIT_RETRY_MS: number;
 export function isRateLimited(error: unknown): boolean;
 export const PRIMARY_TIMEOUTS_TO_PIN: number;
