@@ -2,29 +2,29 @@ export const RISK_KERNEL_VERSION: string;
 
 export function auditOpenExposure(
   positions: unknown[],
-  options?: { equity?: number; atr1h?: number; contractSize?: number }
+  options?: { equity?: number; atr1h?: number | null; contractSize?: number }
 ): Record<string, unknown>;
 
 export function computeVarCvar(options?: {
   netLots?: number;
-  price?: number;
-  equity?: number;
-  atr1h?: number;
+  price?: number | null;
+  equity?: number | null;
+  atr1h?: number | null;
   contractSize?: number;
   horizonHours?: number;
   skew?: number;
   excessKurtosis?: number;
-}): Record<string, unknown>;
+}): Record<string, unknown> | null;
 
 export function computeRiskThrottle(options?: {
-  calibratedProb?: number;
-  payoffR?: number;
+  calibratedProb?: number | null;
+  payoffR?: number | null;
   currentDrawdownPct?: number;
   maxDrawdownPct?: number;
-  currentAtr?: number;
-  baselineAtr?: number;
+  currentAtr?: number | null;
+  baselineAtr?: number | null;
   baseRiskPct?: number;
-}): Record<string, unknown>;
+}): Record<string, unknown> | null;
 
 export function computeTcaSummary(items: unknown[], costModel?: unknown): Record<string, unknown>;
 

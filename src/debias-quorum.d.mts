@@ -29,3 +29,4 @@ export function debiasStamp(options?: {
   quorumDebiased?: unknown;
   biasFlags?: Array<{ code: string; severity: string; detail: string }>;
 }): Record<string, unknown>;
+export const DEBIAS_QUORUM_RULE_TOKEN: string;
