@@ -172,7 +172,7 @@ export const COUNCIL_VOCABULARY = Object.freeze([
  * Pure: the Wiki's "Agents & Metrics" page (GET /api/wiki/metrics), generated from the manifests and the glossary so it
  * cannot drift from the code:
  *   { version, glossary_version, agents: [{ id, name, formerly, kind, family, rooms, dismantled, source, metrics }], vocabulary }
- * `dismantled` is { on, why } or null; `source` is the manifest's ({ indicator, pine?, section?, builtin?, candidate? });
+ * `dismantled` is { on, why } or null, `why` in English (the manifest's `why_en` where it has one); `source` is the manifest's ({ indicator, pine?, section?, builtin?, candidate? });
  * `metrics` is the agent's glossary list ([] for an engine, the library, a desk and the moderator). Static: no price,
  * account, decision or live state.
  */
@@ -182,7 +182,8 @@ export function wikiMetrics() {
     glossary_version: METRIC_GLOSSARY_VERSION,
     agents: MANIFESTS.map((x) => ({
       id: x.id, name: x.name, formerly: x.formerly ?? null, kind: x.kind, family: x.family, rooms: [...x.rooms],
-      dismantled: x.dismantled ? { on: x.dismantled.on, why: x.dismantled.why } : null,
+      // English only: the manifest's `why_en` where its `why` quotes the owner in Indonesian.
+      dismantled: x.dismantled ? { on: x.dismantled.on, why: x.dismantled.why_en ?? x.dismantled.why } : null,
       source: { ...x.source },
       metrics: metricsOf(x.id).map((mm) => ({ field: mm.field, fields: [...mm.fields], label: mm.label, computes: mm.computes, formerly: mm.formerly, source: mm.source }))
     })),

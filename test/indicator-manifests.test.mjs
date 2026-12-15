@@ -150,6 +150,18 @@ test("MN1-3 GET /api/wiki/metrics: every manifest with its metrics and the counc
   assert.deepEqual([fabio.name, fabio.formerly, fabio.kind, fabio.family, fabio.rooms, fabio.dismantled], ["Volume Profile (POC / Value Area)", "Fabio AMT Sensors", "hud", "volume", ["M15", "H1", "H4", "D1"], null]);
   assert.deepEqual(fabio.metrics.map((m) => m.label), ["Volume profile: POC / value area high / low", "Close of the last closed bar", "Volume-delta state"]);
   assert.equal(w.agents.find((a) => a.id === "r37_funnel").dismantled.on, "2026-11-11");
+  // The Wiki is English only: the route gives the English reason; the manifest keeps the owner's words as the record.
+  assert.deepEqual(w.agents.filter((a) => a.dismantled).map((a) => [a.id, a.dismantled.why]), [
+    ["r37_funnel", "Dismantled by the owner on 2026-11-11: neutral in 87 to 97 percent of about 190 War Room openings on the 15m chart, never a BUY or SELL."],
+    ["gabfx_price_action", "Dismantled by the owner on 2026-11-11: neutral in 87 to 97 percent of about 190 War Room openings on the 15m chart, never a BUY or SELL."],
+    ["playbook_execution", "Dismantled by the owner on 2026-11-11: neutral in 87 to 97 percent of about 190 War Room openings on the 15m chart, never a BUY or SELL."],
+    ["grid_bot_protocol", "Dismantled by the owner on 2026-11-11: neutral in 87 to 97 percent of about 190 War Room openings on the 15m chart, never a BUY or SELL."],
+    ["htf", "retired when M15, H1, H4 and D1 became independent rooms; kept only to name stored messages"],
+    ["projection", "Removed from every room by the owner on 2026-12-14; kept only to name stored messages and scores."]
+  ]);
+  assert.match(manifestOf("r37_funnel").dismantled.why, /^owner: dismantle sekarang/, "the record keeps the owner's words");
+  assert.match(manifestOf("projection").dismantled.why, /setuju, hapus projection/);
+  assert.doesNotMatch(JSON.stringify(w), /sekarang|setuju|hapus|dismantle sekarang/i, "no Indonesian in the Wiki payload");
   assert.deepEqual(w.agents.find((a) => a.id === "moderator").metrics, []);
   assert.equal(w.vocabulary.length, 7);
   // A copy: the caller cannot change the glossary through it.
