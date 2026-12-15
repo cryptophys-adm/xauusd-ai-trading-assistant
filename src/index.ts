@@ -2835,12 +2835,14 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
         debiasSummary = debiasStamp({ mode: "advisory", stats, quorumRaw: d.quorum ?? null, biasFlags });
       }
 
-      const atr1h = typeof d?.strategy?.atr_h1 === "number" && Number.isFinite(d.strategy.atr_h1) ? d.strategy.atr_h1 : 15;
-      const refPx = typeof d?.strategy?.price === "number" && Number.isFinite(d.strategy.price) ? d.strategy.price : 3650;
-      const prob = typeof cc?.effective_confidence === "number" ? cc.effective_confidence : (typeof calModel?.win_rate === "number" ? calModel.win_rate : 0.40);
+      // No assumed inputs (2026-12-15): a figure whose input is missing is null, never built on a literal price, ATR,
+      // equity, win probability or payoff.
+      const atr1h = typeof d?.strategy?.atr_h1 === "number" && Number.isFinite(d.strategy.atr_h1) && d.strategy.atr_h1 > 0 ? d.strategy.atr_h1 : null;
+      const refPx = typeof d?.strategy?.price === "number" && Number.isFinite(d.strategy.price) && d.strategy.price > 0 ? d.strategy.price : null;
+      const prob = typeof cc?.effective_confidence === "number" ? cc.effective_confidence : (typeof calModel?.win_rate === "number" ? calModel.win_rate : null);
       const tcaRealistic = (ledger as Record<string, any> | null)?.tca_realistic ?? computeTcaSummary([]);
       const ledgerTp1 = (ledger as Record<string, any> | null)?.by_source?.decision?.tp1 ?? (ledger as Record<string, any> | null)?.all?.tp1 ?? null;
-      const payoffR = typeof d?.trade?.rrr?.tp1 === "number" && Number.isFinite(d.trade.rrr.tp1) ? d.trade.rrr.tp1 : 1.5;
+      const payoffR = typeof d?.trade?.rrr?.tp1 === "number" && Number.isFinite(d.trade.rrr.tp1) && d.trade.rrr.tp1 > 0 ? d.trade.rrr.tp1 : null;
 
       return dashboardJson({
         status: "ok",
@@ -2861,25 +2863,17 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
           decision_calibration: cc
         },
         debias_summary: debiasSummary,
-        risk_throttle: computeRiskThrottle({
-          calibratedProb: prob,
-          payoffR,
-          currentAtr: atr1h,
-          baselineAtr: 15
-        }),
+        // Null without a win probability (a calibration fit or the model's win rate) or a payoff (the latest decision's
+        // trade). No baseline ATR is kept, so there is no volatility scaling (vol_scale null).
+        risk_throttle: computeRiskThrottle({ calibratedProb: prob, payoffR }),
         tca_realistic: {
           ...tcaRealistic,
           ledger_reported_r: ledgerTp1?.total_r ?? null,
           ledger_reported_pf: ledgerTp1?.profit_factor ?? null,
           ledger_reported_trades: ledgerTp1?.trades ?? null
         },
-        var_template_per_001_lot: computeVarCvar({
-          netLots: 0.01,
-          price: refPx,
-          equity: 1000,
-          atr1h,
-          horizonHours: 24
-        })
+        // Per 0.01 lot from the latest decision's 1H ATR; null without it. No equity is read here, so no percentages.
+        var_template_per_001_lot: computeVarCvar({ netLots: 0.01, price: refPx, atr1h, horizonHours: 24 })
       });
     } catch (error) {
       console.error("risk_kernel_failed", error instanceof Error ? error.message : String(error));

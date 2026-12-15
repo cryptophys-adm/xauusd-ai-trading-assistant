@@ -1766,7 +1766,7 @@ export const VIEWS: Entry[] = [
     shows: ['id="strategy-switches-title"', ">STRATEGY_AGENTS_LIVE<", ">AGENT_POLICY_MODE<", ">AGENT_VETO_RULE<", "read only"], hides: ['role="switch"', 'role="group"'] },
   // Model Lab's Setup tab (owner 2026-12-11: a tab of its own on a large page; 9 rows): the model switches on the shared card.
   { name: "ModelSetupOwner", View: ({ d }) => <ModelSetup fs={d} tabs={<ModelTabs tab="setup" onPick={() => {}} />} />, fixture: fs1Owner,
-    shows: ['id="model-tab-setup" aria-selected="true"', 'id="model-tab-models" aria-selected="false"', 'aria-label="Model Lab"', "Model switches", 'data-switch-card="ROUTER_DECISION,ROUTER_TEXT,CONFIDENCE_CALIBRATION_MODE,MODEL_GBM_CONNECT,RSI_MODE,RSI_META_MODE,OUTCOME_SCORING_V4_MODE"', ">ROUTER_DECISION<", ">ROUTER_TEXT<", ">CONFIDENCE_CALIBRATION_MODE<", ">MODEL_GBM_CONNECT<", ">RSI_MODE<", ">RSI_META_MODE<"],
+    shows: ['id="model-tab-setup" aria-selected="true"', 'id="model-tab-models" aria-selected="false"', 'aria-label="Model Lab"', "Model switches", 'data-switch-card="ROUTER_DECISION,ROUTER_TEXT,CONFIDENCE_CALIBRATION_MODE,MODEL_GBM_CONNECT,MODEL_BASELINE_REGULARIZED,RSI_MODE,RSI_META_MODE,OUTCOME_SCORING_V4_MODE"', ">ROUTER_DECISION<", ">ROUTER_TEXT<", ">CONFIDENCE_CALIBRATION_MODE<", ">MODEL_GBM_CONNECT<", ">RSI_MODE<", ">RSI_META_MODE<"],
     hides: ["Learning pipeline", "switches not read", "not a switch yet", "read only"] },
   { name: "ModelSetupViewer", View: ({ d }) => <ModelSetup fs={d} tabs={<ModelTabs tab="setup" onPick={() => {}} />} />, fixture: fs1Viewer,
     shows: ["Model switches", "read only", ">ROUTER_DECISION<", ">RSI_META_MODE<"], hides: ['role="switch"', 'role="group"', "Learning pipeline"] },
