@@ -1280,7 +1280,7 @@ const GATING_VIEWS: Entry[] = [
   { name: "GatingPanelKnobOwnerHeld", View: gatingPanel({ sel: "quorum" }, true, GATING_KNOB_OWNER), fixture: { sel: "quorum" },
     shows: ["0.55 · owner", "set by owner since 02:30 UTC · 09:30 GMT+7", "The owner&#x27;s value (was 0.50)", "the tuner never rolls it back", "(intraday mode)", "Reset", "&gt; 55% · or lean ≥"] },
   { name: "GatingPanelKnobReset", View: gatingPanel({ sel: "quorum", pending: { kind: "knob_reset", knob: "decision.quorum_min.intraday" } }, true, GATING_KNOB_OWNER), fixture: { sel: "quorum" },
-    shows: ["Reset witness quorum needed, intraday mode?", "decision.quorum_min.intraday: 0.55 → 0.50, the value before the owner&#x27;s"] },
+    shows: ["Reset vote share needed, intraday mode?", "decision.quorum_min.intraday: 0.55 → 0.50, the value before the owner&#x27;s"] },
   { name: "GatingPanelKnobSaved", View: gatingPanel({ sel: "quorum", status: { phase: "saved", at: Date.parse("2026-12-03T02:30:00Z") }, statusFor: { kind: "knob", knob: "decision.quorum_min.intraday", value: 0.55, from: 0.5 } }, true, GATING_KNOB_OWNER), fixture: { sel: "quorum" },
     shows: ["saved 02:30 UTC · 09:30 GMT+7"] },
   // PR-G2.3 (Gating phase 2): the room pin per trading mode on the Room node (POST /omega/api/room-pin), preview first.
