@@ -837,8 +837,8 @@
     },
     {
       "key": "DEBIAS_QUORUM_MODE",
-      "label": "Quorum debiasing (collinear witnesses)",
-      "description": "Witness cards that lean the same way and are known to move together (fixed pair correlations, e.g. H1 with H4) are discounted so they are not counted as independent votes (each card's factor at least 0.25). record stamps decision.debias_audit (the factors, the effective number of independent witnesses, the quorum with and without the discount, bias flags) and changes nothing the council reads or decides. on applies the discounted weights to the quorum, adds an anti-bias sentence to the council prompt and, when a calibration fit exists, its win-rate anchor to the evidence. off computes nothing.",
+      "label": "Correlated source discount (signal sources that move together)",
+      "description": "Signal-source cards that point the same way and are known to move together (fixed pair correlations, e.g. H1 with H4) are discounted so they are not counted as independent votes (each card's factor at least 0.25). record stamps decision.debias_audit (the factors, the effective number of independent sources, the vote shares with and without the discount, bias flags) and changes nothing the council reads or decides. on applies the discounted weights to the weighted majority rule, adds an anti-bias sentence to the council prompt and, when a calibration fit exists, its win-rate anchor to the evidence. off computes nothing.",
       "group": "plans",
       "worker": "ai",
       "values": [
