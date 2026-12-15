@@ -458,7 +458,7 @@
     {
       "key": "TECH_CONFLUENCE_MODE",
       "label": "Technical confluence",
-      "description": "SW3: where the Technical card's anchored parts meet (zones & key levels, harmonic PRZs, pattern levels, structure breaks, the reclaimed sweep, the session's opening range) within 0.25 x ATR(1H), the cluster in play (around the price or within 1 x ATR(1H)) scales the Technical lean: each independent part agreeing beyond the first x1.25 (capped x1.5) with the lean, /0.75 (floored x0.5) against it; the card's weight never moves. An object that votes via Strategy agents never counts here. record stamps decision.technical_confluence (price-free) and the card's confluence, with the lean as off; on applies the multiplier. off computes nothing.",
+      "description": "SW3: where the Technical card's anchored parts meet (zones & key levels, harmonic PRZs, pattern levels, structure breaks, the reclaimed sweep, the session's opening range) within 0.25 x ATR(1H), the cluster in play (around the price or within 1 x ATR(1H)) scales the Technical card's directional score: each independent part agreeing beyond the first x1.25 (capped x1.5) with the score, /0.75 (floored x0.5) against it; the card's weight never moves. An object that votes via Strategy agents never counts here. record stamps decision.technical_confluence (price-free) and the card's confluence, with the score as off; on applies the multiplier. off computes nothing.",
       "group": "plans",
       "worker": "ai",
       "values": [
@@ -481,7 +481,7 @@
     {
       "key": "TC_CONF_DROP_MODE",
       "label": "Confidence drop and the technical confluence",
-      "description": "SW3 3b-0: an agent's confidence drop at a Technical confluence in play with the side (at least one independent part beyond the first) is held_by_confluence: on, it no longer acts on its own in Omega's confidence_drop exit, the entry council's skip, the Position Manager's nearer target and cut_loss; it still acts beside another measured reason (the side's quorum share falling, the 4H against, a cluster against). Against the side it is confirmed_by_confluence and acts as today. record stamps the label (decision.tc_conf_drop, the cd_gate log's tc_label and tc_k) with everything as off. off computes nothing.",
+      "description": "SW3 3b-0: an agent's confidence drop at a Technical confluence in play with the side (at least one independent part beyond the first) is held_by_confluence: on, it no longer acts on its own in Omega's confidence_drop exit, the entry council's skip, the Position Manager's nearer target and cut_loss; it still acts beside another measured reason (the side's vote share falling, the 4H against, a cluster against). Against the side it is confirmed_by_confluence and acts as today. record stamps the label (decision.tc_conf_drop, the cd_gate log's tc_label and tc_k) with everything as off. off computes nothing.",
       "group": "plans",
       "worker": "ai",
       "values": [
@@ -768,8 +768,8 @@
     },
     {
       "key": "MSS_WITNESS_MODE",
-      "label": "MSS witness (market structure)",
-      "description": "The newest market structure shift (an internal or swing BOS, CHoCH or CHoCH+, SMC_V1) on 5m, 15m, 1H, 4H and 1D, combined into one lean by horizon weights fitted from data (scripts/studies/mss-witness: 1H 0.3, 1D 0.7; 5m, 15m and 4H 0). record stores decision.mss_witness (each timeframe's MSS, side, age, freshness and trend alignment, the lean, and the counterfactual quorum and stance with the witness, would_change) with no behaviour change; on adds the witness to the quorum at the fitted weight, outside the witness tuner (the study found no significant value, so the fitted weight is 0 and on moves no decision); a stale or missing reading drops out; off reads nothing.",
+      "label": "MSS signal source (market structure)",
+      "description": "The newest market structure shift (an internal or swing BOS, CHoCH or CHoCH+, SMC_V1) on 5m, 15m, 1H, 4H and 1D, combined into one directional score by horizon weights fitted from data (scripts/studies/mss-witness: 1H 0.3, 1D 0.7; 5m, 15m and 4H 0). record stores decision.mss_witness (each timeframe's MSS, side, age, freshness and trend alignment, the directional score, and the counterfactual vote shares, weighted average score and stance with the source, would_change) with no behaviour change; on adds the source to the weighted majority rule at the fitted weight, outside the source-weight tuner (the study found no significant value, so the fitted weight is 0 and on moves no decision); a stale or missing reading drops out; off reads nothing.",
       "group": "plans",
       "worker": "ai",
       "values": [
@@ -791,8 +791,8 @@
     },
     {
       "key": "QUORUM_DISCOUNT_MODE",
-      "label": "Quorum discounts (compliance, stuck states)",
-      "description": "The room agents' stance-bias conflicts (a stance against the agent's own bias; above 15 per 100 of the agent's messages: 1 - rate/100, at least 0.25; the other compliance checks never weigh) scale their room card (M15, H1, H4, D1) by each agent's share of the room's messages; an open stuck state of prophet_r37, prophet_r38 or gmi_v12_70 sets STRATEGY to 0 (context only since SW1, so stamped, no quorum effect). record stores decision.quorum_discount (each card's weight today and under on, the quorum and the replayed stance with the discounts, would_flip) and changes no decision; on applies the weights to the quorum. Price-free.",
+      "label": "Source weight discounts (compliance, stuck states)",
+      "description": "The room agents' stance-bias conflicts (a stance against the agent's own bias; above 15 per 100 of the agent's messages: 1 - rate/100, at least 0.25; the other compliance checks never weigh) scale their room card (M15, H1, H4, D1) by each agent's share of the room's messages; an open stuck state of prophet_r37, prophet_r38 or gmi_v12_70 sets STRATEGY to 0 (context only since SW1, so stamped, with no effect on the weighted majority rule). record stores decision.quorum_discount (each card's weight today and under on, the vote shares, the weighted average score and the replayed stance with the discounts, would_flip) and changes no decision; on applies the weights to the weighted majority rule. Price-free.",
       "group": "plans",
       "worker": "ai",
       "values": [
@@ -815,7 +815,7 @@
     {
       "key": "COUNCIL_SUBSTITUTE_GATE_MODE",
       "label": "Council substitute gate (weak evidence)",
-      "description": "Holds a council BUY or SELL that the witnesses barely back: the side's share of the witnesses' weight below 70% and the weighted lean toward it below +10, read from the quorum, never from the model's own confidence (the substitute for the 0.40 confidence floor, which the moderator's constant 0.95 never meets). record stamps decision.substitute_gate (the inputs, would_block and the reason; the model's raw confidence and an evidence confidence beside it) and changes nothing; on holds the side like the floor (check substitute_gate). Replay since 12-01 (the previous moderator's 131 traded calls): holds 21, 37% hit against 53% for those it passes.",
+      "description": "Holds a council BUY or SELL that the signal sources barely back: the side's vote share below 70% and the weighted average score toward it below +10, read from the signal sources, never from the model's own confidence (the substitute for the 0.40 confidence floor, which the moderator's constant 0.95 never meets). record stamps decision.substitute_gate (the inputs, would_block and the reason; the model's raw confidence and an evidence confidence beside it) and changes nothing; on holds the side like the floor (check substitute_gate). Replay since 12-01 (the previous moderator's 131 traded calls): holds 21, 37% hit against 53% for those it passes.",
       "group": "plans",
       "worker": "ai",
       "values": [
@@ -932,7 +932,7 @@
     {
       "key": "WORN_ZONE_OBSTACLE_MODE",
       "label": "Worn zones are not obstacles",
-      "description": "The owner, 2026-12-04: \"Worn zone bukan penghalang\". A zone is worn when price came back into it three times or more in the last 40 closed 15m bars (the zone typing's rule; an SMC order block price closed through is already gone, a breaker or mitigated). on: a worn zone stays on the chart, in the key levels, the CTA and Omega, but it no longer blocks zone_ahead, smc_zone_ahead or room (the squeeze), and D2 never takes it as TP1; a fresh or tested zone blocks as before. With it, the owner's strong-trend exemption (\"Pengecualian trend kuat\"): on a side whose weighted quorum share is 0.70 or more, a 15m internal-tier order block or zone ahead does not block that side either (zone_ahead, smc_zone_ahead, room); swing-tier zones, every 1H, 4H, daily or weekly zone, and any zone under a weaker quorum still block. Only the decision's guardrails change; the EA signal's own gates and Omega's checks do not. Turning it on restarts the mode evidence. record: nothing changes; decision.worn_zone_obstacle records which checks would flip on each side and why (worn or trend_exempt). off: as before.",
+      "description": "The owner, 2026-12-04: \"Worn zone bukan penghalang\". A zone is worn when price came back into it three times or more in the last 40 closed 15m bars (the zone typing's rule; an SMC order block price closed through is already gone, a breaker or mitigated). on: a worn zone stays on the chart, in the key levels, the CTA and Omega, but it no longer blocks zone_ahead, smc_zone_ahead or room (the squeeze), and D2 never takes it as TP1; a fresh or tested zone blocks as before. With it, the owner's strong-trend exemption (\"Pengecualian trend kuat\"): on a side whose vote share is 0.70 or more, a 15m internal-tier order block or zone ahead does not block that side either (zone_ahead, smc_zone_ahead, room); swing-tier zones, every 1H, 4H, daily or weekly zone, and any zone under a lower vote share still block. Only the decision's guardrails change; the EA signal's own gates and Omega's checks do not. Turning it on restarts the mode evidence. record: nothing changes; decision.worn_zone_obstacle records which checks would flip on each side and why (worn or trend_exempt). off: as before.",
       "group": "plans",
       "worker": "ai",
       "values": [
@@ -1202,7 +1202,7 @@
     {
       "key": "TREND_CONTINUATION_MODE",
       "label": "Trend continuation of a left-behind limit",
-      "description": "on: a limit entry whose side holds at least 70% of the quorum and that price leaves behind (half an R past the entry in the trade's direction without touching it, or past price at decide time) becomes a market entry in the same direction once the 5m structure confirms (a BOS or CHoCH, the 5m confirmation's rule) inside the limit's life: the same signal (no double entry), the stop at the confirming leg's 5m swing plus 0.1 ATR(1H) and never wider than the plan's, the target re-checked at the new entry (the swing/intraday target paying 1R to the max-R row). record stores the eligibility on each decision (trend_continuation, price-free) and the Signal Ledger shows what the conversion would have done, with no behaviour change; off computes nothing.",
+      "description": "on: a limit entry whose side holds a vote share of at least 70% and that price leaves behind (half an R past the entry in the trade's direction without touching it, or past price at decide time) becomes a market entry in the same direction once the 5m structure confirms (a BOS or CHoCH, the 5m confirmation's rule) inside the limit's life: the same signal (no double entry), the stop at the confirming leg's 5m swing plus 0.1 ATR(1H) and never wider than the plan's, the target re-checked at the new entry (the swing/intraday target paying 1R to the max-R row). record stores the eligibility on each decision (trend_continuation, price-free) and the Signal Ledger shows what the conversion would have done, with no behaviour change; off computes nothing.",
       "group": "plans",
       "worker": "ai",
       "values": [
@@ -1271,7 +1271,7 @@
     {
       "key": "SCALP_HORIZON_WEIGHTS_MODE",
       "label": "Scalp horizon weights (RFC2c)",
-      "description": "In scalp mode the Daily room's witness weight never exceeds the 15m room's (the excess is dropped and the quorum renormalises). record stores the capped weights and the quorum they would give, and whether either side's quorum check would change; off computes nothing.",
+      "description": "In scalp mode the Daily room's source weight never exceeds the 15m room's (the excess is dropped and the weights renormalise). record stores the capped weights and the vote shares and weighted average score they would give, and whether either side's weighted majority check would change; off computes nothing.",
       "group": "agents",
       "worker": "ai",
       "values": [
@@ -1823,7 +1823,7 @@
     {
       "key": "AL_INTEGRATION",
       "label": "Algo Labs integration (RFC #943)",
-      "description": "Algo Labs readings beside the live surfaces, each surface=mode (off | record | on, code default off): pm_shadow (stage A) runs Algo Labs' position-management rules as a counterfactual on open Omega positions and stores R only; signal_stamp (stage B) is not built yet; witness (stage C, owner 2026-12-11: no existing weight is replaced) adds Algo Labs' 5m evaluation, from the snapshot its 5m run stores at each bar close, as one more witness card: record stores the card on the decision (decision.al_witness, with its would-be weight and the quorum with it) and changes nothing; on counts it in the quorum at 0.10 (at most 0.10) and scales every other witness by 0.90, replacing no weight, and the council reads it; signal_stamp (stage B) is not built yet. guard (stage G) reads Algo Labs' veto side and hard blocks at the last closed 5m bar and, on, holds that side of the decision before the council (veto only: it never opens a side); levels adds Algo Labs' order blocks, breakers and S&D-confirmed zones, its swing and BOS/CHoCH levels and PDH/PDL to the key levels (from the snapshot its last closed 5m bar stored): record stores them on the decision only, on lets the plans use them for entry, stop and targets like the other sources. public (education only) adds price-free readings (order-block volume, liquidity pools, premium/discount, the opening ranges, the AMD state, swing and internal direction) to the public analysis from the last 5m run's stored snapshot (at most 15 minutes old); at record it computes and logs the fields but the public answer stays unchanged. filter stamps the owner's all-agree checklist per decision side (Algo Labs MTF, veto and hard blocks, validators, zone, targets, patterns, news, macro, ORB, exhaustion, session volume profile, pattern target) and, on, holds a side that is not all-pass (veto only). zone_ladder records, beside each Algo Labs paper trade, what a ladder of limits across the zone (and beyond it) would have made, per exit, in R only, and never creates an order (no on-path: on records like record). record never acts. Only guard, levels, witness, public and filter have an on-path; for the other surfaces on behaves exactly like record (pm_shadow never commands Omega; zone_ladder is record only by design); the row's effective field shows it. Unknown surfaces or modes are off.",
+      "description": "Algo Labs readings beside the live surfaces, each surface=mode (off | record | on, code default off): pm_shadow (stage A) runs Algo Labs' position-management rules as a counterfactual on open Omega positions and stores R only; signal_stamp (stage B) is not built yet; witness (stage C, owner 2026-12-11: no existing weight is replaced) adds Algo Labs' 5m evaluation, from the snapshot its 5m run stores at each bar close, as one more signal source card: record stores the card on the decision (decision.al_witness, with its would-be weight and the vote shares and weighted average score with it) and changes nothing; on counts it in the weighted majority rule at 0.10 (at most 0.10) and scales every other source by 0.90, replacing no weight, and the council reads it; signal_stamp (stage B) is not built yet. guard (stage G) reads Algo Labs' veto side and hard blocks at the last closed 5m bar and, on, holds that side of the decision before the council (veto only: it never opens a side); levels adds Algo Labs' order blocks, breakers and S&D-confirmed zones, its swing and BOS/CHoCH levels and PDH/PDL to the key levels (from the snapshot its last closed 5m bar stored): record stores them on the decision only, on lets the plans use them for entry, stop and targets like the other sources. public (education only) adds price-free readings (order-block volume, liquidity pools, premium/discount, the opening ranges, the AMD state, swing and internal direction) to the public analysis from the last 5m run's stored snapshot (at most 15 minutes old); at record it computes and logs the fields but the public answer stays unchanged. filter stamps the owner's all-agree checklist per decision side (Algo Labs MTF, veto and hard blocks, validators, zone, targets, patterns, news, macro, ORB, exhaustion, session volume profile, pattern target) and, on, holds a side that is not all-pass (veto only). zone_ladder records, beside each Algo Labs paper trade, what a ladder of limits across the zone (and beyond it) would have made, per exit, in R only, and never creates an order (no on-path: on records like record). record never acts. Only guard, levels, witness, public and filter have an on-path; for the other surfaces on behaves exactly like record (pm_shadow never commands Omega; zone_ladder is record only by design); the row's effective field shows it. Unknown surfaces or modes are off.",
       "group": "agents",
       "worker": "ai",
       "values": [],
@@ -1982,7 +1982,7 @@
     {
       "key": "LIQUIDITY_WITNESS",
       "label": "Liquidity card for the council",
-      "description": "B15: lens B's LIQUIDITY card beside the witnesses, for the council only (never the quorum, the guardrails or the weights); off: no card and the council's prompt as before.",
+      "description": "B15: lens B's LIQUIDITY card beside the signal sources, for the council only (never the weighted majority rule, the guardrails or the weights); off: no card and the council's prompt as before.",
       "group": "lens",
       "worker": "ai",
       "values": [
@@ -2048,7 +2048,7 @@
     {
       "key": "CALENDAR_CONTRARIAN",
       "label": "Calendar contrarian drift",
-      "description": "The Calendar Agent: a release kind whose gold drifted against the consensus significantly leans the other way; off holds it at 0.",
+      "description": "The Calendar Agent: a release kind whose gold drifted against the consensus significantly takes a directional score the other way; off holds the score at 0.",
       "group": "lens",
       "worker": "ai",
       "values": [
@@ -2321,7 +2321,7 @@
     {
       "key": "RSI_MODE",
       "label": "Self-improvement ledger (RSI-1)",
-      "description": "RSI-1 P1: record writes one improvement_ledger row each time a self-improvement loop (witness weights, council knobs, room guardrail, lens weights, agent status, confidence and pattern calibration, plan learner, Omega policy, learned knowledge, breakers) applies or rolls back a change, closes each row with its realised effect once its window ends, and builds the weekly RSI report (Monday, GET /api/rsi/report). Records only: no loop, decision or timing changes. off writes nothing.",
+      "description": "RSI-1 P1: record writes one improvement_ledger row each time a self-improvement loop (signal source weights, council knobs, room guardrail, lens weights, agent status, confidence and pattern calibration, plan learner, Omega policy, learned knowledge, breakers) applies or rolls back a change, closes each row with its realised effect once its window ends, and builds the weekly RSI report (Monday, GET /api/rsi/report). Records only: no loop, decision or timing changes. off writes nothing.",
       "group": "knowledge",
       "worker": "ai",
       "values": [
@@ -2343,7 +2343,7 @@
     {
       "key": "TAU_CLOCK_MODE",
       "label": "Activity clock (tau)",
-      "description": "record stamps each 15m decision with the feed's activity clock (the bar's clock rate against its seasonal expectation, tau since the day roll, and each witness's age in minutes and in tau) and fills GET /api/tau-clock. Price-free and record-only: no decision, guardrail, council, Omega or EA path reads it. off computes and reads nothing.",
+      "description": "record stamps each 15m decision with the feed's activity clock (the bar's clock rate against its seasonal expectation, tau since the day roll, and each signal source's age in minutes and in tau) and fills GET /api/tau-clock. Price-free and record-only: no decision, guardrail, council, Omega or EA path reads it. off computes and reads nothing.",
       "group": "knowledge",
       "worker": "ai",
       "values": [
@@ -2365,7 +2365,7 @@
     {
       "key": "OUTCOME_SCORING_V4_MODE",
       "label": "Outcome scoring v4 (R, calibration)",
-      "description": "record scores the calls v3 scored again, on the same feed bars: in R against a fixed ladder (stop 1 x ATR, targets 1R and 2R, 8 bars) and the plan's own geometry where the call has a plan, with the Brier score and reliability buckets of the stated confidence, Wilson 95% intervals on hit rates, a bootstrap 95% CI on the mean R, and splits by regime and session (its own table, GET /api/scorecards/v4). Price-free and record-only: allocation, reputation, the quorum and every decision keep reading v3. off computes and writes nothing.",
+      "description": "record scores the calls v3 scored again, on the same feed bars: in R against a fixed ladder (stop 1 x ATR, targets 1R and 2R, 8 bars) and the plan's own geometry where the call has a plan, with the Brier score and reliability buckets of the stated confidence, Wilson 95% intervals on hit rates, a bootstrap 95% CI on the mean R, and splits by regime and session (its own table, GET /api/scorecards/v4). Price-free and record-only: allocation, reputation, the weighted majority rule and every decision keep reading v3. off computes and writes nothing.",
       "group": "knowledge",
       "worker": "ai",
       "values": [

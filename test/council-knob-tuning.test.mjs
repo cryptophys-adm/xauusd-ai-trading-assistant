@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { seedEnv } from "./support/cfc-fixtures.mjs";
 import { sideUnder, knobEvidence, decisionRow, runKnobProposals, KNOB_GATE } from "../src/council-knob-tuning.mjs";
-import { readKnobOverrides, resetKnobCache, checkKnobValue, knobMenu, KNOBS_KEY } from "../src/council-knobs.mjs";
+import { readKnobOverrides, resetKnobCache, checkKnobValue, knobMenu, KNOBS_KEY, KNOB_REGISTRY, MODERATOR_WORDING } from "../src/council-knobs.mjs";
 import { modeThresholds, minConfidenceOf, decide } from "../src/decision-engine.mjs";
 import { ensureSessionSchema, resetSessionSchemaForTests } from "../src/cfc-session.mjs";
 
@@ -74,6 +74,23 @@ test("KT3. the engine reads the live knobs, clamped to their bounds; the moderat
   assert.equal(checkKnobValue("decision.quorum_min.scalp", 0.65, { "decision.quorum_min.scalp": 0.65 }).ok, false, "already in force");
   assert.equal(knobMenu({ "decision.quorum_min.scalp": 0.65 }).find((k) => k.id === "decision.quorum_min.scalp").current, 0.65);
   resetKnobCache();
+});
+
+test("MN2-1 the knob labels Nexus prints use the standard terms; the moderator's menu keeps the wording it had (model input)", () => {
+  for (const k of KNOB_REGISTRY) assert.doesNotMatch(k.label, /\b(witness(es)?|leans?|quorum)\b/i, `${k.id}: ${k.label}`);
+  assert.deepEqual(KNOB_REGISTRY.filter((k) => k.id.startsWith("decision.quorum_min.")).map((k) => k.label),
+    ["Vote share needed, scalp mode", "Vote share needed, intraday mode", "Vote share needed, swing mode"]);
+  // The moderator's input, byte for byte what it read before the rename: the same six `what` texts, in the same order.
+  assert.deepEqual(knobMenu().map((k) => [k.id, k.what]), [
+    ["decision.min_confidence", "Minimum council confidence to act"],
+    ["decision.min_rrr.intraday", "Minimum reward to risk, intraday mode"],
+    ["decision.min_rrr.swing", "Minimum reward to risk, swing mode"],
+    ["decision.quorum_min.scalp", "Witness quorum needed, scalp mode"],
+    ["decision.quorum_min.intraday", "Witness quorum needed, intraday mode"],
+    ["decision.quorum_min.swing", "Witness quorum needed, swing mode"]
+  ]);
+  assert.deepEqual(Object.keys(knobMenu()[3]), ["id", "what", "current", "min", "max", "step", "unit"], "the menu's shape is unchanged");
+  for (const id of Object.keys(MODERATOR_WORDING)) assert.ok(KNOB_REGISTRY.some((k) => k.id === id), `${id} is a listed knob`);
 });
 
 async function seedDecisions(env, list) {
