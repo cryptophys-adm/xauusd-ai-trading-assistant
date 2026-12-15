@@ -2979,7 +2979,8 @@ export async function runDecisionEngine(env, { barClose, now = Date.now(), clock
           const base = learnedKnowledgeEnabled(env) ? learnedBlock(env, { agent: COUNCIL_AGENT, chart: "15", session: sessionOf(keyCloseMs(key)), pack: await effectiveLearnedPack(env) }) : null;
           return runShadowCalls(env, {
             calls: plan, candleKey: key, statementClose: closeIso, clock, schema: COUNCIL_JSON_SCHEMA, schemaName: "decision_council", maxTokens: COUNCIL_MAX_TOKENS, role: "moderator", deadlineMs: COUNCIL_DEADLINE_MS,
-            messagesFor: (_agent, note) => councilMessages(evidence, { learned: [base, note].filter(Boolean).join("\n\n") || null }),
+            // The live call's prompt plus the note: under DEBIAS_QUORUM_MODE "on" that includes the anti-bias sentence.
+            messagesFor: (_agent, note) => councilMessages(evidence, { learned: [base, note].filter(Boolean).join("\n\n") || null, antiBias: debiasQuorumMode(env) === "on" }),
             validate: (o) => validateCouncil(o),
             toStance: (o) => decide({ answer: o, guards: assessment.guards, strategy: data.strategy ?? null, quorum: assessment.quorum, ...(substituteGateMode(env) === "on" ? { substituteGateOn: true } : {}) }).stance
           });

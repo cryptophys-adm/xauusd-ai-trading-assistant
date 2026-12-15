@@ -340,7 +340,7 @@ export const FEATURE_SWITCHES = Object.freeze([
     // discounted before the quorum. Not an era switch (no ENGINE_CODE module reads it); code default off, wrangler "on"
     // (owner 2026-12-15: "Keduanya on sekarang").
     // "on" changes the quorum every mode's pass shares, so it restarts the mode evidence (src/mode-shadow.mjs
-    // ruleVersionOf "+debias_quorum@1"). The rule is debiasQuorumMode's; test FS-2 pins the two equal.
+    // ruleVersionOf "+debias_quorum@2"; @1 until the measured matrix, 2026-12-15). The rule is debiasQuorumMode's; test FS-2 pins the two equal.
     key: "DEBIAS_QUORUM_MODE", label: "Correlated source discount (signal sources that move together)", group: "plans", restarts_mode_evidence: true,
     description: "Signal-source cards that point the same way and are known to move together (fixed pair correlations, e.g. H1 with H4) are discounted so they are not counted as independent votes (each card's factor at least 0.25). record stamps decision.debias_audit (the factors, the effective number of independent sources, the vote shares with and without the discount, bias flags) and changes nothing the council reads or decides. on applies the discounted weights to the weighted majority rule, adds an anti-bias sentence to the council prompt and, when a calibration fit exists, its win-rate anchor to the evidence. off computes nothing.",
     values: ["on", "record", "off"], default_value: "off", config_value: "on", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
