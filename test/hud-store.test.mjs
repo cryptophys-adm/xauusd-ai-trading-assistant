@@ -107,13 +107,13 @@ test("S2: bars are verified by the candle's trusted copy built on native bars, n
   assert.deepEqual(h.readings.chronos_matrix.lines.map(l => [l.verified, l.derived]), [[false, true], [true, false]]);
 });
 
-test("the Prophet reading gets the setup gate of the same snapshot (computed for the R37 Funnel)", async () => {
+test("the momentum reading gets the signal window of the same snapshot (computed for the confirmation gate)", async () => {
   const huds = { prophet: { fields: { d_enc: 0, structure_subtype: 0, t_enc: 0, cycle_intensity: -3 } }, r37_funnel: { fields: { gate_status: "SELL_WAIT_PRICE" } } };
   const h = await hudReadings({ SIGNAL_CACHE: kv(), WEBHOOK_BUFFER: kv() }, snapshot({ huds }));
-  assert.ok(h.readings.prophet.lines.some(l => l.text === "Prophet's setup: a sell setup is waiting for price confirmation, and all three Prophet cycles point down."));
+  assert.ok(h.readings.prophet.lines.some(l => l.text === "Signal window: a sell setup is waiting for price confirmation, and price is below the midpoint of its 13-, 34- and 55-bar ranges."));
 });
 
-test("the Prophet reading takes the R38 signal and the R37 direction from the same snapshot, verified against the approved record", async () => {
+test("the momentum reading takes the confirmed entry signal and the momentum direction from the same snapshot, verified against the approved record", async () => {
   const huds = {
     prophet: { fields: { d_enc: 0, structure_subtype: 0, t_enc: 0, cycle_intensity: 1 }, parity: { d_enc: "prophet_r38.d_enc" } },
     r37_funnel: { fields: { buy_confirmed: true, sell_confirmed: false, buy_high_quality: false, gate_status: "BUY_CONFIRMED" }, parity: { buy_confirmed: "prophet_r38.buy_confirmed", sell_confirmed: "prophet_r38.sell_confirmed" } },
@@ -124,8 +124,8 @@ test("the Prophet reading takes the R38 signal and the R37 direction from the sa
   await env.WEBHOOK_BUFFER.put("localcalc:" + key + ":gmi", JSON.stringify({ values: { comparable: { gmi_v12_70: { prophet_dir: 1 } } } }));
   const lines = (await hudReadings(env, snapshot({ huds }))).readings.prophet.lines;
   assert.deepEqual(lines.slice(0, 2).map(l => [l.text, l.verified]), [
-    ["Prophet's signal: a confirmed BUY on this closed candle.", true],
-    ["Prophet's direction is bullish, with momentum and structure in agreement.", true]
+    ["Confirmed entry signal: a confirmed BUY on this closed candle.", true],
+    ["The momentum direction is bullish: the composite stochastic's sign, with no divergence against it.", true]
   ]);
 });
 

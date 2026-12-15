@@ -25,13 +25,13 @@
       },
       {
         "id": "trade_management",
-        "name": "Trade Management",
-        "role": "the Trade Management HUD reading of the room's chart"
+        "name": "Confluence & Entry Readiness",
+        "role": "the Confluence & Entry Readiness HUD reading of the room's chart"
       },
       {
         "id": "interstellar_eyes",
-        "name": "The Interstellar Eyes",
-        "role": "the The Interstellar Eyes HUD reading of the room's chart"
+        "name": "Camarilla Levels (Multi-Timeframe)",
+        "role": "the Camarilla Levels (Multi-Timeframe) HUD reading of the room's chart"
       }
     ],
     "calls": 11,
@@ -172,7 +172,7 @@
           "ev:xauusd/signal_ledger/decision:OANDA:XAUUSD:15:1795117680000@2026-11-26T08:31:00.000Z#r_omega"
         ],
         "ms": 1795682220000,
-        "name": "Trade Management",
+        "name": "Confluence & Entry Readiness",
         "at": "2026-11-26T08:37:00.000Z",
         "ev_ref": "ev:xauusd/council_messages/6"
       },
@@ -188,7 +188,7 @@
           "ev:xauusd/signal_ledger/decision:OANDA:XAUUSD:15:1795117680000@2026-11-26T08:31:00.000Z#r_tp1"
         ],
         "ms": 1795682280000,
-        "name": "The Interstellar Eyes",
+        "name": "Camarilla Levels (Multi-Timeframe)",
         "at": "2026-11-26T08:38:00.000Z",
         "ev_ref": "ev:xauusd/council_messages/7"
       },

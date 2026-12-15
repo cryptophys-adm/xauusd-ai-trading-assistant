@@ -26,7 +26,7 @@ const approved = { ...h1.records.find(r => r.engine === "prophet").values.compar
 
 test("14 HUDs and the P6 indicator agents (Supertrend, Order Blocks) are named, and all are computed locally (Grid Bot Protocol ported 2026-11-07)", () => {
   assert.equal(HUD_IDS.length, 16, "14 Pine HUD sections + Supertrend + Order Blocks (P6, 2026-11-07)");
-  assert.equal(HUD_NAMES.prophet, "Prophet");
+  assert.equal(HUD_NAMES.prophet, "Momentum & Divergence (Composite Stochastic)", "standard terms since 2026-12-15 (MN1); the id is unchanged");
   assert.deepEqual(Object.keys(snapshot.huds).sort(), [...HUD_IDS].sort());
   assert.deepEqual(snapshot.not_computed, []);
   assert.ok(["muddy_waters_on", "toxic_chop_off", "optimal_on", "trending_off"].includes(snapshot.huds.grid_bot_protocol.fields.deploy_status));
@@ -79,31 +79,33 @@ test("computed from verified bars: only pure bar formulas, and only when the can
   assert.equal(calibrationNote({ verified_lines: 2, total_lines: 5 }, "x"), "2 verified by parity (of 5 statements)");
 });
 
-test("Prophet reads its setup: the setup gate and the cycles, like the Prophet HUD on TradingView (Prophet audit 2026-11-06)", () => {
+test("the momentum agent reads its signal window and the range-position alignment in one line (Prophet audit 2026-11-06; standard terms since MN1)", () => {
   const base = { d_enc: 0, structure_subtype: 0, t_enc: 0 };
   const bull = readHud("prophet", { fields: { ...base, cycle_intensity: 3, gate_status: "BUY_WAIT_STRUCTURE" } });
-  assert.ok(bull.lines.some(l => l.text === "Prophet's setup: a buy setup is waiting for structure confirmation, and all three Prophet cycles point up."), bull.lines.map(l => l.text).join(" | "));
+  assert.ok(bull.lines.some(l => l.text === "Signal window: a buy setup is waiting for its divergence-state confirmation, and price is above the midpoint of its 13-, 34- and 55-bar ranges."), bull.lines.map(l => l.text).join(" | "));
   const mixed = readHud("prophet", { fields: { ...base, cycle_intensity: 1, gate_status: "NO_ACTIVE_SETUP" } });
-  assert.ok(mixed.lines.some(l => l.text === "Prophet's setup: no buy or sell setup is active, and the three Prophet cycles do not agree."));
+  assert.ok(mixed.lines.some(l => l.text === "Signal window: no buy or sell setup is active, and price is not on one side of the midpoint of its 13-, 34- and 55-bar ranges."));
   const risk = readHud("prophet", { fields: { ...base, t_enc: 4, cycle_intensity: -3, gate_status: "SELL_CONFIRMED" } });
-  assert.ok(risk.lines.some(l => /^Prophet's setup: the sell setup is confirmed, and all three Prophet cycles point down; a risk veto calls for cutting longs, as the structure broke down\.$/.test(l.text)));
-  // Without the setup gate the cycle line stays as it was.
-  assert.ok(readHud("prophet", { fields: { ...base, cycle_intensity: 3 } }).lines.some(l => l.text === "On the cycle read, all three Prophet cycles point up."));
+  assert.ok(risk.lines.some(l => /^Signal window: the sell setup is confirmed, and price is below the midpoint of its 13-, 34- and 55-bar ranges; the management state calls for cutting longs, as the divergence resolved bearish\.$/.test(l.text)));
+  // Without the signal window the alignment has its own line. Item 4: it states the range position, with no "all three
+  // cycles agree" strength claim.
+  assert.ok(readHud("prophet", { fields: { ...base, cycle_intensity: 3 } }).lines.some(l => l.text === "On the range-position alignment, price is above the midpoint of its 13-, 34- and 55-bar ranges."));
   for (const r of [bull, mixed, risk]) for (const l of r.lines) assert.deepEqual(naturalLanguageErrors(l.text), [], l.text);
 });
 
-test("Prophet reads as one indicator: R38 signal, R37 direction, shared structure, management, state (owner decision 2026-11-06)", () => {
+test("the momentum agent reads as one indicator: the confirmed entry signal, the momentum direction, the divergence state, management, the signal window (owner decision 2026-11-06)", () => {
   const fields = { buy_confirmed: false, sell_confirmed: false, prophet_dir: 1, d_enc: -1, structure_subtype: 0, t_enc: 3, cycle_intensity: 3, gate_status: "BUY_WAIT_PRICE" };
   const r = readHud("prophet", { fields, verified: ["buy_confirmed", "sell_confirmed", "prophet_dir", "d_enc", "structure_subtype", "t_enc"] });
   const texts = r.lines.map(l => l.text);
-  assert.equal(texts[0], "Prophet's signal: no buy or sell confirmation on this closed candle.");
-  assert.equal(texts[1], "Prophet's direction is bullish, with momentum and structure in agreement.");
-  assert.match(texts[2], /^Prophet's structure shows a bearish divergence/);
+  assert.equal(texts[0], "Confirmed entry signal: no buy or sell confirmation on this closed candle.");
+  assert.equal(texts[1], "The momentum direction is bullish: the composite stochastic's sign, with no divergence against it.");
+  assert.equal(texts[2], "The divergence state shows a bearish divergence.");
+  assert.equal(texts[3], "The management state is a possible reversal.");
   assert.equal(r.lines.slice(0, 4).every(l => l.verified), true, "signal, direction, structure and management are alert fields");
-  assert.ok(texts.some(t => /^Prophet's setup: a buy setup is waiting for price confirmation, and all three Prophet cycles point up/.test(t)));
+  assert.ok(texts.some(t => /^Signal window: a buy setup is waiting for price confirmation, and price is above the midpoint of its 13-, 34- and 55-bar ranges; a reversal is being watched\.$/.test(t)));
   const sell = readHud("prophet", { fields: { ...fields, sell_confirmed: true, sell_high_quality: true, prophet_dir: 0 } });
-  assert.equal(sell.lines[0].text, "Prophet's signal: a confirmed SELL on this closed candle that also passed the high-quality filter.");
-  assert.equal(sell.lines[1].text, "Prophet has no clear direction: its momentum and structure do not agree, or both are flat.");
+  assert.equal(sell.lines[0].text, "Confirmed entry signal: a confirmed SELL on this closed candle that also passed the volume and depth filter.");
+  assert.equal(sell.lines[1].text, "The momentum direction is neutral: the composite stochastic is flat, or a divergence contradicts its sign.");
   for (const t of [...texts, ...sell.lines.map(l => l.text)]) assert.deepEqual(naturalLanguageErrors(t), [], t);
 });
 
@@ -165,4 +167,51 @@ test("Macro & Aether carries every Pine row when the macro series exist, and rea
   const plain = snapshot.huds.macro_aether.fields;
   assert.equal(plain.macro_cycle, null);
   assert.equal(plain.asset_gravity, null);
+});
+
+// MN1 (owner 2026-12-15, docs/METRIC_NAMING.md section 3): the readings say what the code computes.
+test("MN1 corrections 1 to 9: each reading states the code's own condition", async () => {
+  const { TRADE_MANAGEMENT, describeStructure } = await import("../src/webhook-interpretation.mjs");
+  const text = (id, fields) => readHud(id, { fields }).lines.map((l) => l.text).join(" | ");
+  // 1. t_enc 5 is a chart-timeframe test (Hurst > 0.60 and |z| >= 1.0), not a higher-timeframe filter.
+  assert.equal(TRADE_MANAGEMENT[5], "a hold: the divergence resolved bearish while this chart's own Hurst exponent is above 0.60 and its price z-score is at least 1.0 from the mean");
+  assert.doesNotMatch(text("prophet", { d_enc: 3, structure_subtype: 4, t_enc: 5 }), /higher-timeframe/);
+  // 2. t_enc 2 and -2 are never assigned in R38: no decoded sentence for them.
+  assert.equal(TRADE_MANAGEMENT[2], undefined);
+  assert.equal(TRADE_MANAGEMENT["-2"], undefined);
+  assert.doesNotMatch(text("prophet", { d_enc: 0, t_enc: 2 }), /management state/);
+  assert.deepEqual(Object.keys(TRADE_MANAGEMENT).sort(), ["-1", "-6", "0", "1", "3", "4", "5", "6"]);
+  // 3. Hurst: the band a random walk reads in (about 0.52) is never called a trend, on the chart or across timeframes.
+  assert.match(text("prophet", { hurst: 0.52 }), /Hurst exponent \(R\/S, 100 bars\) is 0\.52 \(near what a random walk reads, so no persistence either way\)/);
+  assert.match(text("prophet", { hurst: 0.61 }), /0\.61 \(persistent, a trending regime\)/);
+  assert.match(text("prophet", { hurst: 0.44 }), /0\.44 \(anti-persistent, a mean-reverting regime\)/);
+  assert.match(text("macro_aether", { global_hurst: 0.55 }), /multi-timeframe Hurst estimate \(R\/S, 50 bars\) is 0\.55, near what a random walk reads/);
+  assert.match(text("macro_aether", { global_hurst: 0.66 }), /0\.66, persistent, a trending regime/);
+  assert.doesNotMatch(text("macro_aether", { global_hurst: 0.55 }), /macro regime|persistent, trending/);
+  // 4. cycle_intensity: the range position, with no "all three cycles agree" strength claim.
+  assert.match(text("prophet", { cycle_intensity: 3 }), /price is above the midpoint of its 13-, 34- and 55-bar ranges/);
+  assert.doesNotMatch(text("trade_management", { cycle_intensity: -3 }), /cycles|agree/);
+  // 5. A dispersion measure, not entropy; the flag is informational and does not change the composite signal.
+  assert.equal(text("kinetic_engine", { entropy: 0.85, is_chaos: true }), "Return dispersion (the coefficient of variation of absolute returns, 50 bars) is 0.85, at or above 0.80, the high-dispersion regime.");
+  assert.equal(text("kinetic_engine", { entropy: 0.3, is_chaos: false }), "Return dispersion (the coefficient of variation of absolute returns, 50 bars) is 0.30, below 0.80, so not the high-dispersion regime.");
+  assert.match(text("decision_matrix", { is_chaos: true }), /high-dispersion regime flag is set \(return dispersion at or above 0\.80\); it is informational and does not change the composite signal by itself\.$/);
+  assert.doesNotMatch(text("decision_matrix", { is_chaos: true }) + text("kinetic_engine", { entropy: 0.9, is_chaos: true }), /entropy|chaos|guard/i);
+  // 6. d_enc +/-3 with no breakout class is read by its sign (-3 resolved bullish, +3 bearish), never "not resolved yet".
+  assert.match(text("aegis_footprint", { d_enc: -3 }), /^The divergence state shows a divergence that resolved bullish\./);
+  assert.match(text("aegis_footprint", { d_enc: 3 }), /^The divergence state shows a divergence that resolved bearish\./);
+  assert.deepEqual(describeStructure(3, null), { text: "a divergence that resolved bearish, with no breakout class reported", lean: 0 });
+  assert.deepEqual(describeStructure(-3, 0), { text: "a divergence that resolved bullish, with no breakout class reported", lean: 0 }, "the lean stays 0: only the wording changed");
+  assert.match(text("prophet", { d_enc: -3, structure_subtype: 3 }), /divergence resolved by a suspect breakdown \(a rejection wick or no volume expansion on the break bar\), so it resolved bullish/);
+  // 7. macro_cycle: flat also qualifies, and the 14 bars are the chart's.
+  assert.match(text("macro_aether", { macro_cycle: "risk_on" }), /14-bar rate of change, on this chart's bars, of the 4-hour dollar index and USDT market cap\) reads neither rising \(falling or flat\)/);
+  assert.match(text("macro_aether", { macro_cycle: "risk_off" }), /reads at least one rising, a headwind for gold/);
+  assert.doesNotMatch(text("macro_aether", { macro_cycle: "risk_on" }), /both falling|risk on/);
+  // 8. The percent's base is the lower band; the FVG imbalance tops out at 61.8.
+  assert.match(text("macro_aether", { kinetic_spread: 12.3, kinetic_spread_pct: 0.3 }), /is 12\.30 wide, 0\.30% of its lower band\.$/);
+  assert.match(text("macro_aether", { q_gravity: "pull_up", q_gravity_pct: 20 }), /\(20\.0 on a scale that tops out at 61\.8\)/);
+  assert.doesNotMatch(text("macro_aether", { kinetic_spread: 12.3, kinetic_spread_pct: 0.3 }), /% of price/);
+  // 9. The gate's stage flags are raw per-bar tests, true with or without an active setup.
+  assert.match(text("r37_funnel", { gate_status: "NO_ACTIVE_SETUP", buy_price_confirm: true }), /Its signal window says no buy or sell setup is active\. \| Per-bar tests on this candle \(each is true on its own, with or without an active setup\): the price test is true for buys\.$/);
+  assert.match(text("r37_funnel", {}), /None of the per-bar confirmation tests is true on this candle\.$/);
+  assert.doesNotMatch(text("r37_funnel", { buy_price_confirm: true, sell_volume_pass: true }), /stage passes/);
 });

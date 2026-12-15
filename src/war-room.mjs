@@ -18,6 +18,7 @@ import { goldClosedAt } from "./market-hours.mjs";
 import { chatMessages } from "./model-text.mjs";
 import { naturalLanguageErrors } from "./natural-language.mjs";
 import { HUD_NAMES, calibrationCounts, calibrationNote, calibratedLines, hudAgentsIn } from "./hud-reading.mjs";
+import { agentAliases, formerNameOf } from "./indicator-manifests.mjs";
 import { loadHudSnapshot, hudReadings } from "./hud-store.mjs";
 import { BUS_DEFAULT_MODEL, BUS_MAX_TOKENS } from "./model-call.mjs";
 import { newsDeskEvidence, readNewsDaily } from "./news-daily.mjs";
@@ -138,8 +139,9 @@ const CONCLUSION_SCHEMA = Object.freeze({
 
 /** "interstellar eyes" or "Interstellar-Eyes" name the agent interstellar_eyes (production 16:00). */
 export function sameAgent(given, agent) {
-  const norm = (x) => String(x ?? "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_");
-  return norm(given) === norm(agent) || norm(given) === norm(agentName(agent));
+  const norm = (x) => String(x ?? "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  // Its id, its display name, or another spelling of it (its former name, the name without its parenthetical; MN1).
+  return [agent, agentName(agent), ...agentAliases(agent)].some((n) => norm(given) === norm(n));
 }
 
 /**
@@ -220,7 +222,8 @@ const INFERRED_METRICS = Object.freeze({
 });
 export function inferredMetrics(agent) {
   if (INFERRED_METRICS[agent]) return [...INFERRED_METRICS[agent]];
-  const name = agentName(agent);
+  // The display name without its parenthetical: "the Supertrend readings", "the Volume Profile readings".
+  const name = agentName(agent).replace(/\s*\([^)]*\)\s*$/, "");
   return [name && name !== agent ? `the ${name.replace(/^the\s+/i, "")} readings` : "this timeframe's own data"];
 }
 
@@ -271,9 +274,14 @@ export function namesErrors(text, names = []) {
   return [];
 }
 
-/** The names an agent may not write: every other agent of the room (its own HUD name is its data source). */
+/**
+ * The names an agent may not write: every other agent of the room (its own HUD name is its data source). A seat whose
+ * display name became a standard quant term (MN1, 2026-12-15: "Volume Profile", "Camarilla Levels") is checked by its
+ * former HUD name: the standard term is a metric any agent may cite ("with the volume profile above its POC"), so
+ * forbidding it would refuse ordinary analysis. The list is the one this check used before the rename.
+ */
 export function forbiddenNamesFor(agent, roster, nameOf = agentName) {
-  return (roster || []).filter((id) => id !== agent).map(nameOf);
+  return (roster || []).filter((id) => id !== agent).map((id) => formerNameOf(id) ?? nameOf(id));
 }
 
 /** The desk role names nobody writes (the moderator and the Reasoner cite metrics, not roles). */
@@ -312,7 +320,7 @@ export function validateOpening(o, agent, { verifiedLines = null, forbiddenNames
 
 /** Rebuttal targets as bus ids: an agent's id or display name in any spelling with the same slug (src/rebut-names.mjs). */
 export function normalizeRebuts(rebuts, busAgents) {
-  return matchRebuts(rebuts, busAgents, agentName);
+  return matchRebuts(rebuts, busAgents, agentName, agentAliases);
 }
 
 /**

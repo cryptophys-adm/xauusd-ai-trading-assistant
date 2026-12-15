@@ -20,8 +20,8 @@
       },
       {
         "id": "chronos_matrix",
-        "name": "Chronos Matrix",
-        "role": "the Chronos Matrix HUD reading of the room's chart"
+        "name": "Sessions & Central Pivot Range",
+        "role": "the Sessions & Central Pivot Range HUD reading of the room's chart"
       },
       {
         "id": "technical",
@@ -30,8 +30,8 @@
       },
       {
         "id": "trade_management",
-        "name": "Trade Management",
-        "role": "the Trade Management HUD reading of the room's chart"
+        "name": "Confluence & Entry Readiness",
+        "role": "the Confluence & Entry Readiness HUD reading of the room's chart"
       }
     ],
     "calls": 11,
@@ -131,7 +131,7 @@
           "ev:xauusd/signal_ledger/decision:OANDA:XAUUSD:15:1795099680000@2026-11-27T16:00:00.000Z#r_tp1"
         ],
         "ms": 1795795440000,
-        "name": "Chronos Matrix",
+        "name": "Sessions & Central Pivot Range",
         "at": "2026-11-27T16:04:00.000Z",
         "ev_ref": "ev:xauusd/council_messages/28"
       },
@@ -163,7 +163,7 @@
           "ev:xauusd/signal_ledger/decision:OANDA:XAUUSD:15:1795103280000@2026-11-27T16:00:00.000Z#r_omega"
         ],
         "ms": 1795795560000,
-        "name": "Trade Management",
+        "name": "Confluence & Entry Readiness",
         "at": "2026-11-27T16:06:00.000Z",
         "ev_ref": "ev:xauusd/council_messages/30"
       },

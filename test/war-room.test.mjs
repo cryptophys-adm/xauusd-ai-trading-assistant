@@ -97,7 +97,7 @@ test("every agent opens on the bus, the minority and the Risk Manager rebut, the
   assert.deepEqual(room.debate.map(d => d.id).sort(), ["kinetic_engine", "risk", "technical"], "the two SELL agents (minority) and the Risk Manager");
   assert.ok(room.debate.every(d => d.rebuts.length && d.rebuts_names.length));
   assert.equal(room.conclusion.stance, "WAIT");
-  assert.deepEqual(room.conclusion.dissent, [{ id: "kinetic_engine", name: "Kinetic Engine (TVA)" }]);
+  assert.deepEqual(room.conclusion.dissent, [{ id: "kinetic_engine", name: "Trend Slope & Dispersion" }]);
   assert.equal(room.conclusion.majority, "WAIT");
   assert.equal(room.h1, null, "the 15m room reads no H1 decision (independent rooms, owner decision 2026-11-09)");
   assert.ok(room.openings.every(o => o.metrics.length), "every opening names its metrics");
@@ -509,9 +509,9 @@ test("a moderator that names agents by their ids is read with their names; a fou
   const o = { stance: "WAIT", bias: "NEUTRAL", confidence: 0.6, summary: "The room waits: trade_management sees no ready setup.", reasons: ["kinetic_engine reads an orderly regime.", "No entry is confirmed.", "Volatility is normal.", "A fourth reason."], dissent: [] };
   const r = validateConclusion(o, "WAIT", ["trade_management", "kinetic_engine", "risk"]);
   assert.equal(r.valid, true, JSON.stringify(r.errors));
-  assert.match(o.summary, /Trade Management sees no ready setup/);
+  assert.match(o.summary, /Confluence & Entry Readiness sees no ready setup/);
   assert.equal(o.reasons.length, 3);
-  assert.match(o.reasons[0], /^Kinetic Engine/);
+  assert.match(o.reasons[0], /^Trend Slope & Dispersion reads/);
   assert.equal(agentIdsToNames({ summary: "per h1.decision_field" }, ["risk"]).summary, "per h1.decision_field", "other code-like text is untouched (and still rejected)");
 });
 
@@ -611,7 +611,7 @@ test("an agent promoted to the metric opening (owner 2026-11-19, Order Blocks) o
   assert.equal(k.bias, "BEARISH", "the weighted implications lean bearish");
   assert.equal(k.claim, "My readings: theta high, bearish; entropy above 0.8, neutral.");
   assert.deepEqual(k.metrics, ["theta high, bearish", "entropy above 0.8, neutral"]);
-  assert.ok(ai.calls.some((c) => /Answer with metric readings only/.test(c.request.messages[0].content) && /Kinetic/.test(c.request.messages[0].content)), "the tested prompt, with the agent's role line");
+  assert.ok(ai.calls.some((c) => /Answer with metric readings only/.test(c.request.messages[0].content) && /Trend Slope & Dispersion/.test(c.request.messages[0].content)), "the tested prompt, with the agent's role line");
   // The other agents keep the prose opening.
   assert.ok(room.openings.filter((o) => o.id !== "kinetic_engine").every((o) => o.claim === "My own data supports waiting for the next candle."));
   // METRIC_LIVE off: everyone on prose.
@@ -676,4 +676,29 @@ test("CL3-WR1 no Claude shadow: CLAUDE_SHADOW set or not, the same room and no C
   assert.ok(!sOn || (!("claude" in sOn) && !("claude_openings" in sOn)), "no Claude job");
   const msgs = (db) => db.raw.prepare("SELECT step, status, stance FROM agent_thread_messages ORDER BY step").all();
   assert.deepEqual(msgs(on.DB), msgs(off.DB));
+});
+
+// MN1 (2026-12-15): the display names became standard quant terms, which any agent may cite as a metric.
+test("MN1 the name check keeps the former HUD names: a standard term another seat is named after is ordinary analysis", async () => {
+  const { forbiddenNamesFor, namesErrors, validateOpening, inferredMetrics, agentName } = await import("../src/war-room.mjs");
+  const roster = ["m15", "risk", "fabio_amt", "interstellar_eyes", "kinetic_engine", "supertrend", "order_blocks", "prophet"];
+  const names = forbiddenNamesFor("prophet", roster);
+  assert.deepEqual(names, ["15m Desk", "Risk Manager", "Fabio AMT Sensors", "The Interstellar Eyes", "Kinetic Engine (TVA)", "Supertrend", "Order Blocks"], "the list this check used before the rename; desks keep their role names");
+  assert.equal(agentName("fabio_amt"), "Volume Profile (POC / Value Area)");
+  // Ordinary analysis that uses the new terms as metrics, in the actor positions the check looks at.
+  for (const ok of ["Price holds with the volume profile above its point of control.", "As Camarilla levels show, price sits between H3 and H4.", "According to the volume profile, value is higher.", "The trend slope & dispersion suggests a steady regime.", "Per the supply/demand zones, a demand zone is below price."]) {
+    assert.deepEqual(namesErrors(ok, names), [], ok);
+  }
+  const opening = { agent: "prophet", stance: "WAIT", bias: "NEUTRAL", confidence: 0.5, claim: "Momentum is flat and, with the volume profile balanced, I wait for the next candle.", metrics: ["the composite stochastic", "the volume profile"] };
+  assert.equal(validateOpening(opening, "prophet", { forbiddenNames: names }).valid, true);
+  // Another seat named as an actor is still refused, by its role name or its former HUD name.
+  for (const bad of ["As the Risk Manager noted, volatility is high.", "According to Fabio AMT Sensors the value area moved.", "The Interstellar Eyes says price is extended.", "Supertrend says the trend is over."]) {
+    assert.deepEqual(namesErrors(bad, names), ["names_an_agent"], bad);
+  }
+  // A missing metrics list is named after the seat, without the parenthetical.
+  assert.deepEqual(inferredMetrics("supertrend"), ["the Supertrend readings"]);
+  assert.deepEqual(inferredMetrics("fabio_amt"), ["the Volume Profile readings"]);
+  // The 1H/4H/D1 rooms pass their own name function: the same rule applies.
+  const { tfAgentName } = await import("../src/timeframe-threads.mjs");
+  assert.deepEqual(forbiddenNamesFor("risk", ["h4", "risk", "kinetic_engine"], tfAgentName), ["4H Desk", "Kinetic Engine (TVA)"]);
 });

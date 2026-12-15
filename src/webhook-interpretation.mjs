@@ -12,15 +12,18 @@ export const STRUCTURE_SUBTYPES = {
   4: { text: "a true breakdown", lean: -1 }
 };
 
+// MN1 (2026-12-15, docs/METRIC_NAMING.md section 3):
+// - code 5 is a chart-timeframe test (R38: a divergence resolved bearish while Hurst > 0.60 and |z| >= 1.0 on the chart's
+//   own bars); no higher timeframe is read, so it no longer says "the higher-timeframe filter";
+// - codes 2 and -2 ("overbought / oversold take-profit") were decoded here but R38 never assigns them, so they are gone;
+//   a stored 2 or -2 would read as "not reported".
 export const TRADE_MANAGEMENT = {
   0: "nominal, with nothing to manage",
   1: "bullish trend continuation (adding to longs is allowed)",
   "-1": "bearish trend continuation (adding to shorts is allowed)",
-  2: "overbought, a take-profit zone for longs",
-  "-2": "oversold, a take-profit zone for shorts",
   3: "a possible reversal",
   4: "a risk condition that calls for cutting losses",
-  5: "waiting for the higher-timeframe filter, so hold",
+  5: "a hold: the divergence resolved bearish while this chart's own Hurst exponent is above 0.60 and its price z-score is at least 1.0 from the mean",
   6: "price discovery to the upside",
   "-6": "price discovery to the downside"
 };
@@ -61,7 +64,9 @@ export function describeStructure(dEnc, subtype) {
   if (dEnc === -1) return { text: "a bearish divergence", lean: -1 };
   if (dEnc === 3 || dEnc === -3) {
     const sub = STRUCTURE_SUBTYPES[subtype];
-    return sub ? { text: `a structure break classified as ${sub.text}`, lean: sub.lean } : { text: "a structure break whose type is not resolved yet", lean: 0 };
+    // MN1 item 6: with no breakout class the state is still read by its sign (-3 resolved bullish, +3 bearish). The lean
+    // stays 0 as before: only the wording changed.
+    return sub ? { text: `a structure break classified as ${sub.text}`, lean: sub.lean } : { text: `a divergence that resolved ${dEnc === -3 ? "bullish" : "bearish"}, with no breakout class reported`, lean: 0 };
   }
   return { text: "no divergence, with momentum in line with price", lean: 0 };
 }

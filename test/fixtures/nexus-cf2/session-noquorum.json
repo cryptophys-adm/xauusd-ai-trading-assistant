@@ -20,8 +20,8 @@
       },
       {
         "id": "chronos_matrix",
-        "name": "Chronos Matrix",
-        "role": "the Chronos Matrix HUD reading of the room's chart"
+        "name": "Sessions & Central Pivot Range",
+        "role": "the Sessions & Central Pivot Range HUD reading of the room's chart"
       },
       {
         "id": "technical",
@@ -30,8 +30,8 @@
       },
       {
         "id": "trade_management",
-        "name": "Trade Management",
-        "role": "the Trade Management HUD reading of the room's chart"
+        "name": "Confluence & Entry Readiness",
+        "role": "the Confluence & Entry Readiness HUD reading of the room's chart"
       }
     ],
     "calls": 11,

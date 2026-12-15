@@ -72,7 +72,10 @@ test("structure breaks use the Pine subtype names", () => {
   assert.match(sub(-3, 2), /true breakout up/);
   assert.match(sub(-3, 3), /bear trap/);
   assert.match(sub(3, 4), /true breakdown/);
-  assert.match(sub(3, 0), /not resolved yet/);
+  // MN1 item 6: with no breakout class the state is read by its sign (+3 resolved bearish, -3 bullish).
+  assert.match(sub(3, 0), /a divergence that resolved bearish, with no breakout class reported/);
+  assert.match(sub(-3, 0), /a divergence that resolved bullish, with no breakout class reported/);
+  assert.doesNotMatch(sub(3, 0), /not resolved yet/);
 });
 
 test("missing alerts are named; nothing at all says so", () => {

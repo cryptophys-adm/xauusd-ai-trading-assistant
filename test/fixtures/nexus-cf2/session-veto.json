@@ -10,8 +10,8 @@
     "participants": [
       {
         "id": "trade_management",
-        "name": "Trade Management",
-        "role": "the Trade Management HUD reading of the room's chart"
+        "name": "Confluence & Entry Readiness",
+        "role": "the Confluence & Entry Readiness HUD reading of the room's chart"
       },
       {
         "id": "risk",
@@ -79,7 +79,7 @@
           "ev:xauusd/signal_ledger/decision:OANDA:XAUUSD:15:1795099680000@2026-11-28T12:28:00.000Z#r_omega"
         ],
         "ms": 1795869000000,
-        "name": "Trade Management",
+        "name": "Confluence & Entry Readiness",
         "at": "2026-11-28T12:30:00.000Z",
         "ev_ref": "ev:xauusd/council_messages/34"
       },
