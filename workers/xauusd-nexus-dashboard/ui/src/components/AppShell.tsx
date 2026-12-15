@@ -187,7 +187,7 @@ export default function AppShell({ current, children }: { current: string; child
 
   return (
     <div className="min-h-screen text-slate-100" style={{ ["--hdr" as string]: `${hdr}px` }}>
-      <header ref={head} className="sticky top-0 z-30 border-b border-white/10 bg-obsidian-panel/95 backdrop-blur-sm">
+      <header ref={head} className="sticky top-0 z-30 border-b border-white/10 bg-obsidian-panel">
         <div className="mx-auto flex max-w-[1680px] items-center gap-3 px-3 py-3 sm:px-6 sm:py-4">
           <a href="/#/" onClick={(e) => navigate(e, "/#/")} className="flex items-center gap-3" aria-label="Nexus War Room">
             <motion.div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-cyan-400/40 bg-cyan-400/10 sm:h-11 sm:w-11" animate={{ boxShadow: ["0 0 0 rgba(34,211,238,0)", "0 0 22px rgba(34,211,238,0.35)", "0 0 0 rgba(34,211,238,0)"] }} transition={{ duration: 4, repeat: Infinity }}>

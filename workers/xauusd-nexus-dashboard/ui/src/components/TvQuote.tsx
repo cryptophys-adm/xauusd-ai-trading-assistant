@@ -19,8 +19,8 @@ export const TvQuote = memo(function TvQuote({ kind = "quote", className }: { ki
       {/* The frame's color-scheme is "light", as the widget document's: with the page's dark scheme (its meta resolves
           "normal" to dark too) Chromium paints an opaque white backdrop
           behind the transparent widget. The quote card is cropped to its top band (lib/tvWidget.ts QUOTE_SHOWN_PX). */}
-      <div className={clsx("relative isolate overflow-hidden rounded-lg border border-white/10", kind === "tape" ? "h-[46px] w-full" : "w-[300px] max-w-full")}
-        style={kind === "tape" ? { contain: "layout paint" } : { height: QUOTE_SHOWN_PX, contain: "layout paint" }}>
+      <div className={clsx("relative overflow-hidden rounded-lg border border-white/10", kind === "tape" ? "h-[46px] w-full" : "w-[300px] max-w-full")}
+        style={kind === "tape" ? undefined : { height: QUOTE_SHOWN_PX }}>
         <iframe src={src} title={kind === "tape" ? "XAUUSD, DXY, US10Y and WTI quotes by TradingView" : "XAUUSD quote by TradingView"}
           className="block w-full border-0 bg-transparent" style={{ colorScheme: "light", height: kind === "tape" ? 46 : QUOTE_FRAME_PX }}
           scrolling="no" loading="eager" referrerPolicy="strict-origin-when-cross-origin" />

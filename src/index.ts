@@ -217,7 +217,7 @@ import { m5ParityApproved, verifiedM5Reading, M5_VERIFIED_LABEL, M5_UNVERIFIED_L
 import { TRUSTED_IDENTITIES } from "./trusted-identities.mjs";
 import { readCalibrationView, refreshCalibration, calibrateFor } from "./confidence-calibration.mjs";
 import { RISK_KERNEL_VERSION, computeVarCvar, computeRiskThrottle, computeTcaSummary } from "./risk-kernel.mjs";
-import { debiasWeights, detectDecisionBiases, debiasStamp } from "./debias-quorum.mjs";
+import { debiasQuorumMode, debiasWeights, detectDecisionBiases, debiasStamp } from "./debias-quorum.mjs";
 import { readModelRouter, evaluateRouterRollback } from "./provider-router.mjs";
 import { storeHudSnapshot, loadHudSnapshot, hudReadings, approvedComparable, barsVerified } from "./hud-store.mjs";
 import { hudLevels, LEVEL_TIMEFRAMES } from "./hud-levels.mjs";
@@ -231,7 +231,7 @@ import { runPlanLearning, readPlanLearning, planAdviceFor, planLearningMode } fr
 import { agentStatuses, agentCatalog, strategyAgentsMode, suspendedAgents, suspendedPatterns, syncAgentBreaker, DEFAULT_AGENT } from "./strategy-agents.mjs";
 import { agentPolicyMode, agentPolicyStep, readAgentPolicy, policyView, policyStatuses, withAgentPolicy } from "./agent-policy.mjs";
 import { runModelDataset, readModelDataset, readModelDatasetSummary, loadLabeledRows } from "./model-dataset.mjs";
-import { runModelBaseline, readBaseline, baselineStatus, prospectiveRecord } from "./model-baseline.mjs";
+import { runModelBaseline, readBaseline, baselineStatus, prospectiveRecord, modelBaselineRegularizedMode } from "./model-baseline.mjs";
 import { readGbm, gbmStatus, readGbmPromotion } from "./model-gbm.mjs";
 import { runDecisionEngine, runPendingDecision, decisionEngineEnabled, readLatestDecision, readDecisions, tradingMode, setTradingMode } from "./decision-engine.mjs";
 import { decisionPartsOf } from "./composite-witness.mjs";
@@ -2848,6 +2848,10 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
         status: "ok",
         version: RISK_KERNEL_VERSION,
         generated_at: new Date().toISOString(),
+        active_switches: {
+          debias_quorum_mode: debiasQuorumMode(env),
+          model_baseline_regularized: modelBaselineRegularizedMode(env)
+        },
         calibration_health: {
           mode: (calView as Record<string, any> | null)?.mode ?? "record",
           active_model: modelId,
