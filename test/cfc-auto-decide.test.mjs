@@ -17,6 +17,8 @@ async function setup(over = {}) {
   return env;
 }
 const enqueue = async () => {};
+// The seats are picked by their display names (standard terms since MN1, 2026-12-15: trade_management is "Confluence &
+// Setup Readiness", interstellar_eyes "Camarilla Levels").
 // Seats (five since the Projection Agent left the rooms, 2026-12-14): the Risk Manager opposes, the rest support (4 of 5), unless `oppose` names more. The moderator's options come
 // from `options`.
 function model({ options, oppose = ["Risk"], silent = [] } = {}) {
@@ -143,12 +145,12 @@ test("AD-4 auto: a knob goes to its shadow test at once; too little support is n
   assert.match(JSON.parse((await proposalOf(env, n.session_id)).decision_json).rationale, /^no_change: 3 of 5 seats support \(needs 4\)/);
   // Five seats (since 2026-12-14): 3 speaking is a quorum (owner: "Turunkan ke 3 dari 5"); with the Risk Manager against,
   // 2 of 3 support is too little (all three are needed), so the council's answer is no_change.
-  const t = await runToSynthesis(env, { options: TASK, silent: ["Trade", "Interstellar"] });
+  const t = await runToSynthesis(env, { options: TASK, silent: ["Confluence & Setup", "Camarilla"] });
   assert.deepEqual([t.syn.status, t.syn.pick, t.syn.decided_by], ["decided", "no_change", "council"]);
   assert.match(JSON.parse((await proposalOf(env, t.session_id)).decision_json).rationale, /^no_change: 2 of 3 seats support \(needs 3\)/);
   // A six-seat session keeps its own rule (4): only 3 of the 6 speak, so there is no quorum and no auto-decision; the
   // session waits for the owner and says why.
-  const q = await runToSynthesis(env, { options: TASK, silent: ["Trade", "Interstellar", "News"], seats: ["risk", "technical", "m15", "trade_management", "interstellar_eyes", "news"] });
+  const q = await runToSynthesis(env, { options: TASK, silent: ["Confluence & Setup", "Camarilla", "News"], seats: ["risk", "technical", "m15", "trade_management", "interstellar_eyes", "news"] });
   assert.deepEqual([q.syn.status, q.syn.pick, q.syn.quorum, q.syn.spoke], ["awaiting_owner", null, false, 3]);
   const qs = await readSession(env, q.session_id);
   assert.deepEqual([qs.state, qs.reason], ["awaiting_owner", "no quorum (3 of 6 spoke)"]);

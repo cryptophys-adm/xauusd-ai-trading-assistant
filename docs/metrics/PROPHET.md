@@ -42,9 +42,9 @@ Current names come from `man:39-41` and `man:57-58`.
 |---|---|---|---|---|
 | `r37_funnel` | R37 Funnel | structure | **Signal Confirmation Gate** | It reports the staged confirmation of the R38 V2 gate: oscillator cross, breakout candle, divergence state, relative volume. "R37" is a stale revision tag: the Pine table title is `"R37 FUNNEL"` inside the R38 file (`R38:507`). Dismantled since 2026-11-11 (`man:39`), but its fields still feed the `prophet` reading. |
 | `prophet` | Prophet | structure | **Momentum & Divergence (Composite Stochastic)** | Its content is a volume-weighted multi-period stochastic oscillator, divergences of that oscillator, and four regime statistics (z-score, Hurst, ER, RVOL). No forecast is computed; the Pine source itself labels its projection "not a price forecast" (`R38:38`). |
-| `trade_management` | Trade Management | execution | **Confluence & Entry Readiness** | Fields are the direction agreement of the oscillator and GMI, the confluence gate, and zone-based limit-entry readiness. Nothing manages an open position: Pine's position rows depend on a manual input (`R38:43-44`) that is not ported. |
+| `trade_management` | Trade Management | execution | **Confluence & Setup Readiness** | Fields are the direction agreement of the oscillator and GMI, the confluence gate, and zone-based limit-entry readiness. Nothing manages an open position: Pine's position rows depend on a manual input (`R38:43-44`) that is not ported. |
 | `supertrend` | Supertrend | trend | **Supertrend (ATR 10, x3)** (keep) | Already the standard name; adding the parameters makes it unambiguous. |
-| `order_blocks` | Order Blocks | order flow | **Supply/Demand Zones (Volume-Pivot)** | The zones are half of the candle at a 5/5 volume pivot, "LuxAlgo-derived" (`R38:64`), not ICT order blocks. The repo has a second, different order-block definition in its SMC view (`docs/SSOT.md:1554-1574`), so a distinct name avoids a collision. The family "order flow" is also misleading: no order-flow data is used for the Prophet zones. |
+| `order_blocks` | Order Blocks | order flow | **Volume-Pivot Zones** | The zones are half of the candle at a 5/5 volume pivot, "LuxAlgo-derived" (`R38:64`), not ICT order blocks. The repo has a second, different order-block definition in its SMC view (`docs/SSOT.md:1554-1574`), so a distinct name avoids a collision. The family "order flow" is also misleading: no order-flow data is used for the Prophet zones. |
 
 ## 2. Shared building blocks (exact formulas)
 
@@ -462,7 +462,7 @@ See section 3.2. Set at `snap:178`; reading `read:171`.
    - reward-to-risk `>= 2.0` (`tm_rr_min`, `R38:81`), with: reference = zone top (basis "EDGE", `R38:82`); stop = zone bottom `- 0.5 * ATR14` (`R38:80`); risk = reference - stop; reward = target - reference.
    Sell is the mirror.
 4. Boolean. Reading (`read:174`).
-5. Standard: **limit-entry criteria met** (zone score, opposing-zone target, R:R >= 2, no context conflict). Display: "Zone limit-entry ready (long / short)".
+5. Standard: **limit-entry criteria met** (zone score, opposing-zone target, R:R >= 2, no context conflict). Display: "Zone setup ready" (owner 2026-12-15: no label with a word the public page refuses, `docs/METRIC_NAMING.md` decision 7).
 6. Mild. It does not require `buy_confirmed`: the oscillator gate and the zone gate are independent. Port gap: see section 7 (target latch).
 
 ### 3.4 `order_blocks`
@@ -574,7 +574,7 @@ Proposed display name for the group: "Supertrend (ATR 10, x3)".
 | `buy_price_confirm` / `sell_price_confirm` | r37_funnel | `C > O and C > H[1]` / mirror, any bar | Close beyond prior bar's high / low | yes (not gated) |
 | `buy_structure_confirm` / `sell_structure_confirm` | r37_funnel | divergence or breakout state with an event in the last 6 bars | Fresh divergence state | yes ("structure") |
 | `buy_volume_pass` / `sell_volume_pass` | r37_funnel | RVOL(20) >= 0.85 or no volume data; same for both sides | Minimum RVOL filter | yes |
-| `buy_confirmed` / `sell_confirmed` | r37_funnel, prophet | first bar in a 3-bar window with breakout candle + divergence state + RVOL | Confirmed entry signal (event) | no |
+| `buy_confirmed` / `sell_confirmed` | r37_funnel, prophet | first bar in a 3-bar window with breakout candle + divergence state + RVOL | Confirmed signal (event) | no |
 | `buy_high_quality` / `sell_high_quality` | r37_funnel, prophet | confirmed + RVOL >= 1.0 + window z beyond 0.618 | Confirmed + volume and depth filter | yes |
 | `gate_status` | r37_funnel, prophet | JS-side state of the confirmation window | Signal window state | mild |
 | `d_enc` | prophet | divergence state machine code (0, +-1, +-3) | Divergence state | yes (sign) |
@@ -593,10 +593,10 @@ Proposed display name for the group: "Supertrend (ATR 10, x3)".
 | `gate` | trade_management | confluence gate code -2..2 | Confluence gate | no |
 | `ob_filter_status` / `filter_status` | trade_management, order_blocks | best eligible zone scored >= 55, or the reason it is not | Zone filter | mild |
 | `active_bull_ob` / `active_bear_ob`, `active_bull` / `active_bear` | trade_management, order_blocks | live zones per side (max 30, age <= 120 bars) | Active demand / supply zones | mild |
-| `buy_trade_ready` / `sell_trade_ready` | trade_management | alignment + no context conflict + zone score + target + R:R >= 2 | Zone limit-entry ready | mild |
+| `buy_trade_ready` / `sell_trade_ready` | trade_management | alignment + no context conflict + zone score + target + R:R >= 2 | Zone setup ready | mild |
 | `bull_top` / `bull_bottom` | order_blocks | bounds of the top-scored eligible bullish zone (only at intensity +3) | Demand zone (best-ranked) | yes ("order block") |
 | `bear_top` / `bear_bottom` | order_blocks | same for bearish (only at intensity -3) | Supply zone (best-ranked) | yes |
-| `bull_target` / `bear_target` | order_blocks | edge of the top-scored opposing zone beyond price | Long / short target (opposing zone edge) | yes |
+| `bull_target` / `bear_target` | order_blocks | edge of the top-scored opposing zone beyond price | Opposing zone edge (long / short) | yes |
 | `in_bull_order_block` / `in_bear_order_block` | order_blocks | bar range overlaps a live GMI zone | Touching demand / supply zone | mild |
 | `in_bull_mitigation` / `in_bear_mitigation` | order_blocks | bar touches a broken high-volume candle band with flipped role | At flipped high-volume zone | yes |
 | `direction`, `line`, `flipped`, `bars_since_flip`, `distance_atr`, `factor`, `atr_period` | supertrend | standard Supertrend, hl2, ATR 10, x3 | Supertrend (ATR 10, x3) | no |

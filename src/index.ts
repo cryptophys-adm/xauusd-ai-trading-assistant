@@ -301,6 +301,7 @@ import { liveRoomEnabled, isFifteenMinuteClose, buildLiveRoomTask, listThreads, 
 import { warRoomEnabled, runWarRoomBar, runMissedWarRoom, MISSED_ROOM_CRON, earlySweepDecides, readWarRoom, readTldr, agentName } from "./war-room.mjs";
 import { reputationOf, familyOf, REPUTATION_VERSION, REPUTATION_PRIOR, WEIGHT_RANGE } from "./reputation.mjs";
 import { indicatorAgents } from "./indicator-registry.mjs";
+import { wikiMetrics } from "./metric-glossary.mjs";
 import { scoreRecentStatements, detectRecentStuckStates, scorecards, listStuckStates, outcomeSummary, ENGINE_SUBJECT, SCORING, SCORING_VERSION } from "./outcome-scoring.mjs";
 import { scoreRecentStatementsV4, scorecardsV4Payload } from "./outcome-scoring-v4.mjs";
 import { publishPlatformReports, platformStatus } from "./platform-reports.mjs";
@@ -2960,6 +2961,12 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
       console.error("indicator_agents_failed", error instanceof Error ? error.message : String(error));
       return dashboardJson({ status: "error" }, 500);
     }
+  }
+  if (url.pathname === "/api/wiki/metrics") {
+    // MN1 (owner 2026-12-15): the Nexus Wiki's "Agents & Metrics" page, generated from the manifests and the metric
+    // glossary (src/metric-glossary.mjs). Static and read-only: names, labels and formulas in words; no price, account
+    // or decision data.
+    return dashboardJson({ status: "ok", ...wikiMetrics() });
   }
   if (url.pathname === "/api/shadow-versions") {
     try {
