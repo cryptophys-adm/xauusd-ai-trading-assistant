@@ -20,9 +20,10 @@ const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
  * notional exposure, and equity-at-risk. Any position missing a valid directional stop loss
  * receives `unprotected: true` (`severity: "critical"`) and an advisory 2*ATR failsafe SL.
  */
-export function auditOpenExposure(positions, { equity = 0, atr1h = 15, contractSize = 100 } = {}) {
+export function auditOpenExposure(positions, { equity = 0, atr1h = null, contractSize = 100 } = {}) {
   const list = Array.isArray(positions) ? positions : [];
-  const atr = isNum(atr1h) && atr1h > 0 ? atr1h : 15;
+  // No assumed ATR: without a real 1H ATR there is no advisory failsafe stop (null).
+  const atr = isNum(atr1h) && atr1h > 0 ? atr1h : null;
   const cSize = isNum(contractSize) && contractSize > 0 ? contractSize : 100;
   const eq = isNum(equity) && equity > 0 ? equity : 0;
 
@@ -65,7 +66,7 @@ export function auditOpenExposure(positions, { equity = 0, atr1h = 15, contractS
     }
 
     const failsafeBase = isNum(entry) && entry > 0 ? entry : refPx;
-    const failsafeSl = dir !== 0 && failsafeBase > 0 ? r2(failsafeBase - dir * 2 * atr) : null;
+    const failsafeSl = dir !== 0 && failsafeBase > 0 && atr != null ? r2(failsafeBase - dir * 2 * atr) : null;
 
     return {
       ticket: p?.ticket ?? p?.id ?? null,
@@ -102,20 +103,22 @@ export function auditOpenExposure(positions, { equity = 0, atr1h = 15, contractS
 
 /**
  * Pure: Cornish-Fisher Value-at-Risk and analytical tail Expected Shortfall (CVaR)
- * for a given net gold lot exposure over `horizonHours`.
+ * for a given net gold lot exposure over `horizonHours`. Nothing is assumed for a missing input: without a 1H ATR the
+ * result is null; without a price the notional is null; without an equity the percentages are null.
  */
 export function computeVarCvar({
   netLots = 0,
-  price = 3650,
-  equity = 1000,
-  atr1h = 15,
+  price = null,
+  equity = null,
+  atr1h = null,
   contractSize = 100,
   horizonHours = 24,
   skew = -0.35,
   excessKurtosis = 2.5
 } = {}) {
   const absLots = Math.abs(Number(netLots) || 0);
-  const atr = isNum(atr1h) && atr1h > 0 ? atr1h : 15;
+  if (!(isNum(atr1h) && atr1h > 0)) return null;
+  const atr = atr1h;
   const cSize = isNum(contractSize) && contractSize > 0 ? contractSize : 100;
   const h = isNum(horizonHours) && horizonHours > 0 ? horizonHours : 24;
   const eq = isNum(equity) && equity > 0 ? equity : 0;
@@ -149,7 +152,7 @@ export function computeVarCvar({
   return {
     horizon_hours: h,
     net_lots: r4(Number(netLots) || 0),
-    notional_usd: r2(absLots * cSize * (isNum(price) && price > 0 ? price : 0)),
+    notional_usd: isNum(price) && price > 0 ? r2(absLots * cSize * price) : null,
     sigma_horizon_usd: r2(sigmaHorizonUsd),
     var_95_usd: r2(var95Usd),
     var_95_pct: eq > 0 ? r2((var95Usd / eq) * 100) : null,
@@ -163,30 +166,32 @@ export function computeVarCvar({
 }
 
 /**
- * Pure: Quarter-Kelly + Volatility-Targeting + Progressive Drawdown Circuit Breaker.
+ * Pure: Quarter-Kelly + Volatility-Targeting + Progressive Drawdown Circuit Breaker. Nothing is assumed for a missing
+ * input: without a win probability or a payoff the result is null; without both ATRs there is no volatility scaling
+ * (vol_scale null, the Kelly and drawdown terms alone).
  */
 export function computeRiskThrottle({
-  calibratedProb = 0.40,
-  payoffR = 1.5,
+  calibratedProb = null,
+  payoffR = null,
   currentDrawdownPct = 0,
   maxDrawdownPct = 10,
-  currentAtr = 15,
-  baselineAtr = 15,
+  currentAtr = null,
+  baselineAtr = null,
   baseRiskPct = 1.0
 } = {}) {
-  const p = clamp(isNum(calibratedProb) ? calibratedProb : 0.40, 0.01, 0.99);
-  const b = isNum(payoffR) && payoffR > 0 ? payoffR : 1.5;
+  if (!isNum(calibratedProb) || !(isNum(payoffR) && payoffR > 0)) return null;
+  const p = clamp(calibratedProb, 0.01, 0.99);
+  const b = payoffR;
   const dd = Math.max(0, Number(currentDrawdownPct) || 0);
   const maxDd = isNum(maxDrawdownPct) && maxDrawdownPct > 0 ? maxDrawdownPct : 10;
-  const cAtr = isNum(currentAtr) && currentAtr > 0 ? currentAtr : 15;
-  const bAtr = isNum(baselineAtr) && baselineAtr > 0 ? baselineAtr : cAtr;
+  const volKnown = isNum(currentAtr) && currentAtr > 0 && isNum(baselineAtr) && baselineAtr > 0;
   const base = isNum(baseRiskPct) && baseRiskPct > 0 ? baseRiskPct : 1.0;
 
   const kellyFull = (p * b - (1 - p)) / b;
   const kellyQuarter = Math.max(0, 0.25 * kellyFull) * 100; // in %
   const kellyCapped = Math.min(base, kellyQuarter);
 
-  const volScale = clamp(bAtr / cAtr, 0.5, 1.25);
+  const volScale = volKnown ? clamp(baselineAtr / currentAtr, 0.5, 1.25) : 1;
 
   const ddRatio = dd / maxDd;
   let ddThrottle = 1.0;
@@ -217,7 +222,7 @@ export function computeRiskThrottle({
     multiplier: r4(multiplier),
     kelly_full: r4(kellyFull),
     kelly_quarter_pct: r4(kellyQuarter),
-    vol_scale: r4(volScale),
+    vol_scale: volKnown ? r4(volScale) : null,
     dd_throttle: r4(ddThrottle),
     state,
     reason

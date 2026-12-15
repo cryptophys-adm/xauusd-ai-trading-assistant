@@ -7,11 +7,14 @@
 // Modes (DEBIAS_QUORUM_MODE):
 //   off     no debiasing or stamp added (byte-for-byte compatible with legacy decisions)
 //   record  computes debiased weights, N_eff, bias flags, and stamps decision.debias_audit
-//           without altering the live quorum
-//   on      applies debiased weights to quorum evaluation AND stamps decision.debias_audit
+//           without altering the live quorum, the council's prompt or its evidence
+//   on      applies debiased weights to quorum evaluation AND stamps decision.debias_audit; the council's prompt gains
+//           the anti-bias sentence and, with a calibration fit, context.calibration_anchor
 
 export const DEBIAS_QUORUM_VERSION = "debias-quorum.v1";
 export const DEBIAS_QUORUM_MODES = Object.freeze(["off", "record", "on"]);
+/** The MS2 rule-version token while the mode is "on" (src/mode-shadow.mjs ruleVersionOf): "on" changes the quorum. */
+export const DEBIAS_QUORUM_RULE_TOKEN = "debias_quorum@1";
 
 const DEFAULT_LEAN_THRESHOLD = 0.15;
 const isNum = (x) => typeof x === "number" && Number.isFinite(x);

@@ -241,10 +241,10 @@ export function predict(model, features) {
   let z = model.bias;
   for (let j = 0; j < x.length; j++) z += model.weights[j] * x[j];
   const raw = sigmoid(z);
-  const p = num(model.shrink_alpha) && num(model.base_rate)
-    ? model.base_rate + model.shrink_alpha * (raw - model.base_rate)
-    : raw;
-  return r4(Math.min(0.99, Math.max(0.01, p)));
+  // A plain model's probability as before #1036 (no clamp: MODEL_BASELINE_REGULARIZED off is byte for byte). Only a
+  // regularized model (it carries shrink_alpha) is shrunk toward its base rate and clamped to 0.01..0.99.
+  if (!(num(model.shrink_alpha) && num(model.base_rate))) return r4(raw);
+  return r4(Math.min(0.99, Math.max(0.01, model.base_rate + model.shrink_alpha * (raw - model.base_rate))));
 }
 
 /** Pure: the area under the ROC curve (ties count half), or null without both classes. */
