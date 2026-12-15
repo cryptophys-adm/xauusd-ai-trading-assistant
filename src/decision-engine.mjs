@@ -1418,22 +1418,25 @@ function fallbackText({ stance, quorum, strategy, overruled, reason }) {
 /** Reads every witness and the context. Never throws for a missing source. */
 export async function loadDecisionInputs(env, { now = Date.now() } = {}) {
   const safe = async (fn, fb = null) => { try { return await fn(); } catch { return fb; } };
+  // Start independent D1/KV reads concurrently with loadStrategyInputs; preserve consecutive loadStrategyInputs->buildStrategy contract line.
+  const macroP = safe(() => readMacroRoom(env.DB, { now }));
+  const correlationsP = safe(() => readCorrelations(env, { now }));
+  const regimeP = safe(async () => regimeAtClose(await loadRegimeMap(env, "60"), now));
+  const calP = safe(async () => {
+    const [g, intel] = await Promise.all([gateCalendar(env, { now }), calendarIntel(env, { now })]);
+    return { events: g.events, intel };
+  });
+  const analyticsP = safe(async () => collectNexusAnalytics(env, { now, days: 30, regime: await regimeP }));
   // AL_INTEGRATION levels: loadStrategyInputs reads the Algo Labs snapshot at or before the 15m close at `now` (the run's
   // own close: every other input is read as of `now` too).
   const inputs = await loadStrategyInputs(env, { now });
   const strategy = await safe(async () => buildStrategy(inputs));
-  const macro = await safe(() => readMacroRoom(env.DB, { now }));
+  const [macro, correlations, regime, cal, analytics] = await Promise.all([macroP, correlationsP, regimeP, calP, analyticsP]);
   const { D1: d1, H4: h4, H1: h1, M15: m15 } = inputs.rooms;
   const global = buildGlobalConclusion({ d1, h4, h1, m15, news: inputs.news, macro, h1Decision: inputs.h1Chain, strategy, now });
-  const correlations = await safe(() => readCorrelations(env, { now }));
-  const regime = await safe(async () => regimeAtClose(await loadRegimeMap(env, "60"), now));
-  // The Calendar Agent with the released values, surprises and learned horizons (owner 2026-11-10).
-  // The gate's calendar: the MQL5 fallback while the ForexFactory copy does not cover the week (owner 2026-12-02).
-  const cal = await safe(async () => ({ events: (await gateCalendar(env, { now })).events, intel: await calendarIntel(env, { now }) }));
   const calendar = await safe(async () => calendarOutlook(cal.events, now, { intel: cal.intel }));
   // SW2: the Macro card's calendar part reads every impact (CALENDAR_PART_IMPACTS); the gate and the council's calendar stay High.
   const calendar_all = await safe(async () => calendarOutlook(cal.events, now, { intel: cal.intel, impacts: CALENDAR_PART_IMPACTS }));
-  const analytics = await safe(async () => collectNexusAnalytics(env, { now, days: 30 }));
   return { inputs, strategy, macro, global, correlations, regime, calendar, calendar_all, analytics };
 }
 

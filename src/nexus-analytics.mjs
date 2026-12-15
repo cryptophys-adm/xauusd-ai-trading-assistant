@@ -203,7 +203,7 @@ export function deriveQuorumWeightingInput({ disparity, scorecards, shadow, regi
 /**
  * Assembles the full Nexus Analytics Digest. Never throws; returns safe defaults on missing data.
  */
-export async function collectNexusAnalytics(env, { now = Date.now(), days = 30 } = {}) {
+export async function collectNexusAnalytics(env, { now = Date.now(), days = 30, regime: preloadedRegime = undefined } = {}) {
   let bridge = null;
   let intents = [];
   let cards = [];
@@ -211,30 +211,21 @@ export async function collectNexusAnalytics(env, { now = Date.now(), days = 30 }
   let compliance = null;
   let shadow = null;
   let knowledge = null;
-  let regime = "normal";
+  let regime = preloadedRegime !== undefined ? (preloadedRegime ?? "normal") : "normal";
 
   if (env?.DB) {
-    try {
-      const bRow = await env.DB.prepare("SELECT state FROM omega_bridge WHERE id = 1").first();
-      if (bRow?.state) bridge = JSON.parse(bRow.state);
-    } catch {}
-
-    try {
-      const iRows = await env.DB.prepare("SELECT payload, result, created_ms, updated_ms FROM omega_intents ORDER BY created_ms DESC LIMIT 50").all();
-      intents = iRows?.results || [];
-    } catch {}
-
-    try { cards = await scorecards(env.DB, { days, now, snapshot: true }); } catch {}
-    try { stuck = await listStuckStates(env.DB, { limit: 20 }); } catch {}
-    try { compliance = await readCompliance(env, { days: 7, now }); } catch {}
-    try { shadow = await readShadowVersions(env, { days, candidates: await shadowCandidates(env) }); } catch {}
-    try { knowledge = await readShadowKnowledge(env); } catch {}
-
-    try {
-      // The 1h regime, as the decision engine loads it (loadRegimeMap reads env.SIGNAL_CACHE by timeframe).
-      const regMap = await loadRegimeMap(env, "60");
-      regime = regimeAtClose(regMap, now) ?? "normal";
-    } catch {}
+    [bridge, intents, cards, stuck, compliance, shadow, knowledge, regime] = await Promise.all([
+      env.DB.prepare("SELECT state FROM omega_bridge WHERE id = 1").first().then((r) => (r?.state ? JSON.parse(r.state) : null)).catch(() => null),
+      env.DB.prepare("SELECT payload, result, created_ms, updated_ms FROM omega_intents ORDER BY created_ms DESC LIMIT 50").all().then((r) => r?.results || []).catch(() => []),
+      scorecards(env.DB, { days, now, snapshot: true }).catch(() => []),
+      listStuckStates(env.DB, { limit: 20 }).catch(() => []),
+      readCompliance(env, { days: 7, now }).catch(() => null),
+      shadowCandidates(env).then((candidates) => readShadowVersions(env, { days, candidates })).catch(() => null),
+      readShadowKnowledge(env).catch(() => null),
+      preloadedRegime !== undefined
+        ? Promise.resolve(preloadedRegime ?? "normal")
+        : loadRegimeMap(env, "60").then((regMap) => regimeAtClose(regMap, now) ?? "normal").catch(() => "normal")
+    ]);
   }
 
   const disparityMetrics = computeDisparityMetrics({ bridge, intents });

@@ -597,9 +597,9 @@ function m15Confirmations(desk15) {
  * The room as Nexus reads it (`GET /api/war-room/latest`), to the push hub (ADR-0015 phase 1): at each step of
  * a run (brief, openings, discussion, conclusion), so an open page follows it without polling. Never throws.
  */
-export async function publishWarRoom(env) {
+export async function publishWarRoom(env, { reputation = null } = {}) {
   try {
-    const room = await readWarRoom(env.DB, { metrics: true });
+    const room = await readWarRoom(env.DB, { metrics: true, reputation });
     if (!room) return { status: "no_room" };
     return await publishSnapshot(env, "war-room", { status: "ok", enabled: warRoomEnabled(env), room });
   } catch (e) {
@@ -607,7 +607,7 @@ export async function publishWarRoom(env) {
   }
 }
 
-export async function runWarRoomBar(env, task, { clock = () => Date.now() } = {}) {
+export async function runWarRoomBar(env, task, { clock = () => Date.now(), deferFinalPublish = false } = {}) {
   if (!warRoomEnabled(env)) return { status: "disabled", calls: 0 };
   const db = env.DB;
   await ensureThreadSchema(db);
@@ -798,11 +798,17 @@ export async function runWarRoomBar(env, task, { clock = () => Date.now() } = {}
     toBody: (o) => ({ body: { summary: clip(o.summary, 400), bias: o.bias, reasons: o.reasons.slice(0, 3).map(r => clip(r, 200)), dissent: [...new Set(o.dissent)], metrics: o.metrics, majority, majority_bias: roomBias, crowd }, refs: [] })
   };
   const [, concluded] = await Promise.all([
-    publishWarRoom(env).catch(() => null),
+    publishWarRoom(env, { reputation: w15.reputation }).catch(() => null),
     conclude(base("conclusion", "moderator"), concludeOpts)
   ]);
-  await publishWarRoom(env);
+  if (!deferFinalPublish) await publishWarRoom(env, { reputation: w15.reputation });
   const result = { status: "complete", calls, openings: answered.length, rebuttals: debate.length };
+  if (deferFinalPublish) {
+    Object.defineProperty(result, "final_publish", {
+      enumerable: false,
+      value: () => publishWarRoom(env, { reputation: w15.reputation })
+    });
+  }
   // Shadow jobs, handed back to the caller to run after the decision, so they never delay it. Not enumerable.
   const jobs = [];
   // Aether A7 on the 15m chart (owner 2026-11-13, "1-3"): the shadow calls of the learned notes under test.
@@ -877,7 +883,7 @@ export async function runMissedWarRoom(env, { now = Date.now(), clock = () => Da
  * `metrics` (A3) is accepted for its callers and ignored since the metric shadow arm's removal (2026-12-14). `rows`: the run's
  * message rows, already read (the decision cards rebuild them from the run document); otherwise they are read here.
  */
-export async function readWarRoom(db, { barTime = null, metrics = false, rows: docRows = null } = {}) {
+export async function readWarRoom(db, { barTime = null, metrics = false, rows: docRows = null, reputation = null, includeReputation = true } = {}) {
   await ensureThreadSchema(db);
   const run = barTime
     ? new Date(Date.parse(barTime)).toISOString()
@@ -906,12 +912,13 @@ export async function readWarRoom(db, { barTime = null, metrics = false, rows: d
   const conclusion = c ? { status: c.status, stance: c.stance, bias: c.bias ?? null, majority_bias: c.majority_bias ?? null, confidence: c.confidence, summary: c.summary ?? null, reasons: c.reasons ?? [], dissent: (c.dissent || []).map(id => ({ id, name: agentName(id) })), majority: c.majority ?? null, h1_decision: c.h1_decision ?? null, ts: c.ts, model: c.model ?? null, fallback_used: c.fallback_used === true, ...(c.status !== "ok" ? { errors: c.errors ?? [], primary_error: c.primary_error ?? null, raw: String(c.insight ?? "").slice(0, 300) } : {}), ev_ref: refOf(c) } : null;
   const started = brief?.ts ?? rows[0].ts;
   // P7 (RFC §7): each agent's 30-day track record on the 15m chart, and the room's crowd line.
-  const rep = await agentReputation(db, "15");
+  const needRep = includeReputation || (!c?.crowd && openings.some(o => o.status === "ok"));
+  const rep = reputation ?? (needRep ? await agentReputation(db, "15") : null);
   const ids = [...new Set([...(brief?.roster || openings.map(o => o.id)), "moderator"])];
   return {
     bar_time: run,
-    reputation: roomReputation(ids, rep),
-    crowd: c?.crowd ?? (openings.some(o => o.status === "ok") ? buildCrowdLine(finalEntries(openings, debate), rep) : null),
+    reputation: rep ? roomReputation(ids, rep) : {},
+    crowd: c?.crowd ?? (openings.some(o => o.status === "ok") ? buildCrowdLine(finalEntries(openings, debate), rep || {}) : null),
     phase: c?.status === "ok" ? "closed" : debate.length ? "debate" : "opening",
     started_at: started,
     debate_window_seconds: WAR_ROOM_DEBATE_MS / 1000,
