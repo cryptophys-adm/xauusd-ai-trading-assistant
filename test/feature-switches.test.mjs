@@ -587,6 +587,22 @@ test("FS-9 an ERA_SWITCH change starts the era exactly as the Omega settings pag
 
 // ------------------------------------------------------------------ AGENT_VETO_RULE: one store
 
+test("MN2-2 no switch label or description says witness, lean or quorum in prose: only stored keys, a study path and the Algo Labs surface token keep the words", () => {
+  // What stays is not prose: decision.* evidence keys, the study's directory, and `witness` as an AL_INTEGRATION surface name.
+  const KEPT = [/decision\.(mss_witness|quorum_discount|al_witness)\b/g, /scripts\/studies\/mss-witness\b/g];
+  const SURFACE = /\bwitness(?= \(stage C|, public and filter)/g;
+  const WORDS = /\b(witness(es)?|leans?|leaning|quorum)\b/i;
+  for (const e of FEATURE_SWITCHES) {
+    assert.doesNotMatch(e.label, WORDS, `${e.key} label: ${e.label}`);
+    let text = KEPT.reduce((t, re) => t.replace(re, ""), e.description);
+    if (e.key === "AL_INTEGRATION") { assert.equal((text.match(SURFACE) || []).length, 2, "the surface token, twice"); text = text.replace(SURFACE, ""); }
+    assert.doesNotMatch(text, WORDS, `${e.key} description`);
+  }
+  for (const g of FEATURE_SWITCH_GROUPS) assert.doesNotMatch(g.label, WORDS, g.id);
+  assert.equal(FEATURE_SWITCHES.find((e) => e.key === "MSS_WITNESS_MODE").label, "MSS signal source (market structure)");
+  assert.equal(FEATURE_SWITCHES.find((e) => e.key === "QUORUM_DISCOUNT_MODE").label, "Source weight discounts (compliance, stuck states)");
+});
+
 test("FS-10 AGENT_VETO_RULE: SV1b's owner force moves into FS1 once (idempotent, one log line); the order owner force > auto-revert > env is pinned", async () => {
   resetFeatureSwitchMemoForTests();
   const store = kv(), db = omegaDb();

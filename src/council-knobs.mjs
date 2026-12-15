@@ -19,9 +19,9 @@ export const KNOB_REGISTRY = Object.freeze([
   knob("decision.min_confidence", "Minimum council confidence to act", MIN_CONFIDENCE, 0.3, 0.6, 0.05, "share", "Decision Engine: the council's confidence floor"),
   knob("decision.min_rrr.intraday", "Minimum reward to risk, intraday mode", MODE_THRESHOLDS.intraday.min_rrr, 1, 2.5, 0.1, "R", "Decision Engine reward guardrail in intraday mode"),
   knob("decision.min_rrr.swing", "Minimum reward to risk, swing mode", MODE_THRESHOLDS.swing.min_rrr, 1.5, 3, 0.1, "R", "Decision Engine reward guardrail in swing mode"),
-  knob("decision.quorum_min.scalp", "Witness quorum needed, scalp mode", MODE_THRESHOLDS.scalp.quorum_min, 0.45, 0.65, 0.05, "share", "Decision Engine quorum guardrail in scalp mode"),
-  knob("decision.quorum_min.intraday", "Witness quorum needed, intraday mode", MODE_THRESHOLDS.intraday.quorum_min, 0.45, 0.7, 0.05, "share", "Decision Engine quorum guardrail in intraday mode"),
-  knob("decision.quorum_min.swing", "Witness quorum needed, swing mode", MODE_THRESHOLDS.swing.quorum_min, 0.45, 0.7, 0.05, "share", "Decision Engine quorum guardrail in swing mode")
+  knob("decision.quorum_min.scalp", "Vote share needed, scalp mode", MODE_THRESHOLDS.scalp.quorum_min, 0.45, 0.65, 0.05, "share", "Decision Engine quorum guardrail in scalp mode"),
+  knob("decision.quorum_min.intraday", "Vote share needed, intraday mode", MODE_THRESHOLDS.intraday.quorum_min, 0.45, 0.7, 0.05, "share", "Decision Engine quorum guardrail in intraday mode"),
+  knob("decision.quorum_min.swing", "Vote share needed, swing mode", MODE_THRESHOLDS.swing.quorum_min, 0.45, 0.7, 0.05, "share", "Decision Engine quorum guardrail in swing mode")
   // Phase 2 (2026-11-17): only knobs the shadow replay can test are listed; the strategy engine's and the agents' own
   // numbers (near_atr, max_risk_atr, ...) need code to make them tunable, so a council proposes them as a task.
 ]);
@@ -70,5 +70,14 @@ export function checkKnobValue(id, value, live = null) {
   return { ok: true, knob: k, value: r, from: now };
 }
 
+// MN2 (2026-12-15): a knob's `label` is what Nexus prints (the standard terms, docs/METRIC_NAMING.md). What the council's
+// moderator reads is model input, so it keeps the wording it had before the rename until the moderator-model evaluation
+// ends; a knob without an entry here reads its label.
+export const MODERATOR_WORDING = Object.freeze({
+  "decision.quorum_min.scalp": "Witness quorum needed, scalp mode",
+  "decision.quorum_min.intraday": "Witness quorum needed, intraday mode",
+  "decision.quorum_min.swing": "Witness quorum needed, swing mode"
+});
+
 /** The registry as the moderator sees it. */
-export const knobMenu = (live = null) => KNOB_REGISTRY.map((k) => ({ id: k.id, what: k.label, current: inForce(k, live), min: k.min, max: k.max, step: k.step, unit: k.unit }));
+export const knobMenu = (live = null) => KNOB_REGISTRY.map((k) => ({ id: k.id, what: MODERATOR_WORDING[k.id] ?? k.label, current: inForce(k, live), min: k.min, max: k.max, step: k.step, unit: k.unit }));
