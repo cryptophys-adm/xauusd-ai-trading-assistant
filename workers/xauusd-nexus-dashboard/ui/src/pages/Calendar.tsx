@@ -34,6 +34,32 @@ export function ActualSource({ v }: { v: any }) {
   );
 }
 
+/**
+ * The consensus of the coming events, always shown (owner 2026-12-15: "perbaiki agar lean consensus selalu muncul",
+ * "seperti sebelumnya"): GET /api/calendar's `outlook.consensus` (src/calendar-agent.mjs consensusView) gives the
+ * direction the forecasts state, whether or not the engine weighs it; the ⓘ says which. A body without it (an older
+ * worker) reads the weighed `consensus_lean`, as the badge did before.
+ */
+export function consensusReading(outlook: any): { dir: number; label: string; hint: string } {
+  const c = outlook?.consensus;
+  const dir = c && typeof c.direction === "number" ? Math.sign(c.direction) : Math.sign(Number(outlook?.consensus_lean) || 0);
+  const label = dir > 0 ? "consensus: gold up" : dir < 0 ? "consensus: gold down" : c?.state === "mixed" ? "consensus: mixed" : "no consensus lean";
+  const scope = c?.scope_hours ? `Forecast against the previous reading, high-impact USD events of the next ${c.scope_hours} hours.` : "Forecast against the previous reading, high-impact USD events of the next 24 hours.";
+  const weighed = typeof c?.weighed_lean === "number" ? c.weighed_lean : null;
+  const state = c?.state === "weighed" ? ` The Decision Engine weighs it at ${weighed! > 0 ? "+" : ""}${weighed} (the measured drift before releases of this kind).`
+    : c?.state === "not_weighed" ? " Shown as a rule: before past releases of this kind gold did not drift this way reliably, so the Decision Engine does not weigh it."
+    : c?.state === "contrarian" ? ` Before past releases of this kind gold drifted the other way, so the Decision Engine weighs it at ${weighed! > 0 ? "+" : ""}${weighed} (CALENDAR_CONTRARIAN).`
+    : c?.state === "mixed" ? " The events' forecasts point opposite ways and cancel out."
+    : c?.state === "none" ? " No coming event has a forecast that differs from its previous reading."
+    : "";
+  return { dir, label, hint: `${scope}${state}` };
+}
+
+function ConsensusBadge({ outlook }: { outlook: any }) {
+  const r = consensusReading(outlook);
+  return <span className="inline-flex items-center gap-1" data-consensus-state={outlook?.consensus?.state ?? "legacy"}><Badge tone={r.dir > 0 ? "bull" : r.dir < 0 ? "bear" : "plain"}>{r.label}</Badge><Hint text={r.hint} /></span>;
+}
+
 /** Backlog 11.1: the week's economic calendar (ForexFactory export) and the event-risk gate. */
 export default function Calendar() {
   const poll = usePoll(() => get("/api/calendar"), 300_000);
@@ -58,7 +84,10 @@ export function CalendarView({ v, poll, all = false, onAll = () => {}, now = Dat
       </Panel>
       {switches}
       {v?.outlook ? (
-        <Panel title="Calendar Agent" hint="Fixed rules per event kind; after release, the surprise vs forecast sets the gold effect. Horizon learned per kind. Context only." right={v.outlook.released?.length ? <Badge tone={v.outlook.surprise_lean > 0 ? "bull" : v.outlook.surprise_lean < 0 ? "bear" : "plain"}>{v.outlook.surprise_lean > 0 ? "surprise: gold up" : v.outlook.surprise_lean < 0 ? "surprise: gold down" : "in line"}</Badge> : <Badge tone={v.outlook.consensus_lean > 0 ? "bull" : v.outlook.consensus_lean < 0 ? "bear" : "plain"}>{v.outlook.consensus_lean > 0 ? "consensus: gold up" : v.outlook.consensus_lean < 0 ? "consensus: gold down" : "no consensus lean"}</Badge>}>
+        <Panel title="Calendar Agent" hint="Fixed rules per event kind; after release, the surprise vs forecast sets the gold effect. Horizon learned per kind. Context only." right={<span className="flex flex-wrap items-center justify-end gap-1.5">
+          {v.outlook.released?.length ? <Badge tone={v.outlook.surprise_lean > 0 ? "bull" : v.outlook.surprise_lean < 0 ? "bear" : "plain"}>{v.outlook.surprise_lean > 0 ? "surprise: gold up" : v.outlook.surprise_lean < 0 ? "surprise: gold down" : "in line"}</Badge> : null}
+          <ConsensusBadge outlook={v.outlook} />
+        </span>}>
           <p className="text-[12px] leading-relaxed text-slate-300">{v.outlook.summary}</p>
           {v.releases?.history ? <p className="mt-1 text-[11px] text-slate-500">History: {v.releases.history.with_actual} releases{v.releases.history.since ? ` since ${String(v.releases.history.since).slice(0, 10)}` : ""}</p> : null}
           {v.releases?.horizons && Object.keys(v.releases.horizons).length ? (
