@@ -149,10 +149,16 @@ separate decision from the rename.
 7. `macro_cycle` "both falling": flat also qualifies, and the 14-bar lookback is chart bars, so it changes with the room.
 8. `kinetic_spread_pct` reads "% of price"; the base is the lower band. `q_gravity_pct` tops out at 61.8.
 9. Funnel stage flags are raw per-bar tests, so "the price stage passes" can appear with no setup active.
-10. Port gaps: the target latch is not ported (order-block targets can differ from TradingView after a target hit); the
-    higher-timeframe Camarilla may use the bar that just closed where Pine uses the one before; HMA rounding in the slow line.
+10. Port gaps (the owner 2026-12-16 via the orchestrator: fix the first and the third, document the second):
+    - the target latch: Pine's bias target latch and its exclusion after a hit; status in `docs/metrics/PROPHET.md` §7 item 5;
+    - the higher-timeframe Camarilla bar: on a chart bar that closes together with a higher-timeframe bar, the snapshot uses
+      the bar that just closed where Pine still shows the one before; kept, documented with its measured frequency in
+      `docs/metrics/GMI.md` §1.1 ("Which higher-timeframe bar");
+    - the HMA rounding in the slow line: status in `docs/metrics/PROPHET.md` §7 item 1.
 
-Items 10 and the random-walk figures come from code reading and a synthetic simulation; none was tested against TradingView.
+The random-walk figures come from code reading and a synthetic simulation, not tested against TradingView. Of item 10, the
+HMA rounding was checked against TradingView (the orchestrator's probe, 2026-12-16); the latch and the Camarilla bar were
+measured on a replay of the gold corpus bars.
 
 ## 4. What a rename can and cannot touch
 
