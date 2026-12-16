@@ -111,3 +111,68 @@ test("scheduled fast-settle skips empty polls without rebuilding and settles imm
   assert.equal(contexts[0].candle_time, "2026-11-04T10:15:00.000Z");
   assert.ok(posts.some((p) => p.timeframe === "15" && p.candle_time === "2026-11-04T10:00:00.000Z"));
 });
+
+test("readSeries serves read-your-own-writes immediately when Cloudflare KV returns stale edge cache after applyMt5Fallback", async (t) => {
+  const closeSec = Math.floor(Date.parse("2026-11-04T10:15:00.000Z") / 1000);
+  t.mock.timers.enable({ apis: ["Date"], now: closeSec * 1000 + 2000 });
+
+  // Simulates Cloudflare KV's 60s edge cache: once a series key is read, subsequent get() calls keep returning
+  // the pre-write edge copy even though put() updated backing storage.
+  class StaleReadKV {
+    constructor() { this.backing = new Map(); this.edgeCache = new Map(); }
+    async get(key) {
+      if (this.edgeCache.has(key)) return this.edgeCache.get(key);
+      const val = this.backing.get(key) ?? null;
+      if (val !== null && key.startsWith("market-data:v2:series:")) this.edgeCache.set(key, val);
+      return val;
+    }
+    async put(key, value) { this.backing.set(key, value); }
+  }
+
+  const kv = new StaleReadKV();
+  await seedSeriesAt(kv, closeSec - 65);
+  await kv.put(`market-data:v2:local-published:OANDA:XAUUSD:5:${(closeSec - 600) * 1000}`, JSON.stringify({ status: "published" }));
+  await kv.put(`market-data:v2:local-published:OANDA:XAUUSD:15:${(closeSec - 1800) * 1000}`, JSON.stringify({ status: "published" }));
+
+  const contexts = [];
+  const posts = [];
+  const ai = {
+    async corpusBars(req) {
+      if (req?.prefer_feed) {
+        return {
+          status: "ok",
+          source: "broker_mt5",
+          feed: true,
+          bars: [
+            { t: (closeSec - 120) * 1000, o: 2300, h: 2301, l: 2299, c: 2300.5, v: 120 },
+            { t: (closeSec - 60) * 1000, o: 2300.5, h: 2301.2, l: 2300, c: 2300.8, v: 130 }
+          ]
+        };
+      }
+      return { status: "ok", source: "broker_mt5", feed: true, bars: [] };
+    },
+    async submit(body) { posts.push(body); return { status: 202, body: { status: "accepted" } }; },
+    async submitContext(body) { contexts.push(body); return { status: 202, body: { status: "accepted" } }; },
+    async submitHud() { return { status: 202, body: { status: "accepted" } }; }
+  };
+
+  const env = {
+    MARKET_DATA_INGEST_SECRET: "test-secret",
+    MARKET_DATA_CACHE: kv,
+    AI_WORKER: ai,
+    FEED_PRIMARY: "mt5",
+    FEED_FALLBACK_MODE: "auto",
+    M5_PARITY_PUBLISH: "true",
+    M15_PARITY_PUBLISH: "true",
+    HUD_SNAPSHOT_PUBLISH: "true",
+    FAST_SETTLE_15M_DELAY_MS: "0"
+  };
+
+  const pending = [];
+  await worker.scheduled({ cron: "* * * * *" }, env, { waitUntil: (p) => pending.push(p) });
+  await Promise.all(pending);
+
+  assert.equal(contexts.length, 1, "buildBundle must observe read-your-own-writes M5 close immediately despite stale KV edge cache");
+  assert.equal(contexts[0].candle_time, "2026-11-04T10:15:00.000Z");
+  assert.ok(posts.some((p) => p.timeframe === "15" && p.candle_time === "2026-11-04T10:00:00.000Z"));
+});

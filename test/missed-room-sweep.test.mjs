@@ -1,4 +1,4 @@
-// DPG-3 (src/war-room.mjs MISSED_ROOM_CRON): the missed-room sweep 5 minutes after each 15m close, ahead of the +10
+// DPG-3 (src/war-room.mjs MISSED_ROOM_CRON): the missed-room sweep 3 minutes after each 15m close, ahead of the +10
 // sweep. Timing only: the same runMissedWarRoom (idempotent per bar), and a decision only for a room the sweep ran.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -19,12 +19,12 @@ const minutes = (cron) => {
   return out;
 };
 
-test("DPG3-1 the cron: :05, :20, :35, :50, past the 4-minute guard, declared in wrangler, meeting no other cron", () => {
-  assert.equal(MISSED_ROOM_CRON, "5-59/15 * * * *");
-  assert.deepEqual([...minutes(MISSED_ROOM_CRON)], [5, 20, 35, 50]);
+test("DPG3-1 the cron: :03, :18, :33, :48, past the 2-minute guard, declared in wrangler, meeting no other cron", () => {
+  assert.equal(MISSED_ROOM_CRON, "3-59/15 * * * *");
+  assert.deepEqual([...minutes(MISSED_ROOM_CRON)], [3, 18, 33, 48]);
   for (const m of minutes(MISSED_ROOM_CRON)) assert.ok((m % 15) * 60_000 >= MISSED_ROOM_AFTER_MS, `${m}: at least MISSED_ROOM_AFTER_MS after its close`);
   const crons = JSON.parse(read("wrangler.jsonc").replace(/^\s*\/\/.*$/gm, "").match(/"crons":\s*(\[[^\]]*\])/)[1]);
-  assert.deepEqual(crons, ["6 * * * *", "10-59/15 * * * *", "5-59/15 * * * *", "2-59/5 * * * *"]);
+  assert.deepEqual(crons, ["6 * * * *", "10-59/15 * * * *", "3-59/15 * * * *", "2-59/5 * * * *"]);
   for (const other of [LEDGER_CRON, PARITY_SWEEP_CRON, "6 * * * *"]) {
     const both = [...minutes(MISSED_ROOM_CRON)].filter((m) => minutes(other).has(m));
     assert.deepEqual(both, [], `${other}: no shared minute`);
@@ -35,11 +35,11 @@ test("DPG3-2 idempotent: a room already started is left to its queue task; the s
   assert.equal(earlySweepDecides({ status: "ran" }), true);
   for (const status of ["already_started", "too_soon", "market_closed", "failed", "disabled", "unavailable"]) assert.equal(earlySweepDecides({ status }), false, status);
   assert.equal(earlySweepDecides(null), false);
-  // Before the 4-minute guard nothing is read; with the room's brief written, nothing is run.
+  // Before the 2-minute guard nothing is read; with the room's brief written, nothing is run.
   const close = Date.parse("2026-12-04T03:15:00Z");
   const env = { WAR_ROOM_ENABLED: "true", DB: { prepare: () => ({ bind: () => ({ first: async () => ({ x: 1 }), run: async () => ({}) }), run: async () => ({}), first: async () => ({ x: 1 }) }), batch: async () => [], exec: async () => {} } };
-  assert.equal((await runMissedWarRoom(env, { now: close + 3 * 60_000 })).status, "too_soon");
-  const r = await runMissedWarRoom(env, { now: close + 5 * 60_000 });
+  assert.equal((await runMissedWarRoom(env, { now: close + 60_000 })).status, "too_soon");
+  const r = await runMissedWarRoom(env, { now: close + 3 * 60_000 });
   assert.deepEqual(r, { status: "already_started", bar_time: "2026-12-04T03:15:00.000Z" }, "a started room is never run again");
 });
 
