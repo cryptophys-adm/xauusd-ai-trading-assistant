@@ -346,3 +346,24 @@ test("WC12 Algo Labs (owner 2026-12-12): the four record stamps per bar, read on
   for (const t of [inst, helper]) assert.ok(!/fetch\(|postSwitch|\bget\(|method:/.test(t), "no fetch or write");
   assert.match(comp, /<SentimentInst e=\{e\} news=\{news\} \/>\n        <AlInst e=\{e\} \/>\n      <\/div>/);
 });
+
+test("WC13 the Rooms card (owner 2026-12-16): the four room rings and the regime radar only; the 5m trigger stays on the Decision card's line", { skip: NO_UI_DEPS }, async () => {
+  for (const name of ["WrCockpitWait", "WrCockpitBuy"]) {
+    const h = await view(name);
+    const at = h.indexOf('data-inst="rooms"');
+    const card = h.slice(at, h.indexOf("</section>", at));
+    assert.ok(at > 0 && card.length > 0, `${name}: the Rooms card`);
+    assert.deepEqual([...card.matchAll(/data-room="([^"]+)"/g)].map((m) => m[1]), ["D1", "H4", "H1", "M15"], `${name}: the four room rings only`);
+    assert.ok(card.includes("data-regime"), `${name}: the regime radar`);
+    assert.ok(!card.includes('data-room="M5"'), `${name}: no 5m tile`);
+    assert.ok(!card.includes("data-m5"), `${name}: no 5m trigger word in the Rooms card`);
+    const dec = h.slice(h.indexOf('data-inst="decision"'), h.indexOf("</section>", h.indexOf('data-inst="decision"')));
+    assert.match(dec, /5m trigger/, `${name}: the Decision card keeps the 5m trigger line`);
+    assert.match(dec, /data-m5="[a-z]+"/, `${name}: the trigger's tone`);
+  }
+  const comp = src("components/WarRoomCockpit.tsx");
+  const rooms = comp.slice(comp.indexOf("function RoomsInst("), comp.indexOf("function PlanInst("));
+  assert.ok(rooms.length > 0);
+  assert.ok(!/data-room="M5"|d\.m5|decisionOf\(/.test(rooms), "RoomsInst reads no decision and draws no 5m tile");
+  assert.ok(!/fetch\(|postSwitch|\bget\(|method:/.test(rooms), "no fetch or write");
+});
