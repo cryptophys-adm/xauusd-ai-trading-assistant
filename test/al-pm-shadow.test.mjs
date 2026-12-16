@@ -373,7 +373,7 @@ test("WID2-1 the live arm byte for byte: its rows default to source live, and it
   assert.equal(JSON.stringify(LIVE_FIELDS(after)), JSON.stringify(LIVE_FIELDS(before)), "the live fields, positions and gate: byte for byte");
   assert.equal(JSON.stringify(after.by_source.live), JSON.stringify(sourceBlock(raw.prepare("SELECT * FROM al_pm_shadow WHERE source = 'live' AND kind = 'outcome'").all(), [])), "live's own block is its rows alone");
   assert.equal(after.by_source.paper.families.veto.n, 12);
-  assert.deepEqual([after.by_source.ledger.families.veto.n, after.by_source.ledger.overlaps_live], [9, 21], "overlapping ledger rows are kept and left out of its gate");
+  assert.deepEqual([after.by_source.ledger.families.veto.n, after.by_source.ledger.overlaps_live], [9, 3], "overlapping ledger trades (3) are kept and left out of its gate");
   assert.deepEqual(after.by_source.paper.skipped, { no_tp: 1 });
   // the live rows themselves are untouched by the reads
   assert.deepEqual(raw.prepare("SELECT * FROM al_pm_shadow WHERE source = 'live' ORDER BY rowid").all().map((r) => ({ ...r })), liveRows);

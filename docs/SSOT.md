@@ -122,7 +122,7 @@ The earlier "8 + 1 Workers" plan in older documents is **cancelled**.
   - Widening, PR 2: every `al_pm_shadow` row carries its arm.
     - **Columns:** `source` (`live`, `paper` or `ledger`; default `live`) and `overlaps_live` (default 0). They are added by an additive run-time migration (`ALTER TABLE ... ADD COLUMN`, idempotent) with an index on `(source, kind, at_ms)`. The primary key is unchanged, so the added arms take tickets in their own negative ranges (`sourceTicket`: paper `-n`, ledger `-(1e9 + n)`) and never collide with a live ticket.
     - **Live readers:** the runner's pending check and every live read in `readAlPmShadowSummary` read `source = 'live'` only. The response's existing fields (summary, `positions`, `last_run`, `gate`) are the live arm byte for byte (`test/al-pm-shadow.test.mjs` WID2-1).
-    - **Per-source fields (additive):** `by_source`, with one block per arm (`sourceBlock`: the summary fields, its own `gate`, and the count of `overlaps_live` rows kept but left out of its gate).
+    - **Per-source fields (additive):** `by_source`, with one block per arm (`sourceBlock`: the summary fields, its own `gate`, and the number of trades flagged `overlaps_live`, kept but left out of its gate, outcomes and skips alike).
     - **Pooling:** `pooled` pools paper with ledger per family only under `AL_PM_POOL_RULE`: at least 10 acted rows in each arm and a two-sided Mann-Whitney p (`mannWhitneyP`, normal approximation, tie-corrected) above 0.2. Live is never pooled.
     - Nothing writes the added arms yet (PRs 3 and 4).
   - Widening, PR 3: the paper arm (`src/al-pm-paper-arm.mjs`, `runAlPmPaperArm`). It runs beside `runAlPmShadow` at each 5m bar close, under the same `AL_INTEGRATION` pm_shadow gate; off reads nothing.
