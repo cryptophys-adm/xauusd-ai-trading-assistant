@@ -152,10 +152,14 @@ export function pooledGate(bySource = {}) {
   return { rule: AL_PM_POOL_RULE, families: out };
 }
 
-/** Pure: one source's block: the summary fields, the gate, and how many of its rows overlap a live position. */
+/**
+ * Pure: one source's block: the summary fields and the gate over its counted rows (an added arm's rows overlapping a live
+ * position are kept but left out, outcomes and skips alike), and how many of its trades overlap a live position.
+ */
 export function sourceBlock(outcomes = [], skips = []) {
+  const overlapping = new Set([...outcomes, ...skips].filter((o) => Number(o.overlaps_live)).map((o) => Number(o.ticket)));
   const counted = gateRows(outcomes);
-  return { ...shadowSummary(counted, skips), gate: shadowGate(counted), overlaps_live: outcomes.length - counted.length };
+  return { ...shadowSummary(counted, gateRows(skips)), gate: shadowGate(counted), overlaps_live: overlapping.size };
 }
 
 /** Pure: the per-bar context row from a run's context ({ veto_side, trend5m }): labels and signs only. */
@@ -638,7 +642,7 @@ export async function readAlPmShadowSummary(env, { now = Date.now() } = {}) {
   try {
     const since = now - AL_PM_SHADOW_RETENTION_DAYS * 86_400_000;
     const allOutcomes = (await db.prepare("SELECT source, ticket, side, family, bars_held, actual_r, cf_r, delta_r, added_dd_r, owner_modified, overlaps_live, reason, at_ms FROM al_pm_shadow WHERE kind = 'outcome' AND at_ms >= ?").bind(since).all()).results ?? [];
-    const allSkips = (await db.prepare("SELECT source, ticket, side, family, reason, owner_modified, at_ms FROM al_pm_shadow WHERE kind = 'skip' AND at_ms >= ?").bind(since).all()).results ?? [];
+    const allSkips = (await db.prepare("SELECT source, ticket, side, family, reason, owner_modified, overlaps_live, at_ms FROM al_pm_shadow WHERE kind = 'skip' AND at_ms >= ?").bind(since).all()).results ?? [];
     // the live arm's rows, as before the widening (the row's source column dropped, so the live fields stay byte for byte)
     const liveOnly = (rows) => rows.filter((r) => (r.source ?? "live") === "live").map(({ source, overlaps_live, ...r }) => r);
     const outcomes = liveOnly(allOutcomes), skips = liveOnly(allSkips);
