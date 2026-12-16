@@ -62,7 +62,7 @@ export const ENGINE_PROVENANCE = Object.freeze({
   },
   "prophet": {
     "source_hash": "696544c53144af1c1888f3f38b8c8084bcbb78dea3c4c0d571e0fffb224f1ce6",
-    "implementation_hash": "d633c0034b1ccbead024878031245d52eeba0a57f5a117cfb824e08e954e0115",
+    "implementation_hash": "98b16e1183b64889cea56cae16c2e8105fd537d97c3a56fbbe63eb96845a78ab",
     "files": {
       "sources": [
         {
@@ -77,7 +77,7 @@ export const ENGINE_PROVENANCE = Object.freeze({
       "implementation": [
         {
           "path": "local-engines/prophet-r38/src/core.mjs",
-          "sha256": "35f60ade42a29e9481cdf6608446ae8bf44cd3942108594b783d3a4b2cfd4c66"
+          "sha256": "ef9897bd9a78a767cbe65038268f04671f978e77ef2fdfea229d15defe02a954"
         },
         {
           "path": "src/prophet-r37-kernel.mjs",
@@ -142,7 +142,7 @@ export const ENGINE_PROVENANCE = Object.freeze({
   },
   "prophet_m5": {
     "source_hash": "696544c53144af1c1888f3f38b8c8084bcbb78dea3c4c0d571e0fffb224f1ce6",
-    "implementation_hash": "9aef721e7abc6771e971dd68648b4ca3a4e6697c00dc6ce78c5820fe79abb031",
+    "implementation_hash": "e948d65718f6e22e942f6277de3a8ca2324c909c341f69a6ac1d8683beaf421c",
     "files": {
       "sources": [
         {
@@ -157,7 +157,7 @@ export const ENGINE_PROVENANCE = Object.freeze({
       "implementation": [
         {
           "path": "local-engines/prophet-r38/src/core.mjs",
-          "sha256": "35f60ade42a29e9481cdf6608446ae8bf44cd3942108594b783d3a4b2cfd4c66"
+          "sha256": "ef9897bd9a78a767cbe65038268f04671f978e77ef2fdfea229d15defe02a954"
         },
         {
           "path": "src/prophet-r37-kernel.mjs",
@@ -226,7 +226,7 @@ export const ENGINE_PROVENANCE = Object.freeze({
   },
   "prophet_m15": {
     "source_hash": "696544c53144af1c1888f3f38b8c8084bcbb78dea3c4c0d571e0fffb224f1ce6",
-    "implementation_hash": "1f1c54c0d7d4c961fa4031ebd28fb92dbff4c0a01c53f41933ee98d98164fcb8",
+    "implementation_hash": "2005c79a0251ed7f1131ee41f5a1667b3f72ce36b52cbe98f6c0595f917812e0",
     "files": {
       "sources": [
         {
@@ -241,7 +241,7 @@ export const ENGINE_PROVENANCE = Object.freeze({
       "implementation": [
         {
           "path": "local-engines/prophet-r38/src/core.mjs",
-          "sha256": "35f60ade42a29e9481cdf6608446ae8bf44cd3942108594b783d3a4b2cfd4c66"
+          "sha256": "ef9897bd9a78a767cbe65038268f04671f978e77ef2fdfea229d15defe02a954"
         },
         {
           "path": "src/prophet-r37-kernel.mjs",
@@ -310,7 +310,7 @@ export const ENGINE_PROVENANCE = Object.freeze({
   },
   "prophet_h4": {
     "source_hash": "696544c53144af1c1888f3f38b8c8084bcbb78dea3c4c0d571e0fffb224f1ce6",
-    "implementation_hash": "8ddfee0378b7abe3dc933e53ee5c967398cde31f660e5177714166dba4d969e6",
+    "implementation_hash": "e74d31ab2bddc6e31687ffb4a06c0dd30507a430fb37cc4fc5e0720cdab5ae27",
     "files": {
       "sources": [
         {
@@ -325,7 +325,7 @@ export const ENGINE_PROVENANCE = Object.freeze({
       "implementation": [
         {
           "path": "local-engines/prophet-r38/src/core.mjs",
-          "sha256": "35f60ade42a29e9481cdf6608446ae8bf44cd3942108594b783d3a4b2cfd4c66"
+          "sha256": "ef9897bd9a78a767cbe65038268f04671f978e77ef2fdfea229d15defe02a954"
         },
         {
           "path": "src/prophet-r37-kernel.mjs",
@@ -394,7 +394,7 @@ export const ENGINE_PROVENANCE = Object.freeze({
   },
   "prophet_d1": {
     "source_hash": "696544c53144af1c1888f3f38b8c8084bcbb78dea3c4c0d571e0fffb224f1ce6",
-    "implementation_hash": "8ddfee0378b7abe3dc933e53ee5c967398cde31f660e5177714166dba4d969e6",
+    "implementation_hash": "e74d31ab2bddc6e31687ffb4a06c0dd30507a430fb37cc4fc5e0720cdab5ae27",
     "files": {
       "sources": [
         {
@@ -409,7 +409,7 @@ export const ENGINE_PROVENANCE = Object.freeze({
       "implementation": [
         {
           "path": "local-engines/prophet-r38/src/core.mjs",
-          "sha256": "35f60ade42a29e9481cdf6608446ae8bf44cd3942108594b783d3a4b2cfd4c66"
+          "sha256": "ef9897bd9a78a767cbe65038268f04671f978e77ef2fdfea229d15defe02a954"
         },
         {
           "path": "src/prophet-r37-kernel.mjs",

@@ -87,15 +87,17 @@ test("ZF2-P3 the weekly plane's whale map is buildChartPlane's own (same functio
 });
 
 test("ZF2-P4 the four other charts are byte for byte their snapshots before ZF2 (pinned at main f5f3141)", () => {
+  // Re-pinned 2026-12-16 for the HMA floor (core.mjs hmaLengths: floor(sqrt(n)) as Pine's ta.hma; item 10 (E), the owner's
+  // "fix both"): the Prophet slow line moves, so the HUD sections' and the snapshot's sha256 move with it. Only the pins changed.
   const end = Date.parse("2026-11-04T02:00:00Z");
   const b5 = bundleFrom({ endMs: end, baseMin: 5, days: 60 });
   const pins = {
-    H1: "69d5e8da565e5ad22ef20eabd02fe89ace2e56d4a946604cb5ed203735c87c40",
-    M15: "7abfc2e1c3de440a93bd44c695db32164fdced07c751ad9016053f0f88bbf244",
-    H4: "970e11499905b6b6631a03f83af865e7557f3ce7bc37c41981553dcc95775d72"
+    H1: "5fd315c4aba9847a423da3d1a86e2389e48c8188ba6a680cde99f517dbb7c36d",
+    M15: "143ac9ae16851026681cd85a284ae7fbd49234286021d969500f8349a5ececfa",
+    H4: "5bfec2a1f20b8b37547aa4429a54a688da14d37b8f864988c3729a3bb8d22c71"
   };
   for (const [chart, pin] of Object.entries(pins)) assert.equal(sha(buildHudSnapshot(b5, { chart, now: end + 60_000 })), pin, chart);
   const endD = Date.parse("2026-11-03T22:00:00Z");
   const b15 = bundleFrom({ endMs: endD, baseMin: 15, days: 340 });
-  assert.equal(sha(buildHudSnapshot(b15, { chart: "D1", now: endD + 60_000 })), "ddc450c1a3e00101fc774a5dd53b61c88664ce4af2bc52fc1790da62b91b4422", "D1");
+  assert.equal(sha(buildHudSnapshot(b15, { chart: "D1", now: endD + 60_000 })), "a2229c02d6bb8a37e47b5f3449c562cb9adf16cbf27a6535b458398a49ce75e5", "D1");
 });
