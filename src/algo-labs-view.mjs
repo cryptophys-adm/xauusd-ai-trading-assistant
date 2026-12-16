@@ -6,7 +6,7 @@ import { runAlPmShadow, readAlPmShadowSummary } from "./al-pm-shadow.mjs";
 import { runAlPmPaperArm } from "./al-pm-paper-arm.mjs";
 import { runAlPmLedgerArm } from "./al-pm-ledger-arm.mjs";
 import { runZoneLadder, readZoneLadderSummary, zoneLadderMode, exhaustionDir } from "./al-zone-ladder.mjs";
-import { ALGO_FRAME_MAX_BARS, ALGO_FRAME_5M_MAX_BARS, buildMarketStructureFrame } from "./algo-structure-frame.mjs";
+import { ALGO_FRAME_MAX_BARS, ALGO_FRAME_5M_MAX_BARS, ALGO_FRAME_5M_SMC, buildMarketStructureFrame } from "./algo-structure-frame.mjs";
 import { algoLabsModeState, evaluateAlgoLabs5m, algoLabsReading } from "./algo-labs-engine.mjs";
 import { detectH4ReclaimContext, leiContextReading, leiContextMode, readLiquidityState, LIQUIDITY_STATE_FRESH_MS, SWEEP_WITH_MAX_AGE_MIN } from "./liquidity-lens.mjs";
 import { readOmegaGates, readControl, killPauseOf } from "./ea-signal.mjs";
@@ -646,9 +646,12 @@ async function computeAlgoLabsContext(env, { now = Date.now(), liveTick = null }
 
   // The owner 2026-12-16: the 5m structure reads up to ALGO_FRAME_5M_MAX_BARS (1500) closed bars; both the input slice and
   // the frame's own cap (maxBars, default 500) take it. The 15m and 1H frames above stay at ALGO_LABS_HTF_BARS (500).
+  // The owner 2026-12-16 ("8 aktif, 5 breaker"): the 5m frame keeps 8 active OBs and 5 breakers per side
+  // (ALGO_FRAME_5M_SMC); the 15m and 1H frames keep SMC_TOOLKIT's 4 and 3.
   const frame5m = buildMarketStructureFrame(raw5m.slice(-ALGO_FRAME_5M_MAX_BARS), {
     timeframe: "5m",
     maxBars: ALGO_FRAME_5M_MAX_BARS,
+    smcProfile: ALGO_FRAME_5M_SMC,
     nowMs: now,
     detectPatterns: true,
     externalSdBoxes,
@@ -935,7 +938,11 @@ export async function readAlgoLabsView(env, { now = Date.now() } = {}) {
       low: r2(z.low),
       high: r2(z.high),
       mid: r2(z.mid),
+      // origin_time_s is snapped to the drawn chart (an origin before the window pins to its left edge); origin_raw_s keeps
+      // the OB's real origin bar open (s) and origin_in_view says whether it is inside the drawn bars (display only).
       origin_time_s: rawOriginS != null ? snapToChartTime(rawOriginS, chartTimes) : null,
+      origin_raw_s: rawOriginS,
+      origin_in_view: rawOriginS != null && chartTimes.length ? rawOriginS >= chartTimes[0] : null,
       mitigation_pct: z.mitigation_pct,
       formation_buy_pct: z.formation_buy_pct,
       retest_buy_pct: z.retest_buy_pct,

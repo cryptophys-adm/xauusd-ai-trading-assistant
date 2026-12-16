@@ -77,6 +77,12 @@ function VolumeShareBar({ label, buyPct }: { label: string; buyPct: unknown }) {
   );
 }
 
+/** How long ago an OB formed, for a box whose origin is older than where the chart starts drawing it ("2d 4h", "7h"). */
+function obAgeText(seconds: number): string {
+  const h = Math.max(0, Math.round(seconds / 3600));
+  return h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h` : `${h}h`;
+}
+
 function overlapRatio(a: { low: number; high: number }, b: { low: number; high: number }): number {
   const inter = Math.min(a.high, b.high) - Math.max(a.low, b.low);
   if (inter <= 0) return 0;
@@ -142,6 +148,9 @@ export function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLaye
       const bPct = num(z?.formation_buy_pct) ? z.formation_buy_pct : null;
       const volText = bPct != null ? `B ${Math.round(bPct * 100)}% / S ${Math.round((1 - bPct) * 100)}%` : "no vol";
       const fromTime = num(z?.origin_time_s) && obMinStart != null ? Math.max(z.origin_time_s, obMinStart) : obMinStart;
+      // An OB older than the drawn window still runs from the left edge to now; its label keeps the real origin's age.
+      const rawOrigin = num(z?.origin_raw_s) ? z.origin_raw_s : null;
+      const ageTag = rawOrigin != null && fromTime != null && lastBarTime != null && rawOrigin < Number(fromTime) ? ` · ${obAgeText(Number(lastBarTime) - rawOrigin)} ago` : "";
       zones.push({
         low: z.low,
         high: z.high,
@@ -150,7 +159,7 @@ export function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLaye
         outline: z?.state === "breaker",
         dash: isDiv ? [4, 3] : undefined,
         ...(fromTime != null ? { from: fromTime as Time } : {}),
-        label: `${shortTag}${z?.sd_confirmed ? "+S&D" : ""}`,
+        label: `${shortTag}${z?.sd_confirmed ? "+S&D" : ""}${ageTag}`,
         text,
         vol: {
           text: volText,
