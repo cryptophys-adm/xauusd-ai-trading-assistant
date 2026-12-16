@@ -664,7 +664,15 @@ jobs:
             // stress-tests the consensus and may name nobody (src/war-room.mjs validateRebuttal).
             const unanimous = room.openings.every(m => m.stance === room.openings[0].stance);
             // A dissenter the bus persuaded may concede without a target (conceded: true).
-            assert.ok(room.debate.every(m => m.status === "ok" && (unanimous || m.rebuts.length || m.conceded === true)), "every rebuttal in a split room names the agents it rebuts or concedes");
+            // The live model can return a turn the validator rejects (status invalid_output, e.g.
+            // agent_mismatch); the room stores it with its errors and shows it as "no response"
+            // (components/Post.tsx), never as a rebuttal. Such a turn is left out of the naming check,
+            // and the split room still needs at least one valid rebuttal, so the check never passes empty.
+            const invalidTurns = room.debate.filter(m => m.status === "invalid_output");
+            const validTurns = room.debate.filter(m => m.status !== "invalid_output");
+            assert.ok(invalidTurns.every(m => Array.isArray(m.errors) && m.errors.length && !(m.rebuts_names || []).length && m.conceded !== true), "an invalid debate turn carries its errors and is never shown as a rebuttal");
+            assert.ok(validTurns.every(m => m.status === "ok" && (unanimous || m.rebuts.length || m.conceded === true)), "every rebuttal in a split room names the agents it rebuts or concedes");
+            assert.ok(unanimous || validTurns.length >= 1, "a split room has at least one valid rebuttal");
             assert.equal(room.conclusion?.status, "ok", "the moderator concludes for the main panel");
             // P7 (RFC_INDICATOR_AGENT_PLATFORM §7): the crowd line and every agent's track record.
             assert.equal(room.crowd?.agents, room.openings.filter(m => m.status === "ok").length, "the crowd line counts every agent that spoke");
@@ -676,7 +684,7 @@ jobs:
             assert.ok(["BULLISH", "BEARISH", "NEUTRAL"].includes(room.conclusion.bias), "the conclusion carries the bias beside the decision");
             // Owner decisions 2026-11-09: every answer names the metrics it decided from.
             assert.ok(room.openings.every(m => Array.isArray(m.metrics) && m.metrics.length), "every opening names its metrics");
-            const texts = [...room.openings.map(m => m.claim), ...room.debate.map(m => m.argument), room.conclusion.summary, ...room.conclusion.reasons];
+            const texts = [...room.openings.map(m => m.claim), ...validTurns.map(m => m.argument), room.conclusion.summary, ...room.conclusion.reasons];
             assert.ok(texts.every(t => t && !codeLike(t)), "War Room messages must be natural language");
           };
           const room1 = await waitWarRoom(barTime);
