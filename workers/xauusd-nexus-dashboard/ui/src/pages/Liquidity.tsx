@@ -905,10 +905,10 @@ function LiquidityCard({ card, now, decisionClose }: { card: any; now: number; d
         <span className="mono text-[13px] font-semibold text-fg">LIQUIDITY</span>
         {stale ? <Badge tone="late">stale{age != null ? ` ${ageText(age)}` : ""}</Badge> : <Badge tone="ok">fresh{age != null ? ` ${ageText(age)}` : ""}</Badge>}
       </div>
-      {card?.counts === false ? <div className="-mt-1.5 text-[12px] text-fg-2">Council only: it never counts toward the quorum.</div> : null}
+      {card?.counts === false ? <div className="-mt-1.5 text-[12px] text-fg-2">Council only: it never counts in the weighted vote.</div> : null}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(110px,100%),1fr))] gap-3">
         <Kv k="weight" sub={num(lensW) ? `a tenth of lens B's ${lensW.toFixed(2)}, at most ${LIQUIDITY_CARD_MAX.toFixed(2)}` : null}>{cardWeightText(card?.weight)}</Kv>
-        <Kv k="lean">{num(lean) ? <span className={tone(side ? SIDE_TONE[side] : undefined)}>{side ? SIDE_GLYPH[side] : "·"} {signed(lean)}{side ? ` ${side.toLowerCase()}` : ""}</span> : "—"}</Kv>
+        <Kv k="score">{num(lean) ? <span className={tone(side ? SIDE_TONE[side] : undefined)}>{side ? SIDE_GLYPH[side] : "·"} {signed(lean)}{side ? ` ${side.toLowerCase()}` : ""}</span> : "—"}</Kv>
         <Kv k="sweep" sub={sw && num(card?.sweep_age_min) ? `${card.sweep_age_min} min ago` : null}>{sw ? <span className={tone(sw.tone)}>{sw.glyph} {sw.text}</span> : "none"}</Kv>
       </div>
       <div className="flex flex-col gap-0.5">
@@ -970,14 +970,14 @@ function DecisionPanel({ d, decision, now, polls }: { d: any; decision: any; now
         ) : <LiquidityCard card={d.card} now={now} decisionClose={close} />}
         <div className="glass-inner min-w-0 flex-[1_1_320px] p-3.5">
           {!q ? <Empty when="The Decision Engine decides at each 15m close.">No decision yet</Empty> : (
-            <QuorumBlock title="Quorum" q={q} needs={num(q.share_needed_above) ? q.share_needed_above : dec?.rules?.quorum_min}>
+            <QuorumBlock title="Weighted vote" q={q} needs={num(q.share_needed_above) ? q.share_needed_above : dec?.rules?.quorum_min}>
               <Kv k="stance"><span className={stance === "BUY" ? "text-bull" : stance === "SELL" ? "text-bear" : "text-neutral"}>{stance ?? "—"}</span></Kv>
             </QuorumBlock>
           )}
           {qw ? (
             <div className="mt-3">
-              <QuorumBlock title="Quorum with liquidity" q={qw} needs={num(qw.quorum_min) ? qw.quorum_min : qw.share_needed_above}
-                note="Informational: the quorum with the LIQUIDITY card added at its weight. No gate reads it.">
+              <QuorumBlock title="Weighted vote with liquidity" q={qw} needs={num(qw.quorum_min) ? qw.quorum_min : qw.share_needed_above}
+                note="Informational: the weighted vote with the LIQUIDITY card added at its weight. No gate reads it.">
                 <Kv k="met" sub={num(qw.score) ? <>score <span className={clsx("mono", bias ? SIDE_TONE[bias] : undefined)}>{signed(qw.score)}</span></> : null}>{metText(qw)}</Kv>
               </QuorumBlock>
             </div>

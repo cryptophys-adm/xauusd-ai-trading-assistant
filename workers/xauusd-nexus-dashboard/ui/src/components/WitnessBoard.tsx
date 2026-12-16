@@ -12,8 +12,8 @@ const signed = (x: number) => { const n = Math.round(x * 100); return n > 0 ? `+
 /** Pure: the quorum meter. Shares are of the directional weight, scaled here by it (1 - the neutral share). */
 /** N3 (owner 2026-12-06): a composite card's breakdown is its Analysis page. */
 const ANALYSIS_PAGE: Record<string, { href: string; title: string }> = {
-  MACRO: { href: "/#/fundamental-analysis", title: "The Macro witness and its parts: Fundamental › Analysis" },
-  TECHNICAL: { href: "/#/technical-analysis", title: "The Technical witness and its parts: Technical › Analysis" }
+  MACRO: { href: "/#/fundamental-analysis", title: "The Macro signal source and its parts: Fundamental › Analysis" },
+  TECHNICAL: { href: "/#/technical-analysis", title: "The Technical signal source and its parts: Technical › Analysis" }
 };
 
 export function QuorumMeter({ q, need }: { q: any; need?: number | null }) {
@@ -23,7 +23,7 @@ export function QuorumMeter({ q, need }: { q: any; need?: number | null }) {
   return (
     <div data-quorum="">
       <div className="mb-1.5 flex items-baseline justify-between gap-2">
-        <span className="text-[12px] font-semibold text-fg">Quorum</span>
+        <span className="text-[12px] font-semibold text-fg">Weighted vote</span>
         <span className="text-[12px] mono">
           <span className="font-semibold text-fg">{score == null ? "—" : signed(score)}</span>
           <span className="ml-2 text-bull">▲ {pct(q?.long_share)}</span>
@@ -31,7 +31,7 @@ export function QuorumMeter({ q, need }: { q: any; need?: number | null }) {
         </span>
       </div>
       <div className="relative">
-        <div className="flex h-2.5 gap-px overflow-hidden rounded-full bg-white/5" role="img" aria-label={`of all the witnesses' weight: ${pct(lo)} long, ${pct(n)} neither way, ${pct(sh)} short`}>
+        <div className="flex h-2.5 gap-px overflow-hidden rounded-full bg-white/5" role="img" aria-label={`of all the signal sources' weight: ${pct(lo)} long, ${pct(n)} neither way, ${pct(sh)} short`}>
           <span className="bg-bull-fill" style={{ width: `${lo * 100}%` }} />
           <span className="bg-neutral-fill" style={{ width: `${n * 100}%` }} />
           <span className="bg-bear-fill" style={{ width: `${sh * 100}%` }} />
@@ -66,15 +66,15 @@ export function WitnessBoard({ witnesses, band }: { witnesses: unknown; band?: n
     <div className="space-y-3" data-witness-board="">
       <div>
         <div className="mb-1.5 flex items-baseline justify-between">
-          <span className="text-[12px] font-semibold text-fg">Witnesses that vote ({b.counting.length})</span>
-          <span className="flex gap-5 text-[10.5px] text-muted"><span>share</span><span>lean</span></span>
+          <span className="text-[12px] font-semibold text-fg">Signal sources that vote ({b.counting.length})</span>
+          <span className="flex gap-5 text-[10.5px] text-muted"><span>share</span><span>score</span></span>
         </div>
-        <ul className="space-y-1.5" aria-label="Witnesses that count toward the quorum">{b.counting.map((r) => <Row key={r.key} r={r} />)}</ul>
+        <ul className="space-y-1.5" aria-label="Signal sources that count in the weighted vote">{b.counting.map((r) => <Row key={r.key} r={r} />)}</ul>
       </div>
       {b.context.length ? (
         <div className="border-t border-dashed border-white/12 pt-2.5" data-witness-context="">
           <div className="mb-1 text-[12px] font-semibold text-fg-2">Context, not counted ({b.context.length})</div>
-          <ul className="flex flex-wrap gap-1.5" aria-label="Witnesses that are context only">
+          <ul className="flex flex-wrap gap-1.5" aria-label="Signal sources that are context only">
             {b.context.map((r) => (
               <li key={r.key} title={r.note} className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/3 px-2 py-0.5 text-[11px] text-fg-2">
                 <span className="font-medium text-fg">{r.name}</span>

@@ -204,7 +204,7 @@ export function changesHint(rules: any): string {
     const since = typeof rules?.frozen_since === "string" && rules.frozen_since ? rules.frozen_since : "2026-12-14";
     return `The allocation is frozen since ${since}: no agent is demoted or promoted; benched agents stay benched and no longer answer in shadow. The changes below are those up to the freeze.`;
   }
-  return `Per room, on the directional calls of the last 30 days: below ${Math.round((rules?.demote_below ?? 0.45) * 100)}% over at least ${rules?.min_scored ?? 60} decided calls the agent goes to shadow (it leaves the room's quorum); back at ${Math.round((rules?.promote_at ?? 0.5) * 100)}% it is live again. The moderator is exempt; a room keeps at least ${rules?.min_live ?? 4} live agents with a record.`;
+  return `Per room, on the directional calls of the last 30 days: below ${Math.round((rules?.demote_below ?? 0.45) * 100)}% over at least ${rules?.min_scored ?? 60} decided calls the agent goes to shadow (it leaves the room's vote); back at ${Math.round((rules?.promote_at ?? 0.5) * 100)}% it is live again. The moderator is exempt; a room keeps at least ${rules?.min_live ?? 4} live agents with a record.`;
 }
 
 function Changes({ v }: { v: any }) {

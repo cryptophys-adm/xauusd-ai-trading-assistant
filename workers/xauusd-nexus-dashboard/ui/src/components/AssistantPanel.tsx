@@ -21,7 +21,7 @@ export function SentimentCard(_props: { compact?: boolean }) {
   // WR2: one lean on the page. With the Decision Engine on, the gauge is its quorum score (the witnesses that vote, the
   // number the decision card shows); without it, the global conclusion's score as before.
   const score = typeof e?.quorum?.score === "number" ? e.quorum.score : g?.score ?? null;
-  const hint = typeof e?.quorum?.score === "number" ? "The Decision Engine's quorum: the weighted lean of the witnesses that vote." : "The rooms' weighted lean (global conclusion).";
+  const hint = typeof e?.quorum?.score === "number" ? "The Decision Engine's weighted vote: the weighted average score of the signal sources that vote." : "The rooms' weighted average score (global conclusion).";
   return (
     <Panel title="Market sentiment" icon={<Gauge className="h-3.5 w-3.5 text-cyan-300" />} hint={hint} className="h-full">
       {loading && !g ? <Skeleton rows={2} /> : (
@@ -77,7 +77,7 @@ function RegimeCard({ levels, loading, tab }: { levels: any; loading: boolean; t
   );
 }
 
-/** New York clock hours of the sessions, as the Chronos Matrix defines them. */
+/** New York clock hours of the sessions, as the sessions agent (id chronos_matrix) defines them. */
 const SESSIONS = [
   { name: "Tokyo", from: 19, to: 28, color: C.violet, r: 28 },
   { name: "London", from: 3, to: 12, color: C.cyan, r: 36 },

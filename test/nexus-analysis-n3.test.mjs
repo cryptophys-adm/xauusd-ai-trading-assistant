@@ -42,7 +42,7 @@ test("N3-1 the routes and the menu: Fundamental › Analysis third (NO1), Techni
   assert.deepEqual(g.Fundamental, ["calendar", "news", "fundamental-analysis", "correlations"]); // NO1 (owner 2026-12-10)
   assert.equal(g.Technical[0], "technical-analysis");
   const app = src("App.tsx");
-  assert.match(app, /"fundamental-analysis": FundamentalAnalysis, "technical-analysis": TechnicalAnalysis \}/);
+  assert.match(app, /"fundamental-analysis": FundamentalAnalysis, "technical-analysis": TechnicalAnalysis,\n/); // the Wiki's six routes follow
   // The board's composite cards link to their breakdowns.
   assert.match(src("components/WitnessBoard.tsx"), /MACRO: \{ href: "\/#\/fundamental-analysis"[\s\S]*TECHNICAL: \{ href: "\/#\/technical-analysis"/);
 });
@@ -134,7 +134,7 @@ test("N3-6 the pages: Technical before and after SW2, Fundamental's Macro parts 
   assert.ok(before.includes("arrives with the engine&#x27;s SW2"));
   for (const tf of ["15m", "1H", "4H", "1D"]) assert.ok(before.includes(`data-tf-chart="${tf}"`), tf);
   const after = html(u, u.TechnicalAnalysisView, { parts: SAMPLE(), ...v });
-  for (const t of ["Technical witness", "Weight split", "Trend by timeframe", "Harmonics", 'href="/#/patterns"', "no reading"]) assert.ok(after.includes(t), t);
+  for (const t of ["Technical signal source", "Weight split", "Trend by timeframe", "Harmonics", 'href="/#/patterns"', "no reading"]) assert.ok(after.includes(t), t);
   const macro = html(u, u.MacroWitnessView, { witnesses: [SAMPLE().macro], extras: { calendar: html(u, u.CalendarReleasesView, { cal: null }) } });
   for (const t of ["Weight split", "Narrative, not counted", 'href="/#/news"', 'href="/#/correlations"', "Economic calendar"]) assert.ok(macro.includes(t), t);
   const cal = { outlook: { events: [{ title: "Non-Farm Employment Change", time: "2026-12-04T13:30:00Z", impact: "High", release: { surprise_z: 1.2, gold_direction: -1 } }, { title: "ISM Services PMI", time: "2026-12-04T15:00:00Z", impact: "Medium" }] } };

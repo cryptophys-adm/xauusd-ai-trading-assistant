@@ -253,10 +253,10 @@ test("WC9 null safety: every helper over null, empty and partial reads; the unre
     assert.equal(u.warRoomRackOf(undefined, e, "owner").rows.length, 5);
   }
   const unread = await view("WrCockpitUnread");
-  for (const s of ["switches not read", "calendar unread", "regime unread", "no witnesses"]) assert.ok(unread.includes(s), s);
+  for (const s of ["switches not read", "calendar unread", "regime unread", "no signal sources"]) assert.ok(unread.includes(s), s);
   assert.doesNotMatch(unread, /\bNaN\b|\bundefined\b|\[object Object\]/);
   const empty = text(await view("WrRecordsEmpty"));
-  for (const s of ["No decision yet.", "No guardrails on this decision.", "No witness notes.", "No market context."]) assert.ok(empty.includes(s), s);
+  for (const s of ["No decision yet.", "No guardrails on this decision.", "No signal source notes.", "No market context."]) assert.ok(empty.includes(s), s);
   // The views sit inside WR2_VIEWS, so the render check (null and [] variants of every path) runs over them.
   assert.ok(u.VIEWS.some((v) => v.name === "WrCockpitBuy") && u.VIEWS.some((v) => v.name === "WrRecords"));
   assert.match(read("workers/xauusd-nexus-dashboard/ui/scripts/render-entry.tsx"), /\.\.\.WARROOM_COCKPIT_VIEWS\n\];\n/);
@@ -306,7 +306,7 @@ test("WC12 Algo Labs (owner 2026-12-12): the four record stamps per bar, read on
   assert.deepEqual(a.rows.map((r) => r.mode), ["record", "record", "record", "record"]);
   assert.deepEqual(cells("guard"), { "would hold": ["no", "ok"], "veto side": ["▼ SELL", "bear"] });
   assert.deepEqual(cells("levels"), { zones: ["4", "plain"], "S&D": ["1", "plain"], structure: ["3", "plain"] });
-  assert.deepEqual(cells("witness"), { available: ["yes", "ok"], applied: ["no", "off"], lean: ["▲ bullish", "bull"], "would change": ["no", "ok"] });
+  assert.deepEqual(cells("witness"), { available: ["yes", "ok"], applied: ["no", "off"], direction: ["▲ bullish", "bull"], "would change": ["no", "ok"] });
   assert.deepEqual(cells("filter"), { "▲ BUY": ["fails zone, targets", "late"], "▼ SELL": ["fails MTF, veto and blocks, validators, macro", "late"] });
   // Since #994 an unread (null) item is skipped: only an item read false fails, nulls read "N unread, skipped", and
   // all_pass null (no item read) reads "—". The row's title says so.

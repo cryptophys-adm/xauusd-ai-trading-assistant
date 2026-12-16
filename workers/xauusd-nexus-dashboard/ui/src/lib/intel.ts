@@ -109,7 +109,7 @@ export const amdCalibrated = (d: unknown): boolean => obj(d)?.calibrated !== fal
 /** The ⓘ of the grey "Not calibrated" chip on a 1H, 4H or 1D reading. */
 export const AMD_UNCALIBRATED_HINT = "AMD defaults were tuned on 15m bars. On this chart the same thresholds are applied as they are, so the reading is not calibrated: display only, never read by the Decision Engine or Omega.";
 /** The ⓘ of the inputs on a 1H, 4H or 1D reading: the bias one step up, and no corroboration. */
-export const AMD_TF_INPUTS_HINT = "On this chart the HTF bias is the lean of the War Room rooms one step up (5m: the 15m and 1H rooms; 1H: the 4H and 1D rooms; 4H: the 1D room; 1D: none, so no bias). Corroboration (a lens B sweep, the 15m footprint) is 15m evidence and is not used here.";
+export const AMD_TF_INPUTS_HINT = "On this chart the HTF bias is the War Room rooms' directional score, one step up (5m: the 15m and 1H rooms; 1H: the 4H and 1D rooms; 4H: the 1D room; 1D: none, so no bias). Corroboration (a lens B sweep, the 15m footprint) is 15m evidence and is not used here.";
 /** The empty state's words for the shadow agents on a 1H, 4H or 1D tab. */
 export const AMD_AGENTS_15M_ONLY = "The amd_distribution and amd_distribution_15r shadow agents plan on 15m bars only: this chart has no plans, record or setups.";
 
@@ -325,8 +325,8 @@ export const cardWeightText = (w: unknown): string => (num(w) ? (Math.abs(w * 10
 export const andList = (xs: string[]): string => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}` : xs[0] ?? "");
 /** The card's lean_reason codes (liquidityCard) in short words. */
 export const LEAN_REASON: Record<string, string> = {
-  sweep_with_agreeing_witness: "fresh sweep, a witness agrees",
-  no_agreeing_witness: "fresh sweep, no witness agrees",
+  sweep_with_agreeing_witness: "fresh sweep, a signal source agrees",
+  no_agreeing_witness: "fresh sweep, no signal source agrees",
   sweep_stale: "sweep older than 15 min",
   not_reclaimed: "sweep not reclaimed",
   no_sweep: "no reclaimed sweep in 15 min"

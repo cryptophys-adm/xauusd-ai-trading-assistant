@@ -35,11 +35,11 @@ export const STATUS_WORD: Record<WitnessStatus, string | null> = {
 };
 export const STATUS_NOTE: Record<WitnessStatus, string | null> = {
   counts: null,
-  neutral: "fresh, leans neither way (counts toward the quorum)",
-  stale: "stale data: left out of the quorum",
-  context: "context only: no direction, no weight in the quorum (the calendar counts only inside a release's horizon)",
-  no_data: "nothing to read: left out of the quorum",
-  not_counted: "context for the council, not a vote: the decision record marks it counts: false (no weight in the quorum)"
+  neutral: "fresh, neither way (counts in the weighted vote)",
+  stale: "stale data: left out of the weighted vote",
+  context: "context only: no direction, no weight in the weighted vote (the calendar counts only inside a release's horizon)",
+  no_data: "nothing to read: left out of the weighted vote",
+  not_counted: "context for the council, not a vote: the decision record marks it counts: false (no weight in the weighted vote)"
 };
 
 /** The War Room's short names (the record's labels are long for a row). */

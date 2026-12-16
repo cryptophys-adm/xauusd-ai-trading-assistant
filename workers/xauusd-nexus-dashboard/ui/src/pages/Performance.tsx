@@ -306,7 +306,7 @@ const POLICY_SHORT: Record<Policy, string> = { tp1: "TP1", tp2: "TP2", omega: "O
 const MODES = ["scalp", "intraday", "swing", "range"] as const;
 // v3 and v4 exits (v4: the live engine's own close reasons, src/ledger-omega4.mjs; the parity table uses the same codes).
 const OMEGA_EXIT: Record<string, string> = {
-  target: "target", trailed_target: "trailed TP", stop: "stop", sl_plus: "SL+", power_reversal: "power reversed", lean_flip: "lean flipped",
+  target: "target", trailed_target: "trailed TP", stop: "stop", sl_plus: "SL+", power_reversal: "power reversed", lean_flip: "score flipped",
   confidence_drop: "confidence dropped", opposite: "opposite", time: "time",
   pm_take_profit_weakening: "PM: weakening", pm_cut_loss: "PM: cut loss", mean_reversal: "mean reversal", opposite_5m: "opposite 5m",
   kill: "kill", data_gap: "data gap", stop_out: "stop-out", manual: "manual", expert: "EA close"
