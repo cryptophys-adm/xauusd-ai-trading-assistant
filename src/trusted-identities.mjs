@@ -20,6 +20,8 @@
 //   exclusion after a hit (Pine bias_tp, local-engines/prophet-r38/src/core.mjs) moved prophet, prophet_m5,
 //   prophet_m15 and prophet_h4 (and the untrusted prophet_d1, which shares prophet_h4's files). The shadow-agreement
 //   replay is in the PR body.
+// - 2026-12-16 (the same OK, item 10 (E)): the HMA's square-root length floored as Pine's ta.hma (core.mjs hmaSeries)
+//   moved the same five again. Its shadow-agreement replay is in its PR body.
 
 const MIZAN = Object.freeze({
   source_hash: "ed800ca8fba1f48d8eb304b02befbceed7210dda8821ce05d199aebc32c38376",
@@ -34,13 +36,13 @@ export const TRUSTED_FROZEN_AT = "2026-11-26";
 
 /** Registry engine id and hashes of every trusted identity. Mizan is trusted through them. */
 export const TRUSTED_IDENTITIES = Object.freeze([
-  entry("prophet", PROPHET_SOURCE, "14ab33f7cedb7c17b556ea8d84fb1831ba0419271bf96b126b1263366614886f"),
+  entry("prophet", PROPHET_SOURCE, "98b16e1183b64889cea56cae16c2e8105fd537d97c3a56fbbe63eb96845a78ab"),
   entry("gmi", GMI_SOURCE, "ef7e6563a253d9517d45324714ac2f7aaaceb4381624275eb4309b64b742aa2f"),
-  entry("prophet_m5", PROPHET_SOURCE, "451bfff63ff463d0e53cac4067a3708b8443af2e6d2b69d5648eac21e559e4ab"),
+  entry("prophet_m5", PROPHET_SOURCE, "e948d65718f6e22e942f6277de3a8ca2324c909c341f69a6ac1d8683beaf421c"),
   entry("gmi_m5", GMI_SOURCE, "73ac6cec4104c1369769980f07e5657ab7a14b33ee77276571b43cbc1c972bcf"),
-  entry("prophet_m15", PROPHET_SOURCE, "2d3b7ea221f1d15d286cc797646d208334d7770855a2e8270aefc33879d4d244"),
+  entry("prophet_m15", PROPHET_SOURCE, "2005c79a0251ed7f1131ee41f5a1667b3f72ce36b52cbe98f6c0595f917812e0"),
   entry("gmi_m15", GMI_SOURCE, "642ef7dd9aae1bbd0134528de45be19eca9dc38bd46d28639a7c375563124464"),
-  entry("prophet_h4", PROPHET_SOURCE, "19c478136ad691781bf3412457f5a245e72357dc67690934b3b99eaff7f4b7af"),
+  entry("prophet_h4", PROPHET_SOURCE, "e74d31ab2bddc6e31687ffb4a06c0dd30507a430fb37cc4fc5e0720cdab5ae27"),
   entry("gmi_h4", GMI_SOURCE, "9c7bcf5e582b4c1dcfd5d8b4abe72c1f189edad719190120184590f43fb77433")
 ]);
 
@@ -51,7 +53,7 @@ export const TRUSTED_IDENTITIES = Object.freeze([
  */
 export const UNTRUSTED_IDENTITIES = Object.freeze([
   Object.freeze({ engine: "mizan", source_hash: MIZAN.source_hash, implementation_hash: MIZAN.implementation_hash, reason: "trusted only through a trusted Prophet and GMI pair on the same chart" }),
-  Object.freeze({ engine: "prophet_d1", source_hash: PROPHET_SOURCE, implementation_hash: "19c478136ad691781bf3412457f5a245e72357dc67690934b3b99eaff7f4b7af", reason: "candidate at the freeze" }),
+  Object.freeze({ engine: "prophet_d1", source_hash: PROPHET_SOURCE, implementation_hash: "e74d31ab2bddc6e31687ffb4a06c0dd30507a430fb37cc4fc5e0720cdab5ae27", reason: "candidate at the freeze" }),
   Object.freeze({ engine: "gmi_d1", source_hash: GMI_SOURCE, implementation_hash: "9c7bcf5e582b4c1dcfd5d8b4abe72c1f189edad719190120184590f43fb77433", reason: "candidate at the freeze" }),
   Object.freeze({
     engine: "probe_mizan",

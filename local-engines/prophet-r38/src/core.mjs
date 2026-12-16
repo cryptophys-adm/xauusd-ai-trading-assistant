@@ -24,9 +24,13 @@ function wmaAt(src, end, len) {
   }
   return sum / weights;
 }
+// ta.hma(src, n) = wma(2 * wma(src, floor(n / 2)) - wma(src, n), floor(sqrt(n))): both lengths floored. The TradingView
+// probe (orchestrator 2026-12-16) matched ta.hma(close, 13) to wma(2 * wma(6) - wma(13), 3) on 11,035 of 11,035 bars and
+// ta.hma(close, 9) to half 4, root 3. The v6 reference documents no rounding; it says na values in the source are
+// ignored, which this port does not do (a null anywhere in a window gives null): an open question, unchanged here.
+export const hmaLengths = (len) => ({ half: Math.max(1, Math.floor(len / 2)), root: Math.max(1, Math.floor(Math.sqrt(len))) });
 function hmaAt(src, end, len) {
-  const half = Math.max(1, Math.floor(len / 2));
-  const root = Math.max(1, Math.round(Math.sqrt(len)));
+  const { half, root } = hmaLengths(len);
   const diff = [];
   for (let i = 0; i <= end; i++) {
     const a = wmaAt(src, i, half), b = wmaAt(src, i, len);
@@ -37,9 +41,8 @@ function hmaAt(src, end, len) {
 function wmaSeries(src, len) {
   return src.map((_, end) => wmaAt(src, end, len));
 }
-function hmaSeries(src, len) {
-  const half = Math.max(1, Math.floor(len / 2));
-  const root = Math.max(1, Math.round(Math.sqrt(len)));
+export function hmaSeries(src, len) {
+  const { half, root } = hmaLengths(len);
   const a = wmaSeries(src, half), b = wmaSeries(src, len);
   const diff = src.map((_, i) => a[i] === null || b[i] === null ? null : 2 * a[i] - b[i]);
   return wmaSeries(diff, root);

@@ -619,7 +619,7 @@ export const KNOWLEDGE_BASE_V4 = Object.freeze({
       },
       "prophet": {
         "source_hash": "696544c53144af1c1888f3f38b8c8084bcbb78dea3c4c0d571e0fffb224f1ce6",
-        "implementation_hash": "14ab33f7cedb7c17b556ea8d84fb1831ba0419271bf96b126b1263366614886f"
+        "implementation_hash": "98b16e1183b64889cea56cae16c2e8105fd537d97c3a56fbbe63eb96845a78ab"
       },
       "gmi_m5": {
         "source_hash": "c5285333399a5a1ac677edb24e13aa0483b3af084de9ea403cf378be446646f7",
@@ -627,7 +627,7 @@ export const KNOWLEDGE_BASE_V4 = Object.freeze({
       },
       "prophet_m5": {
         "source_hash": "696544c53144af1c1888f3f38b8c8084bcbb78dea3c4c0d571e0fffb224f1ce6",
-        "implementation_hash": "451bfff63ff463d0e53cac4067a3708b8443af2e6d2b69d5648eac21e559e4ab"
+        "implementation_hash": "e948d65718f6e22e942f6277de3a8ca2324c909c341f69a6ac1d8683beaf421c"
       },
       "gmi_m15": {
         "source_hash": "c5285333399a5a1ac677edb24e13aa0483b3af084de9ea403cf378be446646f7",
@@ -635,7 +635,7 @@ export const KNOWLEDGE_BASE_V4 = Object.freeze({
       },
       "prophet_m15": {
         "source_hash": "696544c53144af1c1888f3f38b8c8084bcbb78dea3c4c0d571e0fffb224f1ce6",
-        "implementation_hash": "2d3b7ea221f1d15d286cc797646d208334d7770855a2e8270aefc33879d4d244"
+        "implementation_hash": "2005c79a0251ed7f1131ee41f5a1667b3f72ce36b52cbe98f6c0595f917812e0"
       },
       "gmi_h4": {
         "source_hash": "c5285333399a5a1ac677edb24e13aa0483b3af084de9ea403cf378be446646f7",
@@ -643,7 +643,7 @@ export const KNOWLEDGE_BASE_V4 = Object.freeze({
       },
       "prophet_h4": {
         "source_hash": "696544c53144af1c1888f3f38b8c8084bcbb78dea3c4c0d571e0fffb224f1ce6",
-        "implementation_hash": "19c478136ad691781bf3412457f5a245e72357dc67690934b3b99eaff7f4b7af"
+        "implementation_hash": "e74d31ab2bddc6e31687ffb4a06c0dd30507a430fb37cc4fc5e0720cdab5ae27"
       },
       "gmi_d1": {
         "source_hash": "c5285333399a5a1ac677edb24e13aa0483b3af084de9ea403cf378be446646f7",
@@ -651,7 +651,7 @@ export const KNOWLEDGE_BASE_V4 = Object.freeze({
       },
       "prophet_d1": {
         "source_hash": "696544c53144af1c1888f3f38b8c8084bcbb78dea3c4c0d571e0fffb224f1ce6",
-        "implementation_hash": "19c478136ad691781bf3412457f5a245e72357dc67690934b3b99eaff7f4b7af"
+        "implementation_hash": "e74d31ab2bddc6e31687ffb4a06c0dd30507a430fb37cc4fc5e0720cdab5ae27"
       },
       "probe_mizan": {
         "source_hash": "9bb614c889d44ed2e4e6f1bc4ca97d22a494a2ddf8c57e38083c94755d0b5ca5",

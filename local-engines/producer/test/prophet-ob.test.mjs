@@ -141,11 +141,13 @@ test("Z1a-P4 no list gives null; a malformed zone is skipped, never invented", (
 });
 
 test("Z1a-P5 the snapshot: chart_plane.zones.prophet; HUD sections and the plane's other fields byte-identical (pins taken on dc01868, before Z1a); <= 48 KiB; CPU within +15%", () => {
+  // Re-pinned 2026-12-16 for the HMA floor (core.mjs hmaLengths: floor(sqrt(n)) as Pine's ta.hma; item 10 (E), the owner's
+  // "fix both"): the Prophet slow line moves, so the HUD sections' and the snapshot's sha256 move with it. Only the pins changed.
   const end = Date.parse("2026-11-04T15:00:00Z");
   const bundle = bundleFrom({ endMs: end, baseMin: 1, days: 16 });
   const PINS = {
-    H1: { huds: "6e4197dc2300378ef89505fc8c488a4496217d065cd889d306c428c7038949dd", plane: "22e179cafd2841132e2c7a471e3dbedbc086a04aae878a258cef325f9b8442b0" },
-    M15: { huds: "a35623cb3e2ec3997d1ac7f8a6a081657f4f6454f50a1b89e00922502767ec77", plane: "68cd7c0db74cda501219d0fe2ff8ccb77cf1479b3ccbb6a9f70c30512cf086c0" }
+    H1: { huds: "c2ffdc99903b4e5ad102a210dc2cba47ac5cc6bc94028fdfd9fdf94a266eb192", plane: "22e179cafd2841132e2c7a471e3dbedbc086a04aae878a258cef325f9b8442b0" },
+    M15: { huds: "f67255ec38d0c16b0f411ba264c25b29c2967aade379c443a16ff700a6acba98", plane: "68cd7c0db74cda501219d0fe2ff8ccb77cf1479b3ccbb6a9f70c30512cf086c0" }
   };
   for (const chart of ["H1", "M15"]) {
     const t0 = performance.now();

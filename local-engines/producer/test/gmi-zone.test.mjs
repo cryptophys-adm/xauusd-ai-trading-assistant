@@ -213,9 +213,9 @@ test("Z1b-G5 no price is invented: no bars or no last close gives null; bars wit
 // The snapshots before Z1b, on b779c07 (main, Z1a): the whole snapshot (with `computed_at` from `now`) and the HUD
 // sections. With chart_plane.zones.aegis stripped, Z1b's snapshot is that one byte for byte.
 const SNAP_CASES = [
-  { chart: "H1", end: "2026-11-04T15:00:00Z", baseMin: 1, days: 16, snap: "fef84b8470d1e6480eaeb8ac334248a58ce1082a7e516596b46f8f1686e400f8", huds: "6e4197dc2300378ef89505fc8c488a4496217d065cd889d306c428c7038949dd" },
-  { chart: "M15", end: "2026-11-04T15:00:00Z", baseMin: 1, days: 16, snap: "eae83fec6d12f45e9d7da5223d6baf7d451b8027dff03f11ea0b5166edf6376a", huds: "a35623cb3e2ec3997d1ac7f8a6a081657f4f6454f50a1b89e00922502767ec77" },
-  { chart: "H4", end: "2026-11-04T02:00:00Z", baseMin: 5, days: 60, snap: "7b07539a944c9b729fdeee57212cc2d2bd9b203cefc749cc753f9ea9bd012b40", huds: "00515dbbfc3fa4db9a6317a864c054b7be06f020dda15eff9e49ae43726fdbf0" }
+  { chart: "H1", end: "2026-11-04T15:00:00Z", baseMin: 1, days: 16, snap: "61e5566a3d77db2d7d263d615a9cfb6329cd52c3c8fbd11085f57c0d8685e257", huds: "c2ffdc99903b4e5ad102a210dc2cba47ac5cc6bc94028fdfd9fdf94a266eb192" },
+  { chart: "M15", end: "2026-11-04T15:00:00Z", baseMin: 1, days: 16, snap: "3b2a1ad88db8375b6b96f0f83e459381d081d9895c111f3120822ac92b7254fa", huds: "f67255ec38d0c16b0f411ba264c25b29c2967aade379c443a16ff700a6acba98" },
+  { chart: "H4", end: "2026-11-04T02:00:00Z", baseMin: 5, days: 60, snap: "98ced8aed90564d83eb35194402f4f0aab88a29e295d911c873e02d95681af7a", huds: "c796c02c83b9c5a56d4519cdb9e73fc09d98d9c9c7b4b3b88a23a3c5b752623f" }
 ];
 const stripAegis = (snap) => {
   const c = structuredClone(snap);
@@ -224,6 +224,8 @@ const stripAegis = (snap) => {
 };
 
 test("Z1b-G6 the snapshot: chart_plane.zones.aegis on every chart GMI runs on; stripped, the snapshot, the HUD sections and hud-reading are Z1a's byte for byte; <= 48 KiB; the duplicate's CPU within +15%", async () => {
+  // Re-pinned 2026-12-16 for the HMA floor (core.mjs hmaLengths: floor(sqrt(n)) as Pine's ta.hma; item 10 (E), the owner's
+  // "fix both"): the Prophet slow line moves, so the HUD sections' and the snapshot's sha256 move with it. Only the pins changed.
   for (const c of SNAP_CASES) {
     const end = Date.parse(c.end);
     const bundle = bundleFrom({ endMs: end, baseMin: c.baseMin, days: c.days });
