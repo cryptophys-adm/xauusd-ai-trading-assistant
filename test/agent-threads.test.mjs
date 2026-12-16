@@ -394,11 +394,51 @@ test("the strategy reads the latest closed 5m bar: its confirmation counts only 
   const e = env();
   const now = Date.parse(BAR) + 60_000;
   const before = await liveM5Inputs(e, { now });
-  assert.deepEqual(before.confirmation, { buy_confirmed: true, sell_confirmed: false, verified: false, candle_time: BAR }, "no approved 5m record: unverified");
+  // (G, 2026-12-16) the check's reason, the 5m record's key and the read time ride along (observability only).
+  assert.deepEqual(before.confirmation, { buy_confirmed: true, sell_confirmed: false, verified: false, candle_time: BAR, reason: "unavailable", candle_key: `OANDA:XAUUSD:5:${Date.parse(BAR) - 300_000}`, read_ms_after_close: 60_000 }, "no approved 5m record: unverified");
   assert.equal(before.price, 4012, "the last 5m close");
   await seedVerifiedM5(e);
   assert.equal((await liveM5Inputs(e, { now })).confirmation.verified, true, "the 5m implementations approved: verified");
   assert.equal(await liveM5Inputs(e, { now: Date.parse(BAR) + 17 * 60_000 }), null, "older than 16 minutes: not live");
   const ctx = JSON.parse(m5({ sell_confirmed: true, buy_confirmed: false }));
   assert.equal((await liveM5Inputs({}, { now, context: ctx })).confirmation.sell_confirmed, true, "the context handed in by the 5m ingress wins over the cache");
+});
+
+test("G-1 (the orchestrator 2026-12-16, observability only) the 5m check says why: each reason, the 5m record's key and the read time after the close; `verified` means what it did", async () => {
+  const { verifiedM5Confirmation } = await import("../src/m5-verification.mjs");
+  const key = `OANDA:XAUUSD:5:${Date.parse(BAR) - 300_000}`;
+  const now = () => Date.parse(BAR) + 42_000;
+  const at = { candle_key: key, read_ms_after_close: 42_000 };
+  assert.deepEqual(await verifiedM5Confirmation({}, BAR, { now }), { verified: false, reason: "unavailable", ...at }, "no bindings");
+  const missing = env({ WEBHOOK_BUFFER: fakeKV({}) });
+  assert.deepEqual(await verifiedM5Confirmation(missing, BAR, { now }), { verified: false, reason: "no_local_5m_record", ...at }, "no record yet (the suspected KV race)");
+  const untrusted = env();
+  await seedVerifiedM5(untrusted, { approve: false });
+  assert.deepEqual(await verifiedM5Confirmation(untrusted, BAR, { now }), { verified: false, reason: "prophet_m5_parity_not_approved", ...at });
+  const ok = env();
+  await seedVerifiedM5(ok);
+  assert.deepEqual(await verifiedM5Confirmation(ok, BAR, { now }), { verified: true, reason: null, ...at });
+  // The 15m record under the 5m key is not a 5m identity.
+  const rec = JSON.parse(await ok.WEBHOOK_BUFFER.get(`localcalc-observed:${key}:prophet`));
+  const wrong = env({ WEBHOOK_BUFFER: fakeKV({ [`localcalc-observed:${key}:prophet`]: JSON.stringify({ ...rec, timeframe: "15" }) }) });
+  assert.equal((await verifiedM5Confirmation(wrong, BAR, { now })).reason, "not_a_5m_identity");
+  assert.deepEqual(await verifiedM5Confirmation({}, "not a time", { now }), { verified: false, reason: "unavailable", candle_key: null, read_ms_after_close: null });
+  // liveM5Inputs carries them, with its own clock; a check that throws reads check_failed and stays unverified.
+  const { liveM5Inputs } = await import("../src/strategy-engine.mjs");
+  const live = (await liveM5Inputs(ok, { now: Date.parse(BAR) + 61_000 })).confirmation;
+  assert.deepEqual([live.verified, live.reason, live.candle_key, live.read_ms_after_close], [true, null, key, 61_000]);
+  const broken = env({ WEBHOOK_BUFFER: { async get() { throw new Error("kv down"); } } });
+  const failed = (await liveM5Inputs(broken, { now: Date.parse(BAR) + 61_000 })).confirmation;
+  assert.deepEqual([failed.verified, failed.reason, failed.candle_key, failed.read_ms_after_close], [false, "check_failed", null, null]);
+});
+
+test("G-2 the stored record's context.m5_trigger gains reason, candle_key and read_ms_after_close; the council's evidence keeps its four fields", async () => {
+  const { councilContext, recordM5Trigger } = await import("../src/decision-engine.mjs");
+  const m5 = { buy_confirmed: true, sell_confirmed: false, verified: false, candle_time: BAR, reason: "no_local_5m_record", candle_key: "OANDA:XAUUSD:5:1", read_ms_after_close: 41_000 };
+  const c = councilContext({ inputs: { confirmations: { m5_prophet_r38: m5 } } });
+  assert.deepEqual(Object.keys(c.m5_trigger), ["buy_confirmed", "sell_confirmed", "verified", "candle_time"], "the council reads what it read before");
+  assert.deepEqual(recordM5Trigger(c.m5_trigger, m5), { ...c.m5_trigger, reason: "no_local_5m_record", candle_key: "OANDA:XAUUSD:5:1", read_ms_after_close: 41_000 });
+  assert.equal(recordM5Trigger(null, m5), null, "no trigger, nothing stamped");
+  assert.deepEqual(recordM5Trigger(c.m5_trigger, null), c.m5_trigger);
+  assert.deepEqual(recordM5Trigger(c.m5_trigger, { reason: null }), { ...c.m5_trigger, reason: null, candle_key: null, read_ms_after_close: null }, "a confirmation from before the stamps");
 });

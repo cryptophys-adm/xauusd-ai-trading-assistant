@@ -57,6 +57,7 @@ export function heartbeatMinutes(env: unknown): number;
 export function heartbeatMessage(decision: any, since: string | null): string;
 export function assess(loaded: any, options?: { now?: number; env?: any; analytics?: any; witnessWeights?: { weights: Record<string, number>; id?: string; source?: string } | null; agentRecords?: any; witnesses?: { cards: any[]; quorum: any; market: any } | null }): { cards: any[]; quorum: any; guards: any; market: any; witness_weights?: Record<string, number>; witness_weights_source?: string; witness_weights_id?: string | null };
 export function buildDecisionRecord(input: Record<string, any>): Record<string, any>;
+export function recordM5Trigger(trigger: Record<string, any> | null | undefined, m5: Record<string, any> | null | undefined): Record<string, any> | null;
 export function askCouncil(env: any, evidence: unknown, options?: { clock?: () => number; deadlineMs?: number }): Promise<Record<string, any>>;
 type RunOptions = { now?: number; clock?: () => number; send?: ((text: string) => Promise<void>) | null; recordSignal?: ((decision: any) => Promise<number>) | null; loaded?: any };
 export function runDecisionEngine(env: any, options: RunOptions & { barClose: string }): Promise<Record<string, any>>;

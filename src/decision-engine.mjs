@@ -1440,6 +1440,18 @@ export async function loadDecisionInputs(env, { now = Date.now() } = {}) {
   return { inputs, strategy, macro, global, correlations, regime, calendar, calendar_all, analytics };
 }
 
+/**
+ * Pure (G, the orchestrator 2026-12-16; observability only): the stored record's 5m trigger with why it is or is not
+ * verified (`reason`: null when verified, else "no_local_5m_record", "not_a_5m_identity", "prophet_m5_parity_not_approved",
+ * "unavailable" or "check_failed"), the 5m record's `candle_key`, and `read_ms_after_close` (when the record was read,
+ * in ms after the 5m bar's close). The record only: the council's evidence keeps the four fields it had, and `verified`
+ * means what it did.
+ */
+export function recordM5Trigger(trigger, m5) {
+  if (!trigger || !m5) return trigger ?? null;
+  return { ...trigger, reason: m5.reason ?? null, candle_key: m5.candle_key ?? null, read_ms_after_close: Number.isFinite(m5.read_ms_after_close) ? m5.read_ms_after_close : null };
+}
+
 /** Pure: the context the council reads beside the witnesses (no weights). */
 export function councilContext({ inputs = {}, correlations = null, regime = null, previous = null, market = null, now = Date.now() }) {
   const risk = eventRisk(inputs.calendar?.events || [], now);
@@ -2509,7 +2521,10 @@ export function buildDecisionRecord({ key, barClose, loaded, assessment = null, 
     // decided for each side's plan and for the trade (block or pass, which OB, the room in ATR and R), price-free.
     ...(smcZoneAheadRecord(strategy, guards, d) ? { smc_zone_ahead: smcZoneAheadRecord(strategy, guards, d) } : {}),
     cautions, vetoes: { long: guards.long.vetoes, short: guards.short.vetoes }, supports: { long: guards.long.supports ?? [], short: guards.short.supports ?? [] },
-    context: { ...councilContext({ inputs, correlations: loaded?.correlations ?? null, regime: loaded?.regime ?? null, previous, market, now }), ...(modelAdviceOf(council) ? { model: modelAdviceOf(council) } : {}) },
+    context: (() => {
+      const c = councilContext({ inputs, correlations: loaded?.correlations ?? null, regime: loaded?.regime ?? null, previous, market, now });
+      return { ...c, m5_trigger: recordM5Trigger(c.m5_trigger, inputs?.confirmations?.m5_prophet_r38 ?? null), ...(modelAdviceOf(council) ? { model: modelAdviceOf(council) } : {}) };
+    })(),
     strategy: strategy ? { decision: strategy.decision, state: strategy.state, direction: strategy.direction, confidence: strategy.confidence, headline: strategy.headline, price: strategy.price, atr_h1: strategy.atr_h1 } : null,
     // The Key Level Agent's candidate zones around price, on the feed's scale (owner 2026-11-12): Omega's
     // stop and target follow them while a position is open (src/omega-engine.mjs).
