@@ -1,5 +1,7 @@
 export const AL_PM_SHADOW_VERSION: "cryptophys.al-pm-shadow.v1";
 export const AL_PM_SHADOW_RETENTION_DAYS: number;
+export const AL_PM_BAR_CTX_RETENTION_DAYS: number;
+export function barCtxRow(context: unknown): { veto_side: "BUY" | "SELL" | null; trend_dir: number | null; overlays: number | null; climax: string | null; trend_available: 0 | 1 };
 export const AL_PM_SHADOW_HORIZON_BARS: number;
 export const AL_PM_GATE_FAMILIES: readonly string[];
 export const AL_PM_FAMILIES: readonly string[];
@@ -20,3 +22,13 @@ export function shadowPositions(
   rows?: { closed?: unknown[]; skips?: unknown[]; open?: unknown[]; decisions?: unknown[]; seqs?: Record<string, number> },
   options?: { max?: number }
 ): Array<Record<string, unknown>>;
+export const AL_PM_SOURCES: readonly ["live", "paper", "ledger"];
+export const AL_PM_ADDED_SOURCES: readonly ["paper", "ledger"];
+export const AL_PM_POOL_RULE: Readonly<{ sources: readonly string[]; min_acted_each: number; mann_whitney_p_gt: number }>;
+export const AL_PM_SOURCE_COLUMNS: ReadonlyArray<readonly [string, string]>;
+export function sourceTicket(source: string, n: number): number | null;
+export function sourceOfTicket(ticket: number): "live" | "paper" | "ledger";
+export function mannWhitneyP(a?: number[], b?: number[]): number | null;
+export function pooledGate(bySource?: Record<string, unknown[]>): { rule: Record<string, unknown>; families: Record<string, Record<string, unknown>> };
+export function sourceBlock(outcomes?: unknown[], skips?: unknown[]): Record<string, unknown>;
+export function ensureAlPmShadowSchema(db: unknown): Promise<void>;
