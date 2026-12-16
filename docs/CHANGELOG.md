@@ -5,6 +5,7 @@ deployment rules live in `docs/SSOT.md` and `AGENTS.md`; this file records only
 what changed and when, by merge commit and PR.
 
 ## 2026-12-16
+- feat(al-pm-shadow): stage A widening, PR 1, the per-bar context log (RFC #943; the owner via the orchestrator: "Perluas definisi posisi"). D1 `al_pm_bar_ctx` holds one row per 5m bar close while `AL_INTEGRATION` pm_shadow is record or on: Algo Labs' veto side, the 5m trend's sign, the overlay count and the climax label. Labels and signs only, never a price; 90-day retention. Nothing reads it yet; the live arm, its rows and its gate are unchanged. No switch or wrangler change.
 - fix(macro-room): a Consensus Discussion answer that names its own agent keeps the rest of its rebuttal targets, the way the War Rooms already do (orchestrator 2026-12-15, after the MN1 room check). `validateMacroRebuttal` drops the agent's own id (or its own display name) from `rebuts`; with nothing left the answer stands only when it concedes (bias changed from its opening; stored with `conceded: true`) or the room is unanimous (the Correlation Analyst's stress test), else `rebuts_invalid` as before. Over the 48 h to 2026-12-16 05:15Z all 16 macro `rebuts_invalid` rows were concessions naming themselves, so all 16 would have been kept. An explicit empty list outside a concession or a unanimous room is now refused too (the War Rooms' rule; 0 such answers in those 48 h). No prompt change; the War Room, H1 and H4 rooms are untouched.
 
 ## 2026-12-15
