@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useState, type ComponentType, type LazyExoti
 import AppShell, { NAV } from "./components/AppShell";
 import WarRoom from "./pages/WarRoom";
 import { OwnerOnly } from "./components/OwnerOnly";
+import { PageBoundary } from "./components/PageBoundary";
 import { Skeleton } from "./components/ui";
 import { ownerView, useRole } from "./lib/access";
 import { routeOf } from "./lib/route";
@@ -44,8 +45,10 @@ const parse = (hash: string) => routeOf(hash, window.location.pathname);
 
 export default function App() {
   const [route, setRoute] = useState(() => parse(window.location.hash));
+  // The page boundary's reset key: the path and hash, so another page or tab renders again after an error.
+  const [loc, setLoc] = useState(() => window.location.pathname + window.location.hash);
   useEffect(() => {
-    const on = () => { setRoute(parse(window.location.hash)); window.scrollTo({ top: 0 }); };
+    const on = () => { setRoute(parse(window.location.hash)); setLoc(window.location.pathname + window.location.hash); window.scrollTo({ top: 0 }); };
     window.addEventListener("hashchange", on);
     window.addEventListener("popstate", on);
     return () => {
@@ -66,9 +69,11 @@ export default function App() {
   const Page = PAGES[current] ?? WarRoom;
   return (
     <AppShell current={current}>
-      <Suspense fallback={<div className="mx-auto max-w-[1680px] px-3 py-4 sm:px-6"><Skeleton rows={6} /></div>}>
-        <Page />
-      </Suspense>
+      <PageBoundary resetKey={loc}>
+        <Suspense fallback={<div className="mx-auto max-w-[1680px] px-3 py-4 sm:px-6"><Skeleton rows={6} /></div>}>
+          <Page />
+        </Suspense>
+      </PageBoundary>
     </AppShell>
   );
 }
