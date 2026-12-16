@@ -257,8 +257,43 @@ async function readJson(kv, key) {
   try { return JSON.parse(raw); } catch { return null; }
 }
 
+// Cloudflare KV reads on the same edge PoP can serve up to ~60s stale values immediately after a write.
+// Remember each isolate's own series writes for 75s per KV binding so applyMt5Fallback -> buildBundle
+// always observes the just-written closed M1/M5/M15/H1 bars on the same scheduled execution.
+const WRITTEN_SERIES = new WeakMap();
+export const WRITTEN_SERIES_TTL_MS = 75_000;
+
+function seriesWrittenMap(kv) {
+  if (!kv || typeof kv !== "object") return null;
+  let map = WRITTEN_SERIES.get(kv);
+  if (!map) { map = new Map(); WRITTEN_SERIES.set(kv, map); }
+  return map;
+}
+
+function recordFresherThan(candidate, baseline) {
+  if (!candidate) return false;
+  if (!baseline) return true;
+  const candLast = candidate?.candles?.at(-1)?.time ?? -Infinity;
+  const baseLast = baseline?.candles?.at(-1)?.time ?? -Infinity;
+  if (candLast !== baseLast) return candLast > baseLast;
+  const candFetched = Date.parse(candidate?.fetched_at || "");
+  const baseFetched = Date.parse(baseline?.fetched_at || "");
+  if (Number.isFinite(candFetched) && Number.isFinite(baseFetched) && candFetched !== baseFetched) {
+    return candFetched > baseFetched;
+  }
+  return (candidate?.candles?.length ?? 0) > (baseline?.candles?.length ?? 0);
+}
+
 export async function readSeries(kv, spec) {
-  return readJson(kv, SERIES_KEY_PREFIX + spec.key);
+  const fromKv = await readJson(kv, SERIES_KEY_PREFIX + spec.key);
+  const map = seriesWrittenMap(kv);
+  const entry = map?.get(spec.key);
+  if (!entry) return fromKv;
+  if (Math.abs(Date.now() - entry.writtenAt) > WRITTEN_SERIES_TTL_MS) {
+    map.delete(spec.key);
+    return fromKv;
+  }
+  return recordFresherThan(entry.record, fromKv) ? entry.record : fromKv;
 }
 
 /**
@@ -284,6 +319,7 @@ export function tailOf(record, bars = TAIL_BARS) {
 export async function writeSeries(kv, spec, record) {
   if (TAIL_SERIES.includes(spec.key)) await kv.put(TAIL_KEY_PREFIX + spec.key, JSON.stringify(tailOf(record)), { expirationTtl: 60 * 60 * 24 * 30 });
   await kv.put(SERIES_KEY_PREFIX + spec.key, JSON.stringify(record), { expirationTtl: 60 * 60 * 24 * 30 });
+  seriesWrittenMap(kv)?.set(spec.key, { record, writtenAt: Date.now() });
 }
 
 /**
