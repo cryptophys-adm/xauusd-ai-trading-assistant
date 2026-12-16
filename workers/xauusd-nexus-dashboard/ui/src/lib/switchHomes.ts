@@ -50,7 +50,7 @@ export const SWITCH_HOMES: readonly SwitchHome[] = [
     keys: ["HARMONIC_PATTERNS_MODE", "HARMONIC_PRZ_LEVEL_MODE", "HARMONIC_NAV_MODE", "HARMONIC_1M_PRZ_MODE"] },
   { page: "orb", label: "Opening Range (ORB)", href: "/#/orb", card: "Router", moved: true, keys: ["ORB_REGIME_ROUTER_MODE"] },
   { page: "calendar", label: "Economic Calendar", href: "/#/calendar", card: "Blackout", moved: true,
-    keys: ["CALENDAR_CONTRARIAN", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES", "EVENT_TRIGGER_MODE"] },
+    keys: ["CALENDAR_CONTRARIAN", "CALENDAR_PRIMARY_MODE", "BLACKOUT_BEFORE_MINUTES", "BLACKOUT_AFTER_MINUTES", "EVENT_TRIGGER_MODE"] },
   { page: "news", label: "News", href: "/#/news", card: "Geopolitics", moved: true, keys: ["NEWS_GEOPOLITICS_MODE"] },
   { page: "shadow", label: "Shadow Testing", href: "/#/shadow", card: "Evidence", moved: true, keys: ["MODE_SHADOW_EVIDENCE", "MODE_PROBATION"] },
   { page: "aether", label: "Aether", href: "/#/aether", card: "Knowledge", moved: true, keys: ["SHADOW_KNOWLEDGE_ENABLED", "KNOWLEDGE_VERDICT_POSTS"] },

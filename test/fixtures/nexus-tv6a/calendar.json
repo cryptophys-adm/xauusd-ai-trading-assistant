@@ -240,6 +240,12 @@
     }
   ],
   "gate_source": "forexfactory",
+  "primary": {
+    "mode": "off",
+    "prefers": "forexfactory",
+    "served": "forexfactory",
+    "comparison": null
+  },
   "risk": {
     "gate": {
       "currencies": [
