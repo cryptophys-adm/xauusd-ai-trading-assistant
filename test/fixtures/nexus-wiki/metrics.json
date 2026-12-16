@@ -1,0 +1,1494 @@
+{
+  "status": "ok",
+  "version": "cryptophys.wiki-metrics.v1",
+  "glossary_version": "cryptophys.metric-glossary.v1",
+  "agents": [
+    {
+      "id": "prophet_r38",
+      "name": "Prophet R38",
+      "formerly": null,
+      "kind": "engine",
+      "family": "structure",
+      "rooms": [],
+      "dismantled": null,
+      "source": {
+        "indicator": "Prophet R38",
+        "pine": "pinescript/ssot/The-Prophet-v7.02-R38.txt"
+      },
+      "metrics": []
+    },
+    {
+      "id": "prophet_r37",
+      "name": "Prophet R37 (GMI shared core)",
+      "formerly": null,
+      "kind": "engine",
+      "family": "structure",
+      "rooms": [],
+      "dismantled": null,
+      "source": {
+        "indicator": "GMI v12.70 (embedded Prophet R37)",
+        "pine": "pinescript/ssot/Global-Multiverse-Interceptor-v12.70.txt"
+      },
+      "metrics": []
+    },
+    {
+      "id": "gmi_v12_70",
+      "name": "GMI v12.70",
+      "formerly": null,
+      "kind": "engine",
+      "family": "trend",
+      "rooms": [],
+      "dismantled": null,
+      "source": {
+        "indicator": "GMI v12.70",
+        "pine": "pinescript/ssot/Global-Multiverse-Interceptor-v12.70.txt"
+      },
+      "metrics": []
+    },
+    {
+      "id": "mizan",
+      "name": "Shared Indicator Library",
+      "formerly": "CryptophysMizanLib",
+      "kind": "library",
+      "family": "library",
+      "rooms": [],
+      "dismantled": null,
+      "source": {
+        "indicator": "CryptophysMizanLib",
+        "pine": "pinescript/ssot/CryptophysMizanLib-uploaded.txt"
+      },
+      "metrics": []
+    },
+    {
+      "id": "r37_funnel",
+      "name": "Signal Confirmation Gate",
+      "formerly": "R37 Funnel",
+      "kind": "hud",
+      "family": "structure",
+      "rooms": [],
+      "dismantled": {
+        "on": "2026-11-11",
+        "why": "Dismantled by the owner on 2026-11-11: neutral in 87 to 97 percent of about 190 War Room openings on the 15m chart, never a BUY or SELL."
+      },
+      "source": {
+        "indicator": "Prophet R38",
+        "pine": "pinescript/ssot/The-Prophet-v7.02-R38.txt",
+        "section": "funnel_table"
+      },
+      "metrics": [
+        {
+          "field": "buy_confirmed / sell_confirmed",
+          "fields": [
+            "buy_confirmed",
+            "sell_confirmed"
+          ],
+          "label": "Confirmed signal",
+          "computes": "The first bar inside a 3-bar window that has a breakout candle, a fresh divergence state and relative volume at its threshold.",
+          "formerly": "Prophet's signal / the funnel confirmed",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "buy_high_quality / sell_high_quality",
+          "fields": [
+            "buy_high_quality",
+            "sell_high_quality"
+          ],
+          "label": "Confirmed + volume and depth filter",
+          "computes": "A confirmed signal with relative volume at 1.0 or more and the window's z-score beyond 0.618.",
+          "formerly": "the high-quality filter",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "gate_status",
+          "fields": [
+            "gate_status"
+          ],
+          "label": "Signal window state",
+          "computes": "The state of the confirmation window: no setup, waiting for the price, divergence-state or volume test, or confirmed.",
+          "formerly": "the setup gate",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "buy_candidate / sell_candidate",
+          "fields": [
+            "buy_candidate",
+            "sell_candidate"
+          ],
+          "label": "Oscillator signal-line cross (trigger)",
+          "computes": "The composite stochastic's fast line crosses its signal line while beyond -0.15 (buy) or +0.15 (sell).",
+          "formerly": "a candidate cross",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "buy_price_confirm / sell_price_confirm",
+          "fields": [
+            "buy_price_confirm",
+            "sell_price_confirm"
+          ],
+          "label": "Close beyond the prior bar's high / low",
+          "computes": "A raw per-bar test: an up bar closing above the previous high (buy) or its mirror (sell); true whether or not a setup is active.",
+          "formerly": "the price stage",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "buy_structure_confirm / sell_structure_confirm",
+          "fields": [
+            "buy_structure_confirm",
+            "sell_structure_confirm"
+          ],
+          "label": "Fresh divergence state",
+          "computes": "A raw per-bar test: a divergence or its resolution on that side with an event in the last 6 bars; true whether or not a setup is active.",
+          "formerly": "the structure stage",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "buy_volume_pass / sell_volume_pass",
+          "fields": [
+            "buy_volume_pass",
+            "sell_volume_pass"
+          ],
+          "label": "Relative volume test",
+          "computes": "A raw per-bar test of relative volume against its threshold; the same value on both sides.",
+          "formerly": "the volume stage",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        }
+      ]
+    },
+    {
+      "id": "prophet",
+      "name": "Momentum & Divergence (Composite Stochastic)",
+      "formerly": "Prophet",
+      "kind": "hud",
+      "family": "structure",
+      "rooms": [
+        "M15",
+        "H1",
+        "H4",
+        "D1"
+      ],
+      "dismantled": null,
+      "source": {
+        "indicator": "Prophet R38",
+        "pine": "pinescript/ssot/The-Prophet-v7.02-R38.txt",
+        "section": "hud"
+      },
+      "metrics": [
+        {
+          "field": "buy_confirmed / sell_confirmed",
+          "fields": [
+            "buy_confirmed",
+            "sell_confirmed"
+          ],
+          "label": "Confirmed signal",
+          "computes": "The first bar inside a 3-bar window that has a breakout candle, a fresh divergence state and relative volume at its threshold.",
+          "formerly": "Prophet's signal / the funnel confirmed",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "buy_high_quality / sell_high_quality",
+          "fields": [
+            "buy_high_quality",
+            "sell_high_quality"
+          ],
+          "label": "Confirmed + volume and depth filter",
+          "computes": "A confirmed signal with relative volume at 1.0 or more and the window's z-score beyond 0.618.",
+          "formerly": "the high-quality filter",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "prophet_dir",
+          "fields": [
+            "prophet_dir"
+          ],
+          "label": "Momentum direction (divergence-checked)",
+          "computes": "The sign of the composite stochastic, set to zero when a divergence contradicts it.",
+          "formerly": "Prophet's direction",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "d_enc",
+          "fields": [
+            "d_enc"
+          ],
+          "label": "Divergence state",
+          "computes": "A regular oscillator divergence (+1 bullish, -1 bearish), then its resolution by a close beyond the stored price extreme (-3 resolved bullish, +3 resolved bearish).",
+          "formerly": "Prophet's structure / the price-action structure",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "structure_subtype",
+          "fields": [
+            "structure_subtype"
+          ],
+          "label": "Breakout quality",
+          "computes": "The class of the bar that resolved the divergence, from its wick and volume: a confirmed breakout or breakdown, or a suspect one (a rejection wick or no volume expansion).",
+          "formerly": "bull trap / bear trap / true breakout",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "t_enc",
+          "fields": [
+            "t_enc"
+          ],
+          "label": "Management state code",
+          "computes": "A first-match rule code from the divergence state, the oscillator level, Hurst, the z-score, the efficiency ratio and relative volume; code 5 is a chart-timeframe test (Hurst above 0.60 with the z-score at least 1.0 from the mean), not a higher-timeframe one.",
+          "formerly": "the momentum and trade-management state",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "gate_status",
+          "fields": [
+            "gate_status"
+          ],
+          "label": "Signal window state",
+          "computes": "The state of the confirmation window: no setup, waiting for the price, divergence-state or volume test, or confirmed.",
+          "formerly": "the setup gate",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "cycle_intensity",
+          "fields": [
+            "cycle_intensity"
+          ],
+          "label": "Range-position alignment (13/34/55)",
+          "computes": "+3 or -3 when the close is on the same side of the midpoint of its 13-, 34- and 55-bar high-low ranges, otherwise mixed; the common state in a directional move, not a strength measure.",
+          "formerly": "the three Prophet cycles",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "kww_zscore",
+          "fields": [
+            "kww_zscore"
+          ],
+          "label": "Price z-score (KWW-weighted, 50)",
+          "computes": "The z-score of the close against a stretched-exponential (KWW) weighted mean and deviation of the last 50 bars.",
+          "formerly": "the price z-score",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "hurst",
+          "fields": [
+            "hurst"
+          ],
+          "label": "Hurst exponent (R/S estimate)",
+          "computes": "A single-window rescaled-range estimate on 100 log returns; it reads about 0.52 on a random walk, so only values above 0.60 are read as persistent and below 0.45 as anti-persistent.",
+          "formerly": "the Hurst exponent (strong trend / weak trend)",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "efficiency_ratio",
+          "fields": [
+            "efficiency_ratio"
+          ],
+          "label": "Efficiency Ratio (Kaufman, 14)",
+          "computes": "Kaufman's efficiency ratio over 14 bars: net move divided by the sum of absolute one-bar moves.",
+          "formerly": null,
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "volume_ratio",
+          "fields": [
+            "volume_ratio"
+          ],
+          "label": "Relative volume (RVOL 20, capped 2x)",
+          "computes": "The bar's volume over the previous bar's 20-bar average volume, capped at 2.",
+          "formerly": "volume against its 20-bar average",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "oscillator_fast / oscillator_slow",
+          "fields": [
+            "oscillator_fast",
+            "oscillator_slow"
+          ],
+          "label": "Composite stochastic: fast line / signal line",
+          "computes": "Efficiency-ratio-weighted Hull blends (6/12 and 13/26) of a volume-weighted composite %K over 13, 34 and 55 bars.",
+          "formerly": "the fast and slow oscillator",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        }
+      ]
+    },
+    {
+      "id": "trade_management",
+      "name": "Confluence & Setup Readiness",
+      "formerly": "Trade Management",
+      "kind": "hud",
+      "family": "execution",
+      "rooms": [
+        "M15",
+        "H1",
+        "H4",
+        "D1"
+      ],
+      "dismantled": null,
+      "source": {
+        "indicator": "Prophet R38",
+        "pine": "pinescript/ssot/The-Prophet-v7.02-R38.txt",
+        "section": "trade_management_hud"
+      },
+      "metrics": [
+        {
+          "field": "prophet_dir",
+          "fields": [
+            "prophet_dir"
+          ],
+          "label": "Momentum direction (divergence-checked)",
+          "computes": "The sign of the composite stochastic, set to zero when a divergence contradicts it.",
+          "formerly": "Prophet's direction",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "gmi_dir",
+          "fields": [
+            "gmi_dir"
+          ],
+          "label": "Composite-signal direction",
+          "computes": "The direction of the composite signal before the confluence gate resets it (+1 for a bullish signal, -1 for a bearish one, else 0).",
+          "formerly": "GMI's read",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        },
+        {
+          "field": "conflict",
+          "fields": [
+            "conflict"
+          ],
+          "label": "Conflict flag",
+          "computes": "Set when the confluence gate neutralises the composite signal; it has four causes, only one of which is the momentum direction against the composite signal.",
+          "formerly": "Prophet and GMI in conflict",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        },
+        {
+          "field": "gate",
+          "fields": [
+            "gate"
+          ],
+          "label": "Confluence gate",
+          "computes": "The agreement of the momentum direction, the composite signal and price versus the volume profile's value area.",
+          "formerly": "the shared gate / the execution gate",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        },
+        {
+          "field": "cycle_intensity",
+          "fields": [
+            "cycle_intensity"
+          ],
+          "label": "Range-position alignment (13/34/55)",
+          "computes": "+3 or -3 when the close is on the same side of the midpoint of its 13-, 34- and 55-bar high-low ranges, otherwise mixed; the common state in a directional move, not a strength measure.",
+          "formerly": "the three Prophet cycles",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "kww_zscore",
+          "fields": [
+            "kww_zscore"
+          ],
+          "label": "Price z-score (KWW-weighted, 50)",
+          "computes": "The z-score of the close against a stretched-exponential (KWW) weighted mean and deviation of the last 50 bars.",
+          "formerly": "the price z-score",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "ob_filter_status",
+          "fields": [
+            "ob_filter_status"
+          ],
+          "label": "Zone filter",
+          "computes": "Whether the best eligible volume-pivot zone on the side of the range-position alignment scores 55 or more.",
+          "formerly": "the order-block filter",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "active_bull_ob / active_bear_ob",
+          "fields": [
+            "active_bull_ob",
+            "active_bear_ob"
+          ],
+          "label": "Active bullish / bearish volume-pivot zones",
+          "computes": "The count of live volume-pivot zones per side.",
+          "formerly": "active bullish / bearish order blocks",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "buy_trade_ready / sell_trade_ready",
+          "fields": [
+            "buy_trade_ready",
+            "sell_trade_ready"
+          ],
+          "label": "Zone setup ready",
+          "computes": "Alignment, a qualified zone, a target and a reward-to-risk of 2 or more on that side.",
+          "formerly": "trade-ready on the order-block rules",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        }
+      ]
+    },
+    {
+      "id": "interstellar_eyes",
+      "name": "Camarilla Levels (Multi-Timeframe)",
+      "formerly": "The Interstellar Eyes",
+      "kind": "hud",
+      "family": "levels",
+      "rooms": [
+        "M15",
+        "H1",
+        "H4",
+        "D1"
+      ],
+      "dismantled": null,
+      "source": {
+        "indicator": "GMI v12.70",
+        "pine": "pinescript/ssot/Global-Multiverse-Interceptor-v12.70.txt",
+        "section": "hud_main col 0"
+      },
+      "metrics": [
+        {
+          "field": "camarilla",
+          "fields": [
+            "camarilla"
+          ],
+          "label": "Camarilla levels",
+          "computes": "The Camarilla H3 to H6 and L3 to L6 levels of each timeframe, from its previous bar's high, low and close.",
+          "formerly": null,
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        },
+        {
+          "field": "band",
+          "fields": [
+            "band"
+          ],
+          "label": "Camarilla zone",
+          "computes": "The interval between two Camarilla levels that holds the close, per timeframe.",
+          "formerly": "the Camarilla band",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        },
+        {
+          "field": "close",
+          "fields": [
+            "close"
+          ],
+          "label": "Close of the last closed bar",
+          "computes": "The close of the chart's last closed bar, the price the levels and zones are compared with.",
+          "formerly": null,
+          "source": "the chart's closed bars"
+        }
+      ]
+    },
+    {
+      "id": "kinetic_engine",
+      "name": "Trend Slope & Dispersion",
+      "formerly": "Kinetic Engine (TVA)",
+      "kind": "hud",
+      "family": "trend",
+      "rooms": [
+        "M15",
+        "H1",
+        "H4",
+        "D1"
+      ],
+      "dismantled": null,
+      "source": {
+        "indicator": "GMI v12.70",
+        "pine": "pinescript/ssot/Global-Multiverse-Interceptor-v12.70.txt",
+        "section": "hud_main col 7"
+      },
+      "metrics": [
+        {
+          "field": "theta",
+          "fields": [
+            "theta"
+          ],
+          "label": "Regression slope angle",
+          "computes": "A 3-bar EMA of the arctangent of 10 times the least-squares slope per bar over ATR(14), in degrees, on an adaptive 93- to 300-bar window.",
+          "formerly": "the adaptive channel angle (theta)",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        },
+        {
+          "field": "omega",
+          "fields": [
+            "omega"
+          ],
+          "label": "Slope change per bar",
+          "computes": "A 3-bar EMA of the first difference of the slope angle.",
+          "formerly": "angular velocity (omega)",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        },
+        {
+          "field": "alpha",
+          "fields": [
+            "alpha"
+          ],
+          "label": "Slope acceleration",
+          "computes": "A 3-bar EMA of the first difference of the slope change.",
+          "formerly": "angular acceleration (alpha)",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        },
+        {
+          "field": "entropy",
+          "fields": [
+            "entropy"
+          ],
+          "label": "Return dispersion (CV of absolute returns, 50)",
+          "computes": "The standard deviation over the mean of 49 absolute one-bar returns, capped at 1; a dispersion measure with no bins and no logarithm, so not an entropy.",
+          "formerly": "market entropy",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        },
+        {
+          "field": "is_chaos",
+          "fields": [
+            "is_chaos"
+          ],
+          "label": "High-dispersion regime flag",
+          "computes": "True when return dispersion is at or above 0.80; informational, it does not change the composite signal by itself.",
+          "formerly": "chaos / the system guard",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        }
+      ]
+    },
+    {
+      "id": "fabio_amt",
+      "name": "Volume Profile (POC / Value Area)",
+      "formerly": "Fabio AMT Sensors",
+      "kind": "hud",
+      "family": "volume",
+      "rooms": [
+        "M15",
+        "H1",
+        "H4",
+        "D1"
+      ],
+      "dismantled": null,
+      "source": {
+        "indicator": "GMI v12.70",
+        "pine": "pinescript/ssot/Global-Multiverse-Interceptor-v12.70.txt",
+        "section": "hud_main col 9"
+      },
+      "metrics": [
+        {
+          "field": "poc / vah / val",
+          "fields": [
+            "poc",
+            "vah",
+            "val"
+          ],
+          "label": "Volume profile: POC / value area high / low",
+          "computes": "A 300-bar, 40-bin tick-volume profile: its point of control and the value area that holds 65 to 80 percent of the volume.",
+          "formerly": null,
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        },
+        {
+          "field": "close",
+          "fields": [
+            "close"
+          ],
+          "label": "Close of the last closed bar",
+          "computes": "The close of the chart's last closed bar, the price the levels and zones are compared with.",
+          "formerly": null,
+          "source": "the chart's closed bars"
+        },
+        {
+          "field": "footprint_status",
+          "fields": [
+            "footprint_status"
+          ],
+          "label": "Volume-delta state",
+          "computes": "One of 12 states from a volume-delta proxy (each intrabar's volume counted as buying when it closed up and selling when it closed down) and its 14-bar rolling sum; no bid/ask footprint data exists.",
+          "formerly": "the footprint",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        }
+      ]
+    },
+    {
+      "id": "chronos_matrix",
+      "name": "Sessions & Central Pivot Range",
+      "formerly": "Chronos Matrix",
+      "kind": "hud",
+      "family": "levels",
+      "rooms": [
+        "M15",
+        "H1",
+        "H4",
+        "D1"
+      ],
+      "dismantled": null,
+      "source": {
+        "indicator": "GMI v12.70",
+        "pine": "pinescript/ssot/Global-Multiverse-Interceptor-v12.70.txt",
+        "section": "hud_aegis top"
+      },
+      "metrics": [
+        {
+          "field": "session_tokyo / session_london / session_new_york",
+          "fields": [
+            "session_tokyo",
+            "session_london",
+            "session_new_york"
+          ],
+          "label": "Session flags",
+          "computes": "Whether the bar's open falls inside fixed New York-clock windows: Tokyo 19:00 to 04:00, London 03:00 to 12:00, New York 08:00 to 17:00.",
+          "formerly": null,
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        },
+        {
+          "field": "daily_cpr / weekly_cpr",
+          "fields": [
+            "daily_cpr",
+            "weekly_cpr"
+          ],
+          "label": "Central Pivot Range (daily / weekly)",
+          "computes": "The floor-pivot central pivot range (pivot, bottom and top central) of the previous day or week, and where the close sits against it.",
+          "formerly": "the daily / weekly pivot",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        },
+        {
+          "field": "verdict",
+          "fields": [
+            "verdict"
+          ],
+          "label": "Composite signal",
+          "computes": "The output of a fixed-priority rule cascade (first match wins): bullish, bearish, extension, exhaustion alert, preparing for a long, or wait.",
+          "formerly": "the GMI verdict / the action verdict",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        }
+      ]
+    },
+    {
+      "id": "aegis_footprint",
+      "name": "Volume Delta & Volume-Pivot Zones",
+      "formerly": "Aegis Footprint Matrix",
+      "kind": "hud",
+      "family": "order flow",
+      "rooms": [
+        "M15",
+        "H1",
+        "H4",
+        "D1"
+      ],
+      "dismantled": null,
+      "source": {
+        "indicator": "GMI v12.70",
+        "pine": "pinescript/ssot/Global-Multiverse-Interceptor-v12.70.txt",
+        "section": "hud_aegis lower"
+      },
+      "metrics": [
+        {
+          "field": "d_enc",
+          "fields": [
+            "d_enc"
+          ],
+          "label": "Divergence state",
+          "computes": "A regular oscillator divergence (+1 bullish, -1 bearish), then its resolution by a close beyond the stored price extreme (-3 resolved bullish, +3 resolved bearish).",
+          "formerly": "Prophet's structure / the price-action structure",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "footprint_status",
+          "fields": [
+            "footprint_status"
+          ],
+          "label": "Volume-delta state",
+          "computes": "One of 12 states from a volume-delta proxy (each intrabar's volume counted as buying when it closed up and selling when it closed down) and its 14-bar rolling sum; no bid/ask footprint data exists.",
+          "formerly": "the footprint",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        },
+        {
+          "field": "in_bull_order_block / in_bear_order_block",
+          "fields": [
+            "in_bull_order_block",
+            "in_bear_order_block"
+          ],
+          "label": "Touching bullish / bearish volume-pivot zone",
+          "computes": "True when the bar overlaps a live volume-pivot zone on that side.",
+          "formerly": "inside a bullish / bearish order block",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        },
+        {
+          "field": "in_bull_mitigation / in_bear_mitigation",
+          "fields": [
+            "in_bull_mitigation",
+            "in_bear_mitigation"
+          ],
+          "label": "Retest of broken high-volume level",
+          "computes": "True when the bar overlaps the band around a high-volume bar's close after price broke through it.",
+          "formerly": "a bullish / bearish mitigation zone",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        },
+        {
+          "field": "volume_veto",
+          "fields": [
+            "volume_veto"
+          ],
+          "label": "Low relative volume flag",
+          "computes": "True when the mean volume of the previous 3 bars is under 35 percent of the 20-bar mean.",
+          "formerly": "the volume veto / dead volume",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        }
+      ]
+    },
+    {
+      "id": "tactical_muscles",
+      "name": "Momentum Percentile (PPO Rank)",
+      "formerly": "Tactical Muscles",
+      "kind": "hud",
+      "family": "momentum",
+      "rooms": [
+        "M15",
+        "H1",
+        "H4",
+        "D1"
+      ],
+      "dismantled": null,
+      "source": {
+        "indicator": "GMI v12.70",
+        "pine": "pinescript/ssot/Global-Multiverse-Interceptor-v12.70.txt",
+        "section": "hud_tdm section 1"
+      },
+      "metrics": [
+        {
+          "field": "pct_rank",
+          "fields": [
+            "pct_rank"
+          ],
+          "label": "Momentum percentile rank",
+          "computes": "The 200-bar percentile rank of a PPO(35, 75) computed on a JMA approximation.",
+          "formerly": "the JMA momentum percentile rank",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        }
+      ]
+    },
+    {
+      "id": "macro_aether",
+      "name": "Multi-Timeframe Statistics & Cross-Asset Monitor",
+      "formerly": "Macro & Aether Sensors",
+      "kind": "hud",
+      "family": "macro",
+      "rooms": [
+        "M15",
+        "H1",
+        "H4",
+        "D1"
+      ],
+      "dismantled": null,
+      "source": {
+        "indicator": "GMI v12.70",
+        "pine": "pinescript/ssot/Global-Multiverse-Interceptor-v12.70.txt",
+        "section": "hud_tdm section 2"
+      },
+      "metrics": [
+        {
+          "field": "weighted_global_z",
+          "fields": [
+            "weighted_global_z"
+          ],
+          "label": "MTF weighted z-score",
+          "computes": "0.10 of the 15m, 0.15 of the 1H, 0.25 of the 4H, 0.30 of the daily and 0.20 of the weekly KWW z-score of gold; it includes the 15m timeframe, so it is not a higher-timeframe-only value.",
+          "formerly": "the multi-timeframe z-score (higher timeframes)",
+          "source": "GMI v12.70 and Prophet R38 (docs/metrics/MACRO_MIZAN.md)"
+        },
+        {
+          "field": "z_by_timeframe",
+          "fields": [
+            "z_by_timeframe"
+          ],
+          "label": "Z-score by timeframe",
+          "computes": "The KWW z-score (50 bars) of gold on each of the five timeframes.",
+          "formerly": null,
+          "source": "GMI v12.70 and Prophet R38 (docs/metrics/MACRO_MIZAN.md)"
+        },
+        {
+          "field": "alignment_code",
+          "fields": [
+            "alignment_code"
+          ],
+          "label": "Z-score sign agreement",
+          "computes": "Whether the chart's own z-score and the MTF weighted z-score have the same sign (both positive, both negative, disagree, or one is zero).",
+          "formerly": "the higher timeframes aligned bullish / bearish",
+          "source": "GMI v12.70 and Prophet R38 (docs/metrics/MACRO_MIZAN.md)"
+        },
+        {
+          "field": "global_hurst",
+          "fields": [
+            "global_hurst"
+          ],
+          "label": "MTF Hurst estimate (R/S, 50)",
+          "computes": "The same timeframe weights on a 50-bar rescaled-range Hurst estimate of gold; it reads about 0.52 on a random walk, and nothing in it is a macro quantity.",
+          "formerly": "the weighted global Hurst (macro regime)",
+          "source": "GMI v12.70 and Prophet R38 (docs/metrics/MACRO_MIZAN.md)"
+        },
+        {
+          "field": "macro_cycle",
+          "fields": [
+            "macro_cycle"
+          ],
+          "label": "Dollar and stablecoin momentum filter",
+          "computes": "Whether neither the 14-bar rate of change of the 4-hour dollar index nor that of the 4-hour USDT market cap is above zero (flat counts); the 14 bars are the chart's bars, so the lookback changes with the room.",
+          "formerly": "the macro cycle (risk on / risk off)",
+          "source": "GMI v12.70 and Prophet R38 (docs/metrics/MACRO_MIZAN.md)"
+        },
+        {
+          "field": "macro_shift / macro_shift_bars_4h",
+          "fields": [
+            "macro_shift",
+            "macro_shift_bars_4h"
+          ],
+          "label": "Dollar momentum trend / bars to momentum-slope zero",
+          "computes": "The slope angle of a 14-bar regression of that rate of change, averaged over the two series, and a linear projection of when the slope reaches zero: a momentum peak or trough, not a price reversal.",
+          "formerly": "the macro shift / a macro reversal",
+          "source": "GMI v12.70 and Prophet R38 (docs/metrics/MACRO_MIZAN.md)"
+        },
+        {
+          "field": "oil_rsi",
+          "fields": [
+            "oil_rsi"
+          ],
+          "label": "WTI RSI(14)",
+          "computes": "The 14-bar RSI of WTI crude oil on the chart's timeframe.",
+          "formerly": null,
+          "source": "GMI v12.70 and Prophet R38 (docs/metrics/MACRO_MIZAN.md)"
+        },
+        {
+          "field": "asset_gravity",
+          "fields": [
+            "asset_gravity"
+          ],
+          "label": "WTI momentum bias",
+          "computes": "(RSI(14) of WTI minus 50) over 50, mapped inversely to gold.",
+          "formerly": "the asset gravity",
+          "source": "GMI v12.70 and Prophet R38 (docs/metrics/MACRO_MIZAN.md)"
+        },
+        {
+          "field": "consolidation_gravity / consolidation_gravity_pct",
+          "fields": [
+            "consolidation_gravity",
+            "consolidation_gravity_pct"
+          ],
+          "label": "Volume-profile skew",
+          "computes": "The distance-weighted volume above price against the volume below it in the profile.",
+          "formerly": "the volume profile's pull (consolidation gravity)",
+          "source": "GMI v12.70 and Prophet R38 (docs/metrics/MACRO_MIZAN.md)"
+        },
+        {
+          "field": "kinetic_spread / kinetic_spread_pct",
+          "fields": [
+            "kinetic_spread",
+            "kinetic_spread_pct"
+          ],
+          "label": "Volatility band width",
+          "computes": "The width of the plus and minus 1.618 sigma band around the KWW mean (50 bars); the percent is of the lower band, not of price.",
+          "formerly": "the kinetic band (% of price)",
+          "source": "GMI v12.70 and Prophet R38 (docs/metrics/MACRO_MIZAN.md)"
+        },
+        {
+          "field": "q_gravity / q_gravity_pct",
+          "fields": [
+            "q_gravity",
+            "q_gravity_pct"
+          ],
+          "label": "Unfilled FVG imbalance",
+          "computes": "The net inverse-square imbalance of unfilled fair-value gaps above and below price, scaled by 0.618, so it runs from -61.8 to +61.8.",
+          "formerly": "unfilled fair value gaps pull (q-gravity %)",
+          "source": "GMI v12.70 and Prophet R38 (docs/metrics/MACRO_MIZAN.md)"
+        },
+        {
+          "field": "smri / smr_phase",
+          "fields": [
+            "smri",
+            "smr_phase"
+          ],
+          "label": "Filled-FVG flow index / phase",
+          "computes": "The 500-bar min-max position of a leaky sum of filled fair-value-gap mass, and its upper, lower or middle band.",
+          "formerly": "the smart-money reservoir index",
+          "source": "GMI v12.70 and Prophet R38 (docs/metrics/MACRO_MIZAN.md)"
+        }
+      ]
+    },
+    {
+      "id": "gabfx_price_action",
+      "name": "Quasimodo & S/R Flip Levels",
+      "formerly": "GABFX Price Action",
+      "kind": "hud",
+      "family": "price action",
+      "rooms": [],
+      "dismantled": {
+        "on": "2026-11-11",
+        "why": "Dismantled by the owner on 2026-11-11: neutral in 87 to 97 percent of about 190 War Room openings on the 15m chart, never a BUY or SELL."
+      },
+      "source": {
+        "indicator": "GMI v12.70",
+        "pine": "pinescript/ssot/Global-Multiverse-Interceptor-v12.70.txt",
+        "section": "hud_tdm section 3"
+      },
+      "metrics": [
+        {
+          "field": "in_qm_buy / in_qm_sell",
+          "fields": [
+            "in_qm_buy",
+            "in_qm_sell"
+          ],
+          "label": "Near Quasimodo level",
+          "computes": "True when price is within 1 ATR of a Quasimodo buy or sell line.",
+          "formerly": "a quasimodo level",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        },
+        {
+          "field": "in_rbs / in_sbr",
+          "fields": [
+            "in_rbs",
+            "in_sbr"
+          ],
+          "label": "Near S/R flip level",
+          "computes": "True when price is within 1 ATR of a broken swing line: resistance turned support, or support turned resistance.",
+          "formerly": "a flip level",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        }
+      ]
+    },
+    {
+      "id": "playbook_execution",
+      "name": "Signal Layers (Regime / Structure / Delta / Exhaustion)",
+      "formerly": "Playbook Execution",
+      "kind": "hud",
+      "family": "execution",
+      "rooms": [],
+      "dismantled": {
+        "on": "2026-11-11",
+        "why": "Dismantled by the owner on 2026-11-11: neutral in 87 to 97 percent of about 190 War Room openings on the 15m chart, never a BUY or SELL."
+      },
+      "source": {
+        "indicator": "GMI v12.70",
+        "pine": "pinescript/ssot/Global-Multiverse-Interceptor-v12.70.txt",
+        "section": "hud_tdm section 4"
+      },
+      "metrics": [
+        {
+          "field": "htf_state",
+          "fields": [
+            "htf_state"
+          ],
+          "label": "Regime filter",
+          "computes": "The regime input of the base rules: bullish, bearish, or neutral when return dispersion is high.",
+          "formerly": "the higher timeframe layer",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        },
+        {
+          "field": "mtf_state",
+          "fields": [
+            "mtf_state"
+          ],
+          "label": "Structure signal",
+          "computes": "The structure input of the base rules: a bullish or bearish structure signal, or none.",
+          "formerly": "the middle layer",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        },
+        {
+          "field": "ltf_state",
+          "fields": [
+            "ltf_state"
+          ],
+          "label": "Volume-delta signal",
+          "computes": "The volume-delta input of the base rules, with its momentum.",
+          "formerly": "the lower layer (order flow)",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        },
+        {
+          "field": "ext_state",
+          "fields": [
+            "ext_state"
+          ],
+          "label": "Exhaustion flag",
+          "computes": "The exhaustion input: momentum decelerating, or the composite stochastic's fast line overextended.",
+          "formerly": "the extension check",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        }
+      ]
+    },
+    {
+      "id": "decision_matrix",
+      "name": "Composite Signal & Confluence Filter",
+      "formerly": "Decision Matrix",
+      "kind": "hud",
+      "family": "trend",
+      "rooms": [
+        "M15",
+        "H1",
+        "H4",
+        "D1"
+      ],
+      "dismantled": null,
+      "source": {
+        "indicator": "GMI v12.70",
+        "pine": "pinescript/ssot/Global-Multiverse-Interceptor-v12.70.txt",
+        "section": "hud_tdm section 5"
+      },
+      "metrics": [
+        {
+          "field": "verdict",
+          "fields": [
+            "verdict"
+          ],
+          "label": "Composite signal",
+          "computes": "The output of a fixed-priority rule cascade (first match wins): bullish, bearish, extension, exhaustion alert, preparing for a long, or wait.",
+          "formerly": "the GMI verdict / the action verdict",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        },
+        {
+          "field": "conflict",
+          "fields": [
+            "conflict"
+          ],
+          "label": "Conflict flag",
+          "computes": "Set when the confluence gate neutralises the composite signal; it has four causes, only one of which is the momentum direction against the composite signal.",
+          "formerly": "Prophet and GMI in conflict",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        },
+        {
+          "field": "gate",
+          "fields": [
+            "gate"
+          ],
+          "label": "Confluence gate",
+          "computes": "The agreement of the momentum direction, the composite signal and price versus the volume profile's value area.",
+          "formerly": "the shared gate / the execution gate",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        },
+        {
+          "field": "branch",
+          "fields": [
+            "branch"
+          ],
+          "label": "Signal source rule",
+          "computes": "Which rule of the cascade fired: the base rule matrix or one of twelve override rules.",
+          "formerly": "the decision branch",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        },
+        {
+          "field": "is_chaos",
+          "fields": [
+            "is_chaos"
+          ],
+          "label": "High-dispersion regime flag",
+          "computes": "True when return dispersion is at or above 0.80; informational, it does not change the composite signal by itself.",
+          "formerly": "chaos / the system guard",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        }
+      ]
+    },
+    {
+      "id": "grid_bot_protocol",
+      "name": "Grid Suitability Index",
+      "formerly": "Grid Bot Protocol",
+      "kind": "hud",
+      "family": "execution",
+      "rooms": [],
+      "dismantled": {
+        "on": "2026-11-11",
+        "why": "Dismantled by the owner on 2026-11-11: neutral in 87 to 97 percent of about 190 War Room openings on the 15m chart, never a BUY or SELL."
+      },
+      "source": {
+        "indicator": "GMI v12.70",
+        "pine": "pinescript/ssot/Global-Multiverse-Interceptor-v12.70.txt",
+        "section": "hud_tdm section 6",
+        "candidate": "pinescript/candidates/Global-Multiverse-Interceptor-v12.70.hud.v1.txt"
+      },
+      "metrics": [
+        {
+          "field": "cshi_viability",
+          "fields": [
+            "cshi_viability"
+          ],
+          "label": "Range-activity percentile",
+          "computes": "The 100-bar percentile rank of a candle-shape and inefficiency score.",
+          "formerly": "the CSHI grid viability",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        },
+        {
+          "field": "deploy_status",
+          "fields": [
+            "deploy_status"
+          ],
+          "label": "Grid suitability class",
+          "computes": "One of four bands of the range-activity percentile: suitable for a range strategy or not.",
+          "formerly": "the deploy status (muddy waters, toxic chop)",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        }
+      ]
+    },
+    {
+      "id": "supertrend",
+      "name": "Supertrend (ATR 10, x3)",
+      "formerly": "Supertrend",
+      "kind": "indicator",
+      "family": "trend",
+      "rooms": [
+        "M15",
+        "H1",
+        "H4",
+        "D1"
+      ],
+      "dismantled": null,
+      "source": {
+        "indicator": "TradingView built-in ta.supertrend(3, 10)",
+        "builtin": "ta.supertrend"
+      },
+      "metrics": [
+        {
+          "field": "direction",
+          "fields": [
+            "direction"
+          ],
+          "label": "Supertrend direction",
+          "computes": "+1 while the close is above the Supertrend line, -1 while below.",
+          "formerly": null,
+          "source": "TradingView built-in ta.supertrend(3, 10) (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "line",
+          "fields": [
+            "line"
+          ],
+          "label": "Supertrend line",
+          "computes": "The trailing band of the median price plus or minus 3 times ATR(10).",
+          "formerly": null,
+          "source": "TradingView built-in ta.supertrend(3, 10) (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "factor / atr_period",
+          "fields": [
+            "factor",
+            "atr_period"
+          ],
+          "label": "Supertrend parameters",
+          "computes": "The ATR multiple (3) and the ATR length (10).",
+          "formerly": null,
+          "source": "TradingView built-in ta.supertrend(3, 10) (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "distance_atr",
+          "fields": [
+            "distance_atr"
+          ],
+          "label": "Distance to the line (ATR)",
+          "computes": "The close minus the Supertrend line, over ATR(10).",
+          "formerly": null,
+          "source": "TradingView built-in ta.supertrend(3, 10) (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "flipped / bars_since_flip",
+          "fields": [
+            "flipped",
+            "bars_since_flip"
+          ],
+          "label": "Flip on this bar / bars since the flip",
+          "computes": "Whether the direction changed on this closed bar, and the number of closed bars it has held since its last change.",
+          "formerly": null,
+          "source": "TradingView built-in ta.supertrend(3, 10) (docs/metrics/PROPHET.md)"
+        }
+      ]
+    },
+    {
+      "id": "order_blocks",
+      "name": "Volume-Pivot Zones",
+      "formerly": "Order Blocks",
+      "kind": "indicator",
+      "family": "order flow",
+      "rooms": [
+        "M15",
+        "H1",
+        "H4",
+        "D1"
+      ],
+      "dismantled": null,
+      "source": {
+        "indicator": "Prophet R38 order-block filter and GMI v12.70 Aegis validated blocks",
+        "pine": "pinescript/ssot/The-Prophet-v7.02-R38.txt"
+      },
+      "metrics": [
+        {
+          "field": "active_bull / active_bear",
+          "fields": [
+            "active_bull",
+            "active_bear"
+          ],
+          "label": "Active bullish / bearish volume-pivot zones",
+          "computes": "The count of live volume-pivot zones per side.",
+          "formerly": "active bullish / bearish order blocks",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "bull_top / bull_bottom",
+          "fields": [
+            "bull_top",
+            "bull_bottom"
+          ],
+          "label": "Best bullish volume-pivot zone",
+          "computes": "The top and bottom of the best eligible bullish zone: half of a volume-pivot candle, capped at 3 ATR; not an ICT order block.",
+          "formerly": "the best bullish order block",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "bear_top / bear_bottom",
+          "fields": [
+            "bear_top",
+            "bear_bottom"
+          ],
+          "label": "Best bearish volume-pivot zone",
+          "computes": "The top and bottom of the best eligible bearish zone: half of a volume-pivot candle, capped at 3 ATR; not an ICT order block.",
+          "formerly": "the best bearish order block",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "bull_target / bear_target",
+          "fields": [
+            "bull_target",
+            "bear_target"
+          ],
+          "label": "Opposing zone edge (long / short)",
+          "computes": "For longs the bottom edge of the top-scored bearish zone above price; for shorts the top edge of the top-scored bullish zone below it.",
+          "formerly": "the next opposite block",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "filter_status",
+          "fields": [
+            "filter_status"
+          ],
+          "label": "Zone filter",
+          "computes": "Whether the best eligible volume-pivot zone on the side of the range-position alignment scores 55 or more.",
+          "formerly": "the order-block filter",
+          "source": "Prophet R38 (docs/metrics/PROPHET.md)"
+        },
+        {
+          "field": "close",
+          "fields": [
+            "close"
+          ],
+          "label": "Close of the last closed bar",
+          "computes": "The close of the chart's last closed bar, the price the levels and zones are compared with.",
+          "formerly": null,
+          "source": "the chart's closed bars"
+        },
+        {
+          "field": "in_bull_order_block / in_bear_order_block",
+          "fields": [
+            "in_bull_order_block",
+            "in_bear_order_block"
+          ],
+          "label": "Touching bullish / bearish volume-pivot zone",
+          "computes": "True when the bar overlaps a live volume-pivot zone on that side.",
+          "formerly": "inside a bullish / bearish order block",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        },
+        {
+          "field": "in_bull_mitigation / in_bear_mitigation",
+          "fields": [
+            "in_bull_mitigation",
+            "in_bear_mitigation"
+          ],
+          "label": "Retest of broken high-volume level",
+          "computes": "True when the bar overlaps the band around a high-volume bar's close after price broke through it.",
+          "formerly": "a bullish / bearish mitigation zone",
+          "source": "GMI v12.70 (docs/metrics/GMI.md)"
+        }
+      ]
+    },
+    {
+      "id": "m15",
+      "name": "15m Desk",
+      "formerly": null,
+      "kind": "desk",
+      "family": "timeframe desk",
+      "rooms": [
+        "M15"
+      ],
+      "dismantled": null,
+      "source": {
+        "indicator": "Prophet R38, Prophet R37, GMI v12.70 (15m records)"
+      },
+      "metrics": []
+    },
+    {
+      "id": "h1",
+      "name": "1H Desk",
+      "formerly": null,
+      "kind": "desk",
+      "family": "timeframe desk",
+      "rooms": [
+        "H1"
+      ],
+      "dismantled": null,
+      "source": {
+        "indicator": "Prophet R38, Prophet R37, GMI v12.70 (1H records)"
+      },
+      "metrics": []
+    },
+    {
+      "id": "h4",
+      "name": "4H Desk",
+      "formerly": null,
+      "kind": "desk",
+      "family": "timeframe desk",
+      "rooms": [
+        "H4"
+      ],
+      "dismantled": null,
+      "source": {
+        "indicator": "Prophet R38, Prophet R37, GMI v12.70 (4H records)"
+      },
+      "metrics": []
+    },
+    {
+      "id": "d1",
+      "name": "D1 Desk",
+      "formerly": null,
+      "kind": "desk",
+      "family": "timeframe desk",
+      "rooms": [
+        "D1"
+      ],
+      "dismantled": null,
+      "source": {
+        "indicator": "Prophet R38, Prophet R37, GMI v12.70 (D1 records)"
+      },
+      "metrics": []
+    },
+    {
+      "id": "htf",
+      "name": "Higher-Timeframe Desk",
+      "formerly": null,
+      "kind": "desk",
+      "family": "higher timeframe",
+      "rooms": [],
+      "dismantled": {
+        "on": "2026-11-09",
+        "why": "retired when M15, H1, H4 and D1 became independent rooms; kept only to name stored messages"
+      },
+      "source": {
+        "indicator": "the next higher room's conclusion"
+      },
+      "metrics": []
+    },
+    {
+      "id": "news",
+      "name": "News Analyst",
+      "formerly": null,
+      "kind": "desk",
+      "family": "fundamentals",
+      "rooms": [
+        "M15",
+        "H1",
+        "H4",
+        "D1"
+      ],
+      "dismantled": null,
+      "source": {
+        "indicator": "News Daily"
+      },
+      "metrics": []
+    },
+    {
+      "id": "technical",
+      "name": "Technical Analyst",
+      "formerly": null,
+      "kind": "desk",
+      "family": "price action",
+      "rooms": [
+        "M15",
+        "H1",
+        "H4",
+        "D1"
+      ],
+      "dismantled": null,
+      "source": {
+        "indicator": "closed candles of the room's chart"
+      },
+      "metrics": []
+    },
+    {
+      "id": "risk",
+      "name": "Risk Manager",
+      "formerly": null,
+      "kind": "desk",
+      "family": "risk",
+      "rooms": [
+        "M15",
+        "H1",
+        "H4",
+        "D1"
+      ],
+      "dismantled": null,
+      "source": {
+        "indicator": "volatility, confirmations, conflicts"
+      },
+      "metrics": []
+    },
+    {
+      "id": "projection",
+      "name": "Projection Agent",
+      "formerly": null,
+      "kind": "desk",
+      "family": "projection",
+      "rooms": [],
+      "dismantled": {
+        "on": "2026-12-14",
+        "why": "Removed from every room by the owner on 2026-12-14; kept only to name stored messages and scores."
+      },
+      "source": {
+        "indicator": "Fibonacci, the probability cone, trendlines and the chart patterns of the room's chart"
+      },
+      "metrics": []
+    },
+    {
+      "id": "moderator",
+      "name": "Moderator",
+      "formerly": null,
+      "kind": "moderator",
+      "family": "moderator",
+      "rooms": [
+        "M15",
+        "H1",
+        "H4",
+        "D1"
+      ],
+      "dismantled": null,
+      "source": {
+        "indicator": "the room's bus, Consensus Discussion and crowd line"
+      },
+      "metrics": []
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "Signal source",
+      "formerly": "witness",
+      "meaning": "A card with a signed score and a weight."
+    },
+    {
+      "term": "Directional score",
+      "formerly": "lean",
+      "meaning": "A signed score in [-1, 1]; a source takes a side beyond +0.15 or -0.15."
+    },
+    {
+      "term": "Weighted average score",
+      "formerly": "quorum score / weighted lean",
+      "meaning": "The sum of weight times score over the sum of weights, the weights decayed by 0.9 per hour."
+    },
+    {
+      "term": "Long / short vote share",
+      "formerly": "long_share / short_share",
+      "meaning": "The weight beyond +0.15 or -0.15 over the directional weight only."
+    },
+    {
+      "term": "Abstention share",
+      "formerly": "neutral_share",
+      "meaning": "The non-directional weight over all weight."
+    },
+    {
+      "term": "Weighted majority rule",
+      "formerly": "quorum (the gate)",
+      "meaning": "A side passes with a vote share above 0.5, or with a score of at least 0.15 and a share above the other side's."
+    },
+    {
+      "term": "Rule-Based Composite Score (15m)",
+      "formerly": "Mizan Oracle / Mizan witness",
+      "meaning": "A fixed blend of two deterministic 15m scores; one of the council's signal sources."
+    }
+  ]
+}

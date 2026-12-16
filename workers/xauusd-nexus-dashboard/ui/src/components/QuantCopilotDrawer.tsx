@@ -272,7 +272,7 @@ export function QuantCopilotDrawer({
                   <div className="text-[11px] text-slate-400">Escalate to Cryptophys Cerebrum Mission Control</div>
                 </div>
                 <a
-                  href="https://nexus.cryptophys.work/console/#/ask"
+                  href="/console/#/ask"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="btn btn-approve text-[11px]"

@@ -22,7 +22,7 @@ export const QUORUM_PROMPT_MISMATCH = false;
 
 export type StageId = "witnesses" | "guardrails" | "council" | "gates" | "result";
 export const STAGES: { id: StageId; n: string; title: string; hint: string }[] = [
-  { id: "witnesses", n: "1", title: "Witnesses", hint: "Each witness's live decision and lean (−1 to +1) with its weight in the quorum. Weights are auto-tuned; LIQUIDITY is lens B's card for the council only and never counts." },
+  { id: "witnesses", n: "1", title: "Signal sources", hint: "Each signal source's live decision and directional score (−1 to +1) with its weight in the weighted vote. Weights are auto-tuned; LIQUIDITY is lens B's card for the council only and never counts." },
   { id: "guardrails", n: "2", title: "Decision guardrails", hint: "In guardrailsFor's order; every check runs on both sides and a side is allowed only when all of them pass." },
   { id: "council", n: "3", title: "Council and stance", hint: "The AI council decides inside the guardrails; the confidence floor and the strategy agents can still hold a BUY or SELL back to WAIT." },
   { id: "gates", n: "4", title: "Execution gates", hint: "In the order src/ea-signal.mjs applies them to the signal the EA reads. Kill, pause and the event blackout are flags the EA honours, shown on the Omega node." },
@@ -171,17 +171,17 @@ export const NODES: NodeDef[] = [
     source: "decision-engine.mjs · guardrailsFor", threshold: () => "same in every mode",
     settings: () => [{ k: "session clock", v: "market-hours.mjs", where: "config" }] },
   { id: "fresh", stage: "guardrails", title: "Rooms current", code: "fresh", rule: "The 15m and 1H rooms are available and not stale.",
-    full: "Both the 15m and the 1H witness cards must be available and not stale. A room is stale once its last bar is older than its own staleness rule.",
+    full: "Both the 15m and the 1H signal cards must be available and not stale. A room is stale once its last bar is older than its own staleness rule.",
     source: "decision-engine.mjs · guardrailsFor", threshold: () => "same in every mode",
     settings: () => [{ k: "rooms read", v: "15m and 1H", where: "config" }] },
-  { id: "quorum", stage: "guardrails", title: "Quorum", code: "quorum", rule: "More than the mode's share of the witnesses' weight leans this way.",
-    full: "Passes when the side's share of the directional witness weight is above the mode's quorum_min, or when the weighted lean is at least the mode's lean in that direction and the side's share beats the other side's (decision-engine.mjs: scoreDir ≥ LEAN and share > opposing). Neutral witnesses (|lean| under 0.15) are left out of the shares. A witness's weight decays 0.9 per hour of its age.",
+  { id: "quorum", stage: "guardrails", title: "Weighted majority rule", code: "quorum", rule: "More than the mode's share of the signal sources' weight points this way.",
+    full: "Passes when the side's share of the directional signal source weight is above the mode's quorum_min, or when the weighted average score is at least the mode's score threshold in that direction and the side's share beats the other side's (decision-engine.mjs: scoreDir ≥ LEAN and share > opposing). Neutral signal sources (|score| under 0.15) are left out of the shares. A signal source's weight decays 0.9 per hour of its age.",
     source: "decision-engine.mjs · guardrailsFor, quorumOf",
-    modes: (g) => MODES.map((m) => ({ mode: m, value: `> ${pctText(tmode(g, m)?.quorum_min)} · or lean ≥ ${fixed(tmode(g, m)?.lean)}`, where: knobWhere(m, "quorum") })),
-    threshold: (g, m) => `> ${pctText(tmode(g, m)?.quorum_min)} or lean ≥ ${fixed(tmode(g, m)?.lean)}`,
+    modes: (g) => MODES.map((m) => ({ mode: m, value: `> ${pctText(tmode(g, m)?.quorum_min)} · or score ≥ ${fixed(tmode(g, m)?.lean)}`, where: knobWhere(m, "quorum") })),
+    threshold: (g, m) => `> ${pctText(tmode(g, m)?.quorum_min)} or score ≥ ${fixed(tmode(g, m)?.lean)}`,
     settings: (g) => [
       inForce(g) === "range" ? { k: "decision.quorum_min.range", v: fixed(tmode(g, "range")?.quorum_min), where: "config" } : knobSetting(g, `decision.quorum_min.${inForce(g)}`, fixed(tmode(g, inForce(g))?.quorum_min)),
-      { k: "witness weights", v: str(obj(g?.decision)?.weights_id) ?? str(obj(g?.decision)?.weights_source) ?? "—", where: "auto" },
+      { k: "signal source weights", v: str(obj(g?.decision)?.weights_id) ?? str(obj(g?.decision)?.weights_source) ?? "—", where: "auto" },
       // RFC2c: in scalp the Daily room weighs at most what the 15m room weighs.
       { k: "SCALP_HORIZON_WEIGHTS_MODE", v: swValue(g, "SCALP_HORIZON_WEIGHTS_MODE"), where: "fs1_page" },
       { k: "GLOBAL_DECISION_WEIGHTED", v: cfg(g, "GLOBAL_DECISION_WEIGHTED"), where: "config" }
@@ -239,7 +239,7 @@ export const NODES: NodeDef[] = [
     full: "allowed = every check passes, per side. Every check runs on both sides; nothing short-circuits.",
     source: "decision-engine.mjs · guardrailsFor", settings: () => [{ k: "rule", v: "every check passes", where: "config" }] },
   { id: "council", stage: "council", title: "Council", code: "council", rule: "The AI council picks BUY, SELL or WAIT inside the guardrails.",
-    full: "One model call reads every witness and both sides' checks; its BUY or SELL stands only inside the guardrails. With COUNCIL_SKIP_BLOCKED on and both sides blocked, the call is skipped and the fallback (the strategy engine's decision) goes through the same guardrails. Lens B's LIQUIDITY card reaches the council only.",
+    full: "One model call reads every signal source and both sides' checks; its BUY or SELL stands only inside the guardrails. With COUNCIL_SKIP_BLOCKED on and both sides blocked, the call is skipped and the fallback (the strategy engine's decision) goes through the same guardrails. Lens B's LIQUIDITY card reaches the council only.",
     source: "decision-engine.mjs · askCouncil, decide",
     settings: (g) => [
       { k: "COUNCIL_CONF_RETRY", v: swValue(g, "COUNCIL_CONF_RETRY"), control: { kind: "fs1", key: "COUNCIL_CONF_RETRY" } },
@@ -252,7 +252,7 @@ export const NODES: NodeDef[] = [
     threshold: (g) => `≥ ${pctText(obj(obj(g?.thresholds)?.min_confidence)?.value)} · cap 95%`,
     settings: (g) => [knobSetting(g, "decision.min_confidence", fixed(obj(obj(g?.thresholds)?.min_confidence)?.value))] },
   { id: "stance", stage: "council", title: "Stance", code: "stance", rule: "BUY, SELL or WAIT; a held-back BUY or SELL becomes WAIT.",
-    full: "After the guardrails and the floor, decide() applies the strategy agents (the A6 lean veto, the A7 arm veto, SV1b two_sided) and the reward check of the chosen plan. Any of them sets overruled (by, wanted, failed) and the stance becomes WAIT.",
+    full: "After the guardrails and the floor, decide() applies the strategy agents (the A6 score veto, the A7 arm veto, SV1b two_sided) and the reward check of the chosen plan. Any of them sets overruled (by, wanted, failed) and the stance becomes WAIT.",
     source: "decision-engine.mjs · decide · overruled",
     settings: (g) => [
       { k: "AGENT_VETO_RULE", v: swValue(g, "AGENT_VETO_RULE"), control: { kind: "fs1", key: "AGENT_VETO_RULE" } },
@@ -301,8 +301,8 @@ export const NODES: NodeDef[] = [
 
   // ICT setup layer (src/ict-setup.mjs): read only, price-masked (states, bars ago and ATR distances only).
   // MSS witness (src/mss-witness.mjs): read only, price-free (sides, kinds, ages and weights).
-  { id: "mss_witness", stage: "guardrails", title: "MSS witness", code: "MSS_WITNESS_MODE", rule: "The newest BOS / CHoCH per timeframe as one quorum witness at its fitted weight (0: no significant value).",
-    full: "The newest market structure shift (an internal or swing BOS, CHoCH or CHoCH+, SMC_V1) on 5m, 15m, 1H, 4H and 1D (src/mss-witness.mjs), fresh while it is at most a fitted number of bars old on its own chart. The lean is the weighted sum of the fresh charts, with horizon weights fitted from data (scripts/studies/mss-witness: 1H 0.3, 1D 0.7; 5m, 15m and 4H 0; a swing break counts fully, an internal 0.2, fitted). The witness weight was fitted with the witness tuner's estimator: no arm beat the control, so it is 0 (the fit, not a placeholder; re-fit at 200 non-scalp decisions). record keeps the readings and the counterfactual (the quorum and the deterministic stance with the witness, would_change) with no behaviour change; on adds the witness at the fitted weight, outside the witness tuner, so at 0 it moves nothing; a missing or stale reading drops out. on restarts the mode evidence (+mss_witness@1). RFC1 (SMC confirmation removed winners; OB entries -5.50R OOS): on is the owner's flip only, after the record counterfactual.",
+  { id: "mss_witness", stage: "guardrails", title: "MSS signal source", code: "MSS_WITNESS_MODE", rule: "The newest BOS / CHoCH per timeframe as one signal source in the weighted vote at its fitted weight (0: no significant value).",
+    full: "The newest market structure shift (an internal or swing BOS, CHoCH or CHoCH+, SMC_V1) on 5m, 15m, 1H, 4H and 1D (src/mss-witness.mjs), fresh while it is at most a fitted number of bars old on its own chart. The directional score is the weighted sum of the fresh charts, with horizon weights fitted from data (scripts/studies/mss-witness: 1H 0.3, 1D 0.7; 5m, 15m and 4H 0; a swing break counts fully, an internal 0.2, fitted). The signal source's weight was fitted with the weight tuner's estimator: no arm beat the control, so it is 0 (the fit, not a placeholder; re-fit at 200 non-scalp decisions). record keeps the readings and the counterfactual (the weighted vote and the deterministic stance with the signal source, would_change) with no behaviour change; on adds the signal source at the fitted weight, outside the weight tuner, so at 0 it moves nothing; a missing or stale reading drops out. on restarts the mode evidence (+mss_witness@1). RFC1 (SMC confirmation removed winners; OB entries -5.50R OOS): on is the owner's flip only, after the record counterfactual.",
     source: "mss-witness.mjs · mssReading · decision-engine.mjs assess",
     settings: (g) => [
       { k: "MSS_WITNESS_MODE", v: swValue(g, "MSS_WITNESS_MODE"), where: "fs1_page" },
@@ -991,12 +991,12 @@ export function mssLabel(m: any): string {
   if (m?.would_change) return `would → ${str(m?.to) ?? "—"}`;
   if (!m?.counted && !m?.available) return "no fresh MSS";
   const l = num(m?.lean) ? m.lean : 0;
-  return l >= 0.15 ? "▲ lean" : l <= -0.15 ? "▼ lean" : "neutral";
+  return l >= 0.15 ? "▲ score" : l <= -0.15 ? "▼ score" : "neutral";
 }
 /** Pure: the MSS node's line: the lean, the fresh charts, the 4H/1D structure and the counterfactual. */
 export function mssLine(m: any): string {
   const fresh = arr(m?.charts).filter((c: any) => c?.fresh && c?.side).map((c: any) => `${MSS_TF_LABEL[c.tf] ?? c.tf} ${c.kind ?? "MSS"} ${c.side === "buy" ? "▲" : "▼"}`);
-  const lean = num(m?.lean) ? `lean ${m.lean >= 0 ? "+" : ""}${fixed(m.lean)}` : "no lean";
+  const lean = num(m?.lean) ? `score ${m.lean >= 0 ? "+" : ""}${fixed(m.lean)}` : "no score";
   const cf = m?.would_change ? `with it the replay reads ${str(m?.replay_with) ?? "—"} instead of ${str(m?.replay_without) ?? "—"}` : `the replay is unchanged (${str(m?.replay_with) ?? "—"})`;
   return [`${str(m?.mode) ?? "—"} · ${lean}`, fresh.length ? fresh.join(", ") : "no fresh MSS", m?.htf ? `4H/1D ${m.htf}` : null, cf].filter(Boolean).join(" · ");
 }
@@ -1030,7 +1030,7 @@ export function mssTallyLine(t: any): string | null {
 // SW2: no witness is fixed any more (SESSION is a tuned part of the Technical card); the server's bounds say so.
 export const WEIGHTS_BOUNDS = { min: 0.01, max: 0.28, fixed: "" } as const;
 export const TUNER_MODE_WORD: Record<string, string> = {
-  auto: "auto: the tuner is running normally; an hourly sweep may move one witness at a time",
+  auto: "auto: the tuner is running normally; an hourly sweep may move one signal source at a time",
   default: "frozen at the B-11 set (WITNESS_TUNING_MODE default)",
   off: "off: GLOBAL_DECISION_WEIGHTED is off, so the base set of 8 counts",
   owner_pinned: "running from the owner's set: an hourly sweep replaces it only with a set better on discovery and holdout (Holm), and the reverse shadow may roll it back to the set before the pin"
@@ -1225,7 +1225,7 @@ export function draftProblemText(code: string, b: WeightsBounds): string {
     case "out_of_bounds": return `${label} outside ${weightPct(key && num(b.partMin) && Object.values(b.groups ?? {}).flat().includes(key) ? b.partMin : b.min)}–${weightPct(b.max)}`;
     case "card_bounds": return `the ${key === "MACRO" ? "Macro" : key === "TECHNICAL" ? "Technical" : key} card's parts together outside ${weightPct(b.min)}–${weightPct(b.max)}`;
     case "missing": return `${label} has no weight`;
-    case "unknown_witness": return `${label} is not a tuned witness`;
+    case "unknown_witness": return `${label} is not a tuned signal source`;
     case "fixed": return `${label} is fixed at ${weightPct(b.fixed[key] ?? null)}`;
     case "sum_not_1": return "the set does not sum to 1";
     default: return code;
@@ -1302,12 +1302,12 @@ export const pinWeights = (weights: WeightsDraft, from: string, f: typeof fetch 
 export const WEIGHTS_ERRORS: Record<string, string> = {
   stale: "the set in force moved since the preview; the fresh preview is below, confirm again or cancel",
   unchanged: "that is already the set in force",
-  invalid_weights: "the server refused the set (each tuned witness 1%–28%, a composite card's parts summed and a part from 0.5%, summing to 1). Nothing changed.",
+  invalid_weights: "the server refused the set (each tuned signal source 1%–28%, a composite card's parts summed and a part from 0.5%, summing to 1). Nothing changed.",
   tuning_frozen: "WITNESS_TUNING_MODE is default: B-11 is frozen and a pin is refused. Nothing changed.",
   decision_unweighted: "GLOBAL_DECISION_WEIGHTED is off: the engine counts the base set and a pin is refused. Nothing changed.",
   owner_only: "viewer.can_control is false. Nothing changed.",
   same_origin_only: "the request did not come from this page. Nothing changed.",
-  witness_weights_unavailable: "the AI Worker has no witness-weights route yet. Nothing changed.",
+  witness_weights_unavailable: "the AI Worker has no route for the signal source weights yet. Nothing changed.",
   witness_weights_failed: "the AI Worker did not answer. Nothing changed.",
   unavailable: "the tuner's state could not be read. Nothing changed.",
   network: "the request did not reach the Omega Worker. Nothing changed."
@@ -1406,7 +1406,7 @@ export function weightStripOf(weights: Record<string, unknown> | null | undefine
 }
 const notCountedText = (g: StripGroup) => `${g.label} ${STRATEGY_NOT_COUNTED} (stored ${weightPct(g.stored)})`;
 /** "Witness weights: Rooms 60.2%, Strategy agents 12.4%, Strategy not counted: …, …": the strip as words (its aria-label). */
-export const stripText = (s: WeightStrip): string => `Witness weights${s.tone === "shadow" ? ", the owner's set" : ""}: ${s.groups.map((g) => (g.counted ? `${g.label} ${weightPct(g.share)}` : notCountedText(g))).join(", ")}`;
+export const stripText = (s: WeightStrip): string => `Signal source weights${s.tone === "shadow" ? ", the owner's set" : ""}: ${s.groups.map((g) => (g.counted ? `${g.label} ${weightPct(g.share)}` : notCountedText(g))).join(", ")}`;
 /** "rooms 60% · agents 12% · strategy → rooms · macro 14% · tech 14%": the card's one-line legend, each group in whole percent. */
 export const stripLegend = (s: WeightStrip): string => s.groups.map((g) => (g.counted ? `${g.short} ${Math.round(g.share * 100)}%` : `${g.short} → rooms`)).join(" · ");
 /** A strip segment's tooltip: its counted share, and for a TF room the Strategy weight it carries over its stored value. */
@@ -1415,5 +1415,5 @@ export const stripSegTitle = (x: StripSeg, g: StripGroup): string =>
 /** The owner's bounds in words (the read's bounds; SW2 and WM1: no fixed witness, a 1% card floor, a 0.5% part floor). */
 export function boundsText(b: { min: number; max: number; partMin?: number; fixed?: Record<string, number> }): string {
   const fixed = Object.entries(b.fixed ?? {}).map(([k, v]) => `${WITNESS_LABEL[k] ?? k} fixed at ${weightPct(v)}`);
-  return [`each witness ${weightPct(b.min)}–${weightPct(b.max)}`, ...(num(b.partMin) ? [`each part of a group at least ${weightPct(b.partMin)}`] : []), ...fixed].join(" · ");
+  return [`each signal source ${weightPct(b.min)}–${weightPct(b.max)}`, ...(num(b.partMin) ? [`each part of a group at least ${weightPct(b.partMin)}`] : []), ...fixed].join(" · ");
 }

@@ -136,7 +136,7 @@ function WitnessWeights({ reports, reference }: { reports: any[]; reference: Rec
   const max = Math.max(0.28, ...keys.map((k) => active[k] ?? 0));
   const best = [...(r?.candidates || [])].sort((a: any, b: any) => ((b.discovery?.bars ?? 0) + (b.holdout?.bars ?? 0)) - ((a.discovery?.bars ?? 0) + (a.holdout?.bars ?? 0)))[0];
   return (
-    <Panel title="Witness weights" icon={<Scale className="h-3.5 w-3.5" />} hint="Decision Engine witness weights, reported hourly after the 1H close.">
+    <Panel title="Signal source weights" icon={<Scale className="h-3.5 w-3.5" />} hint="Decision Engine signal source weights, reported hourly after the 1H close.">
       {!r ? <Empty>No report yet.</Empty> : (
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="space-y-3">
@@ -237,7 +237,7 @@ function NexusAnalyticsBridge({ analytics, guard }: { analytics: any; guard: { q
     <Panel
       title="Execution analytics"
       icon={<Sliders className="h-3.5 w-3.5" />}
-      hint="Recommends a quorum floor from execution friction and volatility. Recorded with each quorum, not applied."
+      hint="Recommends a vote share floor from execution friction and volatility. Recorded with each weighted vote, not applied."
       right={
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge tone={fidelity == null ? "plain" : fidelity >= 80 ? "ok" : "late"}>
@@ -302,7 +302,7 @@ function NexusAnalyticsBridge({ analytics, guard }: { analytics: any; guard: { q
       {/* Two Column Details: Quorum Adaptation Equation + Agent Penalties */}
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="glass-inner p-3 text-[12px]">
-          <div className="label mb-1">Quorum floor</div>
+          <div className="label mb-1">Vote share floor</div>
           <div className="space-y-1.5 mono text-[11px]">
             <div className="flex justify-between py-1 border-b border-white/5">
               <span className="text-slate-400">Base floor</span>
@@ -638,7 +638,7 @@ export default function Aether() {
             </span>
             <Readout k="INDEX" v={o.indexes?.canon?.indexed ? "SYNC" : "PEND"} tone={o.indexes?.canon?.indexed ? "ok" : "late"} why={`${o.indexes?.canon?.vectors ?? 0} canon vectors · ${o.indexes?.market?.pending_cards ?? 0} cards to embed.`} />
             <Readout k="FIDELITY" v={fid == null ? "—" : `${Math.round(fid * 100)}%`} why="Execution fidelity from the Nexus analytics bridge (measured or nothing)." />
-            <Readout k="QUORUM" v={guard?.quorum_min != null ? `>${pct(guard.quorum_min)}` : "—"} why={`The latest decision's quorum floor${guard?.mode ? ` (${guard.mode})` : ""}.`} />
+            <Readout k="VOTE SHARE" v={guard?.quorum_min != null ? `>${pct(guard.quorum_min)}` : "—"} why={`The latest decision's vote share floor${guard?.mode ? ` (${guard.mode})` : ""}.`} />
             <Readout k="PROPOSALS" v={String(pendingKnow)} tone={pendingKnow ? "late" : undefined} why="Knowledge proposals waiting for review in the Console." />
           </Rail>
         </Cockpit>

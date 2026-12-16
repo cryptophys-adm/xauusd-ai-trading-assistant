@@ -35,11 +35,11 @@ function Pass({ v }: { v: boolean | null | undefined }) {
   return <Minus className="h-3.5 w-3.5 shrink-0 text-muted" aria-label="not applicable" />;
 }
 
-const CHECK_TEXT: Record<string, string> = { market_open: "market open", fresh: "rooms current", quorum: "quorum", confirmation: "confirmation", no_veto: "no veto", levels: "key-level plan", reward: "reward", room: "room between zones", confidence: "confidence" };
+const CHECK_TEXT: Record<string, string> = { market_open: "market open", fresh: "rooms current", quorum: "majority rule", confirmation: "confirmation", no_veto: "no veto", levels: "key-level plan", reward: "reward", room: "room between zones", confidence: "confidence" };
 /** The check's label with the decision's own thresholds (owner 2026-11-13: per trading mode, never a fixed 1.5R). */
 export function checkLabel(id: string, rules: any): string {
   if (id === "reward") return rules?.min_rrr == null ? "reward" : Number(rules.min_rrr) > 0 ? `reward ≥ ${rules.min_rrr}R` : "target at a key level";
-  if (id === "quorum" && rules?.quorum_min != null) return `quorum > ${Math.round(Number(rules.quorum_min) * 100)}%`;
+  if (id === "quorum" && rules?.quorum_min != null) return `vote share > ${Math.round(Number(rules.quorum_min) * 100)}%`;
   if (id === "confidence" && rules?.min_confidence != null) return `confidence ≥ ${Math.round(Number(rules.min_confidence) * 100)}%`;
   return CHECK_TEXT[id] ?? id;
 }
@@ -101,7 +101,7 @@ export function MarketContext({ c, calendar }: { c: any; calendar?: any }) {
   // The CALENDAR witness's phase (owner 2026-11-13): "before" a release it leans the consensus way for the
   // learned pre-release window; "after" it leans with the surprise for the learned reaction window.
   const pre = nxt?.pre_release;
-  const phase = calendar?.available && calendar?.phase ? ` · witness ${calendar.phase}${calendar.lean != null ? ` ${calendar.lean > 0 ? "+" : ""}${Math.round(calendar.lean * 100)}` : ""}` : "";
+  const phase = calendar?.available && calendar?.phase ? ` · signal source ${calendar.phase}${calendar.lean != null ? ` ${calendar.lean > 0 ? "+" : ""}${Math.round(calendar.lean * 100)}` : ""}` : "";
   const preText = pre && nxt ? ` · pre ${pre.horizon_hours ?? nxt.horizon_hours_before}h: consensus drift ${Math.round((pre.hit_rate ?? 0) * 100)}% (n ${pre.samples})` : "";
   const rows = [
     cal && (rel || nxt) && { k: "Calendar", v: rel ? `${rel.title}: actual ${rel.release.actual} vs ${rel.release.forecast ?? "—"} (${rel.release.surprise_z > 0 ? "+" : ""}${rel.release.surprise_z}σ) → gold ${rel.release.gold_direction > 0 ? "up" : rel.release.gold_direction < 0 ? "down" : "neutral"} · horizon ${rel.horizon_hours_after}h${rel.horizon_learned ? " (learned)" : ""}${phase}` : `next: ${nxt.title} ${String(nxt.time).slice(11, 16)} UTC${nxt.status ? ` (${nxt.status})` : ""}${preText}${phase}` },
@@ -221,7 +221,7 @@ function EngineView({ e, decision, left, leanBand, lead, band, zoneSuffix, shown
       <Section title="Why" right={<span className="text-[10.5px] text-muted">{failing.length ? `${failing.length} guardrail${failing.length > 1 ? "s" : ""} hold ${lead === "short" ? "SELL" : "BUY"}` : g ? `${lead === "short" ? "SELL" : "BUY"} guardrails pass` : ""}</span>}>
         <QuorumMeter q={e.quorum} need={e.quorum?.share_needed_above ?? null} />
         {split && (split.tech || split.fund) ? (
-          <div className="mt-2.5 grid grid-cols-2 gap-3" title="The weighted lean of the voting technical witnesses and of the voting fundamental ones, with their share of the vote">
+          <div className="mt-2.5 grid grid-cols-2 gap-3" title="The weighted average score of the voting technical signal sources and of the voting fundamental ones, with their share of the vote">
             {([["Technical", split.tech], ["Fundamental", split.fund]] as const).map(([name, x]) => (
               <div key={name}>
                 <div className="mb-1 flex items-baseline justify-between text-[10.5px]"><span className="eyebrow">{name}</span><span className="mono text-fg">{x ? signed(x.lean) : "—"}<span className="ml-1 text-muted">{x ? pct(x.share) : ""}</span></span></div>
@@ -241,7 +241,7 @@ function EngineView({ e, decision, left, leanBand, lead, band, zoneSuffix, shown
         <div className="flex flex-wrap items-end gap-x-5 gap-y-2">
           <EntryZoneCell zone={band.zone} suffix={zoneSuffix} />
           {e.structure && (e.structure.h4 || e.structure.h1 || e.structure.m15) ? (
-            <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]" aria-label="Swing structure" title="The last two confirmed swing highs (HH higher / LH lower) and lows (HL higher / LL lower) of each chart: display only, not a witness">
+            <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]" aria-label="Swing structure" title="The last two confirmed swing highs (HH higher / LH lower) and lows (HL higher / LL lower) of each chart: display only, not a signal source">
               {([["4H", e.structure.h4], ["1H", e.structure.h1], ["15m", e.structure.m15]] as const).map(([k, v]: any) => (
                 <span key={k} className="mono rounded-full border border-white/10 px-1.5 py-0.5"><span className="text-fg-2">{k}</span> <span className={v ? TREND_TONE[v.trend] ?? "text-fg" : "text-muted"}>{v?.label ?? "—"}</span></span>
               ))}
@@ -353,7 +353,7 @@ export default function GlobalDecision() {
               <div className={`mono whitespace-nowrap text-[30px] font-bold leading-none ${stanceColor(decision)}`}>{directionGlyph(decision) && <span aria-hidden="true">{directionGlyph(decision)} </span>}{decision}</div>
             </div>
             {s ? <div className="pb-1 text-[11px] text-fg-2">direction <span className={`font-semibold ${stanceColor(s.direction)}`}>{s.direction}</span></div> : null}
-            <div className="pb-1 text-[11px] text-fg-2" title="The weighted lean of every room and the news">bias <span className={`font-semibold ${stanceColor(g?.bias)}`}>{g?.bias ?? "—"}{g?.score != null ? ` ${g.score > 0 ? "+" : ""}${Math.round(g.score * 100)}` : ""}</span></div>
+            <div className="pb-1 text-[11px] text-fg-2" title="The weighted average score of every room and the news">bias <span className={`font-semibold ${stanceColor(g?.bias)}`}>{g?.bias ?? "—"}{g?.score != null ? ` ${g.score > 0 ? "+" : ""}${Math.round(g.score * 100)}` : ""}</span></div>
             <EntryZoneCell zone={band.zone} suffix={zoneSuffix} />
           </div>
           {s ? (
@@ -363,7 +363,7 @@ export default function GlobalDecision() {
             </dl>
           ) : null}
           <p className="mt-3 text-[12.5px] leading-relaxed text-fg">{s?.headline ?? g?.summary}</p>
-          <div className="mt-3 space-y-1.5" role="list" aria-label="Timeframes: lean and strategy check">
+          <div className="mt-3 space-y-1.5" role="list" aria-label="Timeframes: directional score and strategy check">
             {strategyRows.map((r: any) => (
               <div key={r.key} className="grid grid-cols-[1rem_2.4rem_5rem_minmax(0,1fr)_2.6rem] items-center gap-2 text-[11px]" role="listitem" title={r.note}>
                 <Pass v={r.pass} />

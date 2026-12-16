@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { motion } from "framer-motion";
-import { Activity, BellRing, BookOpenCheck, Brain, CalendarDays, CandlestickChart, Scale, ChevronDown, ChevronRight, Newspaper, Droplets, ExternalLink, FlaskConical, GitCompareArrows, GraduationCap, Home, Layers, LineChart, Menu, Network, Puzzle, RadioTower, Shapes, Sunrise, Swords, ToggleRight, Triangle, Trophy, Users, Waypoints, X, Zap, Cpu, Timer } from "lucide-react";
+import { Activity, BellRing, BookA, BookOpenCheck, Bot, ListOrdered, Send, ToggleLeft, Workflow, Brain, CalendarDays, CandlestickChart, Scale, ChevronDown, ChevronRight, Newspaper, Droplets, ExternalLink, FlaskConical, GitCompareArrows, GraduationCap, Home, Layers, LineChart, Menu, Network, Puzzle, RadioTower, Shapes, Sunrise, Swords, ToggleRight, Triangle, Trophy, Users, Waypoints, X, Zap, Cpu, Timer } from "lucide-react";
 import { StatusRow, StatusStrip } from "./HeaderStatus";
 import { AccountMenu } from "./AccountMenu";
 import { TvQuote } from "./TvQuote";
@@ -83,6 +83,15 @@ export const NAV_GROUPS: { title: string; defaultOpen?: boolean; ownerOnly?: boo
     { label: "Master Switch", href: "/#/switches", key: "switches", icon: ToggleRight },
     { label: "Alerts", href: "/#/alerts", key: "alerts", icon: BellRing },
     { label: "Data Feeds", href: "/#/feeds", key: "feeds", icon: RadioTower }
+  ] },
+  // The Wiki (owner 2026-12-15: "Grup Wiki sendiri, lengkap"): six read-only pages that explain the platform, last.
+  { title: "Wiki", items: [
+    { label: "Architecture", href: "/#/wiki-architecture", key: "wiki-architecture", icon: Workflow },
+    { label: "Agents & Metrics", href: "/#/wiki-agents", key: "wiki-agents", icon: Bot },
+    { label: "Decision Pipeline", href: "/#/wiki-pipeline", key: "wiki-pipeline", icon: ListOrdered },
+    { label: "Execution", href: "/#/wiki-execution", key: "wiki-execution", icon: Send },
+    { label: "Switches", href: "/#/wiki-switches", key: "wiki-switches", icon: ToggleLeft },
+    { label: "Glossary", href: "/#/wiki-glossary", key: "wiki-glossary", icon: BookA }
   ] }
 ];
 export const NAV = NAV_GROUPS.flatMap((g) => g.items).filter((i) => !i.soon);

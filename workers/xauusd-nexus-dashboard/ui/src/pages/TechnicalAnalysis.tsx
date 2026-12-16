@@ -183,7 +183,7 @@ export function TechnicalCardView({ card }: { card: unknown }) {
   if (!c || !rows.length) return null;
   const lean = num(c.lean) ? c.lean : null;
   return (
-    <Panel title="Technical witness" icon={<CandlestickChart className="h-3.5 w-3.5 text-cyan-300" />} hint="What the Decision Engine counts from the charts: one witness, blended from its parts by their weights.">
+    <Panel title="Technical signal source" icon={<CandlestickChart className="h-3.5 w-3.5 text-cyan-300" />} hint="What the Decision Engine counts from the charts: one signal source, blended from its parts by their weights.">
       <div className="grid grid-cols-1 gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]" data-technical-card>
         <div>
           <div className="flex items-baseline gap-3">
@@ -191,7 +191,7 @@ export function TechnicalCardView({ card }: { card: unknown }) {
             <span className="text-[13px] text-fg-2">{leanLabel(lean)}</span>
           </div>
           <div className="mt-2"><DivergingBar value={lean} height={8} /></div>
-          <p className="mt-2.5 text-[12px] text-fg-2">{c.counts ? <>Counts in the quorum, weight <span className="mono text-fg">{pct(c.weight)}</span>.</> : <span className="text-late">Not counted in this decision.</span>}</p>
+          <p className="mt-2.5 text-[12px] text-fg-2">{c.counts ? <>Counts in the weighted vote, weight <span className="mono text-fg">{pct(c.weight)}</span>.</> : <span className="text-late">Not counted in this decision.</span>}</p>
           <div className="mt-4">
             <div className="mb-1.5 text-[11px] font-medium text-muted">Weight split</div>
             <ShareBar items={rows.map((r) => ({ key: r.partKey, name: r.name, share: r.share, lean: r.lean, counts: r.counts }))} />
@@ -268,10 +268,10 @@ export function TechnicalAnalysisView({ parts, patterns, harmonics, orb, decisio
   const views = useMemo(() => ({ patterns, harmonics, orb, zones: keyZonesOf(decision) }), [patterns, harmonics, orb, decision]);
   let top: ReactNode;
   if (card) top = <TechnicalCardView card={card} />;
-  else if (polls.parts && phaseOf(polls.parts) === "loading") top = <Panel title="Technical witness"><Skeleton rows={3} /></Panel>;
+  else if (polls.parts && phaseOf(polls.parts) === "loading") top = <Panel title="Technical signal source"><Skeleton rows={3} /></Panel>;
   else top = (
-    <Panel title="Technical witness">
-      <p className="text-[12px] text-fg-2">The Technical witness is not in the decision record yet: it arrives with the engine's SW2. The charts below already show every live chart pattern and harmonic.</p>
+    <Panel title="Technical signal source">
+      <p className="text-[12px] text-fg-2">The Technical signal source is not in the decision record yet: it arrives with the engine's SW2. The charts below already show every live chart pattern and harmonic.</p>
       <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-cyan-300">
         <a href="/#/feeds" className="hover:underline">Inspect Data Feeds →</a>
         <a href="/#/status" className="hover:underline">System Health →</a>
@@ -300,7 +300,7 @@ export default function TechnicalAnalysis() {
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
       <div className="flex flex-col gap-1">
         <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg"><CandlestickChart className="h-[18px] w-[18px] text-cyan-300" />Technical Analysis</h1>
-        <p className="text-[12px] text-fg-2">How the charts vote in the latest decision: the Technical witness, its parts, and what each part read on each timeframe.</p>
+        <p className="text-[12px] text-fg-2">How the charts vote in the latest decision: the Technical signal source, its parts, and what each part read on each timeframe.</p>
       </div>
       {/* The page's switches (owner 2026-12-11: on its own card; 5 rows, so a card, not a tab): the shared SwitchCard, so the
           same rows, confirm and single write as System › Master Switch. */}

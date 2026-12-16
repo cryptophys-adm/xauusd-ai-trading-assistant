@@ -119,7 +119,7 @@ export default function Correlations() {
   return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
       {/* N3a (owner 2026-12-06): the Macro witness's breakdown moved to Fundamental › Analysis; the room keeps its narrative. */}
-      <p className="text-[12px] text-fg-2">The Macro witness and how its parts vote: <a href="/#/fundamental-analysis" className="text-cyan-300 hover:underline">Fundamental › Analysis</a></p>
+      <p className="text-[12px] text-fg-2">The Macro signal source and how its parts vote: <a href="/#/fundamental-analysis" className="text-cyan-300 hover:underline">Fundamental › Analysis</a></p>
       <MacroRoom />
       {phase === "error" ? <Panel><PollError poll={poll} /></Panel> : phase === "loading" ? <Panel><Skeleton rows={4} /></Panel> : !v ? <Panel><Empty>No data yet.</Empty></Panel> : <CorrelationsView v={v} poll={poll} />}
     </div>
