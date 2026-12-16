@@ -12,7 +12,7 @@
 // Regenerate: node test/support/nexus-pm-shadow-seed.mjs --write
 import { writeFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { AL_PM_FAMILIES, AL_PM_SHADOW_RETENTION_DAYS, lastRunOf, readAlPmShadowSummary, shadowGate, shadowPositions, shadowSummary } from "../../src/al-pm-shadow.mjs";
+import { AL_PM_FAMILIES, AL_PM_SHADOW_RETENTION_DAYS, AL_PM_SOURCES, lastRunOf, pooledGate, readAlPmShadowSummary, shadowGate, shadowPositions, shadowSummary, sourceBlock } from "../../src/al-pm-shadow.mjs";
 
 export const PM_SHADOW_FILES = { "pm-shadow.json": "mixed", "pm-shadow-collecting.json": "collecting", "pm-shadow-run-failed.json": "runFailed", "pm-shadow-off.json": "off" };
 export const PM_SEED_NOW = Date.parse("2026-12-10T10:40:00.000Z");
@@ -87,6 +87,9 @@ export function pmShadowBody({ outcomes, skips, open, decisions, seqs }, lastRun
     positions: shadowPositions({ closed: outcomes, skips, open, decisions, seqs }),
     last_run: { ...lastRunOf(lastRun), at: new Date(PM_SEED_NOW - 5 * 60_000).toISOString() },
     gate: shadowGate(outcomes),
+    // the widening's per-source blocks (PR 2): these rows are all live; the added arms are empty until their PRs
+    by_source: Object.fromEntries(AL_PM_SOURCES.map((src) => [src, src === "live" ? sourceBlock(outcomes, skips) : sourceBlock([], [])])),
+    pooled: pooledGate({}),
   };
 }
 

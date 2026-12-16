@@ -331,3 +331,94 @@ test("WID1-3 retention: the log keeps AL_PM_BAR_CTX_RETENTION_DAYS (90) days", a
   assert.equal(res.status, "ok");
   assert.deepEqual(raw.prepare("SELECT bar_ms FROM al_pm_bar_ctx ORDER BY bar_ms").all().map((x) => (x.bar_ms - T0) / day).map((d) => Math.round(d)), [-89, 0]);
 });
+
+// ---------------------------------------------------------------- the widening, PR 2: the source column and per-source blocks
+
+import { AL_PM_SOURCES, AL_PM_POOL_RULE, sourceTicket, sourceOfTicket, mannWhitneyP, pooledGate, sourceBlock } from "../src/al-pm-shadow.mjs";
+
+/** The ALI1-5 scenario (one live position through TP1, closed by Omega), run to its outcomes; returns the harness. */
+async function liveScenario() {
+  const h = harness();
+  const { raw, DB } = h;
+  raw.prepare("INSERT INTO omega_bridge (id, state) VALUES (1, ?)").run(EXEC([POSITION]));
+  raw.prepare("INSERT INTO omega_intents (id, kind, payload, status) VALUES (?, 'open', ?, 'done')").run("open:dec1:1", JSON.stringify({ entry: 100, sl: 98, tp: 104, r_dist: 2 }));
+  const path = [...Array(5).fill([100.6, 100.2, 100.4]), ...Array(4).fill([101, 100.4, 100.8]), [104.2, 100.8, 103.9], ...Array(5).fill([105, 103.6, 104.8]), ...Array(5).fill([107.3, 104.6, 107])];
+  const m1 = path.map(([hh, l, c], i) => ({ t: T0 + i * M1, o: c, h: hh, l, c }));
+  const pre = Array.from({ length: 75 }, (_, i) => ({ t: T0 - (75 - i) * M1, o: 100, h: 100.5, l: 99.5, c: 100 }));
+  const read = async () => ({ server: "Demo-Server", symbol: "XAUUSD", bars: [...pre, ...m1] });
+  const env = { DB, AL_INTEGRATION: "pm_shadow=record" };
+  const ctx = { veto_side: null, trend5m: { ...BULL } };
+  await runAlPmShadow(env, { now: T0 + M5 + 8000, context: ctx, read });
+  await runAlPmShadow(env, { now: T0 + 2 * M5 + 8000, context: ctx, read });
+  raw.prepare("UPDATE omega_bridge SET state = ? WHERE id = 1").run(EXEC([]));
+  raw.prepare("INSERT INTO ea_deals (position_ticket, side, volume, entry_price, exit_price, closed_ms) VALUES (7001, 'BUY', 0.01, 100, 104, ?)").run(T0 + 2 * M5 + 30_000);
+  for (const k of [3, 4, 5]) await runAlPmShadow(env, { now: T0 + k * M5 + 8000, context: ctx, read });
+  return { ...h, env };
+}
+const LIVE_FIELDS = (v) => { const { by_source, pooled, ...rest } = v; return rest; };
+
+test("WID2-1 the live arm byte for byte: its rows default to source live, and its fields and gate do not move when added-arm rows exist", async () => {
+  const { raw, env } = await liveScenario();
+  const liveRows = raw.prepare("SELECT * FROM al_pm_shadow ORDER BY rowid").all().map((r) => ({ ...r }));
+  assert.ok(liveRows.length > 7 && liveRows.every((r) => r.source === "live" && r.overlaps_live === 0), "every live write takes the defaults");
+  const before = await readAlPmShadowSummary(env, { now: T0 + 6 * M5 });
+  // added-arm rows: same families, their own negative tickets, big deltas that would move a pooled gate
+  const ins = raw.prepare("INSERT INTO al_pm_shadow (kind, ticket, family, side, bars_held, actual_r, cf_r, delta_r, added_dd_r, owner_modified, reason, at_ms, source, overlaps_live) VALUES ('outcome', ?, ?, 'SELL', 10, -1, 0, 1, 0, 0, 'acted', ?, ?, ?)");
+  for (let i = 1; i <= 12; i += 1) for (const f of AL_PM_FAMILIES) {
+    ins.run(sourceTicket("paper", i), f, T0 + 5 * M5, "paper", 0);
+    ins.run(sourceTicket("ledger", 7000 + i), f, T0 + 5 * M5, "ledger", i % 4 === 0 ? 1 : 0);
+  }
+  raw.prepare("INSERT INTO al_pm_shadow (kind, ticket, family, side, reason, owner_modified, at_ms, source) VALUES ('skip', ?, 'tp1_hybrid', 'BUY', 'no_tp', 0, ?, 'paper')").run(sourceTicket("paper", 99), T0 + 5 * M5);
+  const after = await readAlPmShadowSummary(env, { now: T0 + 6 * M5 });
+  assert.equal(JSON.stringify(LIVE_FIELDS(after)), JSON.stringify(LIVE_FIELDS(before)), "the live fields, positions and gate: byte for byte");
+  assert.equal(JSON.stringify(after.by_source.live), JSON.stringify(sourceBlock(raw.prepare("SELECT * FROM al_pm_shadow WHERE source = 'live' AND kind = 'outcome'").all(), [])), "live's own block is its rows alone");
+  assert.equal(after.by_source.paper.families.veto.n, 12);
+  assert.deepEqual([after.by_source.ledger.families.veto.n, after.by_source.ledger.overlaps_live], [9, 21], "overlapping ledger rows are kept and left out of its gate");
+  assert.deepEqual(after.by_source.paper.skipped, { no_tp: 1 });
+  // the live rows themselves are untouched by the reads
+  assert.deepEqual(raw.prepare("SELECT * FROM al_pm_shadow WHERE source = 'live' ORDER BY rowid").all().map((r) => ({ ...r })), liveRows);
+});
+
+test("WID2-2 the migration is additive: an existing table keeps its rows and key, gains source (default live) and overlaps_live, twice safely", async () => {
+  resetAlPmShadowSchemaForTests();
+  const raw = new DatabaseSync(":memory:");
+  // the table as stage A created it before the widening, with one row
+  raw.exec(`CREATE TABLE al_pm_shadow (kind TEXT NOT NULL, ticket INTEGER NOT NULL, family TEXT NOT NULL, bar_ms INTEGER NOT NULL DEFAULT 0, action TEXT NOT NULL DEFAULT '',
+    side TEXT, would_stop_r REAL, bars_held INTEGER, actual_r REAL, cf_r REAL, delta_r REAL, actual_mae_r REAL, cf_mae_r REAL,
+    added_dd_r REAL, owner_modified INTEGER NOT NULL DEFAULT 0, reason TEXT, at_ms INTEGER NOT NULL, PRIMARY KEY (kind, ticket, family, bar_ms, action))`);
+  raw.prepare("INSERT INTO al_pm_shadow (kind, ticket, family, actual_r, cf_r, delta_r, reason, at_ms) VALUES ('outcome', 7001, 'veto', 1, 1, 0, 'actual', 1)").run();
+  const stmt = (sql, p = []) => ({ bind: (...a) => stmt(sql, a), run: async () => raw.prepare(sql).run(...p), all: async () => ({ results: raw.prepare(sql).all(...p) }), first: async () => raw.prepare(sql).get(...p) ?? null });
+  const DB = { prepare: (sql) => stmt(sql) };
+  const { ensureAlPmShadowSchema } = await import("../src/al-pm-shadow.mjs");
+  await ensureAlPmShadowSchema(DB);
+  resetAlPmShadowSchemaForTests();
+  await ensureAlPmShadowSchema(DB); // a second isolate: the columns are there, no error
+  assert.deepEqual({ ...raw.prepare("SELECT ticket, source, overlaps_live FROM al_pm_shadow").get() }, { ticket: 7001, source: "live", overlaps_live: 0 });
+  const pk = raw.prepare("SELECT name FROM pragma_table_info('al_pm_shadow') WHERE pk > 0 ORDER BY pk").all().map((r) => r.name);
+  assert.deepEqual(pk, ["kind", "ticket", "family", "bar_ms", "action"], "the primary key is unchanged");
+});
+
+test("WID2-3 source tickets never collide with live tickets or each other; the source of a ticket reads back", () => {
+  assert.deepEqual([sourceTicket("paper", 5), sourceTicket("ledger", 5)], [-5, -1_000_000_005]);
+  for (const bad of [["live", 5], ["paper", 0], ["paper", 1.5], ["ledger", 1_000_000_000], ["other", 3]]) assert.equal(sourceTicket(...bad), null, String(bad));
+  assert.deepEqual([sourceOfTicket(7001), sourceOfTicket(0), sourceOfTicket(-5), sourceOfTicket(-1_000_000_005)], ["live", "live", "paper", "ledger"]);
+  assert.deepEqual(AL_PM_SOURCES, ["live", "paper", "ledger"]);
+});
+
+test("WID2-4 Mann-Whitney (two-sided, normal approximation) and the pooling rule: 10 acted in each arm and p > 0.2; live never pooled", () => {
+  assert.equal(mannWhitneyP([1, 2, 3, 4, 5], [6, 7, 8, 9, 10]), 0.012, "separated samples");
+  assert.equal(mannWhitneyP([1, 2, 3], [1, 2, 3]), 1, "identical samples");
+  assert.equal(mannWhitneyP([1], [2, 3]), null, "too few");
+  const rows = (n, d, extra = {}) => Array.from({ length: n }, (_, i) => ({ family: "be_1r", reason: "acted", delta_r: d + (i % 3) * 0.1, owner_modified: 0, added_dd_r: 0, ...extra }));
+  let g = pooledGate({ paper: rows(12, 0.3), ledger: rows(11, 0.3) });
+  assert.equal(g.families.be_1r.eligible, true);
+  assert.equal(g.families.be_1r.gate.n_acted, 23);
+  assert.deepEqual(g.rule, AL_PM_POOL_RULE);
+  g = pooledGate({ paper: rows(12, 0.3), ledger: rows(9, 0.3) });
+  assert.deepEqual([g.families.be_1r.eligible, g.families.be_1r.reason, g.families.be_1r.gate], [false, "fewer_than_10_acted", null]);
+  g = pooledGate({ paper: rows(12, 0.3), ledger: rows(12, -0.8) });
+  assert.deepEqual([g.families.be_1r.eligible, g.families.be_1r.reason], [false, "arms_differ"]);
+  g = pooledGate({ paper: rows(12, 0.3), ledger: [...rows(9, 0.3), ...rows(5, 0.3, { overlaps_live: 1 })] });
+  assert.equal(g.families.be_1r.n_acted.ledger, 9, "overlapping ledger rows never count toward pooling");
+  assert.ok(!("live" in g.families.be_1r.n_acted), "live is not an input");
+});
