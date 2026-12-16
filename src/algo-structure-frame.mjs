@@ -32,6 +32,14 @@ export const ALGO_FRAME_MAX_BARS = SMC_TOOLKIT.analyzeBars;
  */
 export const ALGO_FRAME_5M_MAX_BARS = 1500;
 
+/**
+ * Algo Labs' 5m frame only (the owner 2026-12-16 via the orchestrator: "8 aktif, 5 breaker"): orderBlocks() keeps the
+ * newest obMaxActive active OBs and obMaxBreakers breakers per side, so on 1500 bars older unmitigated boxes were still
+ * cut at 4 and 3. The 5m frame keeps 8 active and 5 breakers per side. SMC_DEFAULTS / SMC_V1 / SMC_TOOLKIT, the 15m and
+ * 1H frames, the Structure view and the studies keep 4 and 3.
+ */
+export const ALGO_FRAME_5M_SMC = Object.freeze({ ...SMC_TOOLKIT, obMaxActive: 8, obMaxBreakers: 5 });
+
 export const ALGO_FRAME_DEFAULTS = Object.freeze({
   dominanceThreshold: 0.60,
   sdOverlapMin: 0.50,
@@ -505,7 +513,8 @@ export function unifiedZoneAhead(direction, entry, atr, zones = [], needR = 1.0,
 }
 
 /**
- * Builds the canonical single-pass MarketStructureFrame v1 for one timeframe on closed bars.
+ * Builds the canonical single-pass MarketStructureFrame v1 for one timeframe on closed bars. `opts.smcProfile` is the
+ * smc-structure profile the analysis runs with (default SMC_TOOLKIT); only Algo Labs' 5m frame passes ALGO_FRAME_5M_SMC.
  */
 export function buildMarketStructureFrame(candles = [], opts = {}) {
   const timeframe = String(opts.timeframe ?? "5m");
@@ -523,7 +532,7 @@ export function buildMarketStructureFrame(candles = [], opts = {}) {
     };
   }
 
-  const smc = analyzeBars(bars, { timeframe, opts: SMC_TOOLKIT });
+  const smc = analyzeBars(bars, { timeframe, opts: opts.smcProfile ?? SMC_TOOLKIT });
   const atr = causalAtr14(bars);
   const lastBar = bars[bars.length - 1];
   const price = lastBar.c;
