@@ -21,7 +21,7 @@ import { ALGO_LABS_READS, arr, intelGet, num, obj, str } from "../lib/intel";
 import { utcClockOf } from "../lib/entryZone";
 import {
   CHECK_WORD, PATTERNS, PATTERN_KEYS, ageText, atrText, checkStatus, checksVerdict, distText, levelR, noiseOf,
-  pctText, rText, regimeWord, sourceWord,
+  pctText, rText, regimeWord, sourceWord, obSideWord, HTF_TAG, HTF_ZONE_HINT,
 } from "../lib/algoLabs";
 import type { ChartZone } from "../lib/zones-primitive";
 import type { ChartLine } from "../lib/lines-primitive";
@@ -144,7 +144,7 @@ export function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLaye
               ? "BEAR DIV"
               : vp === "bullish_divergence"
                 ? "BULL DIV"
-                : z?.side ?? "OB";
+                : obSideWord(z?.side) ?? "OB";
       const bPct = num(z?.formation_buy_pct) ? z.formation_buy_pct : null;
       const volText = bPct != null ? `B ${Math.round(bPct * 100)}% / S ${Math.round((1 - bPct) * 100)}%` : "no vol";
       const fromTime = num(z?.origin_time_s) && obMinStart != null ? Math.max(z.origin_time_s, obMinStart) : obMinStart;
@@ -159,7 +159,7 @@ export function buildAlgoOverlays(d: any, bars: IntelBar[], layers: Set<AlgoLaye
         outline: z?.state === "breaker",
         dash: isDiv ? [4, 3] : undefined,
         ...(fromTime != null ? { from: fromTime as Time } : {}),
-        label: `${shortTag}${z?.sd_confirmed ? "+S&D" : ""}${ageTag}`,
+        label: `${shortTag}${z?.sd_confirmed ? ` ${HTF_TAG}` : ""}${ageTag}`,
         text,
         vol: {
           text: volText,
@@ -583,7 +583,7 @@ function NowStrip({ data }: { data: any }) {
             {action === "BUY" ? "▲ BUY" : action === "SELL" ? "▼ SELL" : "· WAIT"}
           </span>
           {pattern ? <Badge tone="plain">{pattern.label}</Badge> : null}
-          {reading?.sd_confirmed ? <Badge tone="ok">Supply and demand confirmed</Badge> : null}
+          {reading?.sd_confirmed ? <Badge tone="ok">HTF zone confirms</Badge> : null}
           {vetoSide ? <Badge tone="fault">Veto {vetoSide}</Badge> : null}
         </div>
         {plan ? (
@@ -762,10 +762,11 @@ const AlgoChartPanel = memo(function AlgoChartPanel({ data, poll, hasTick, bars 
             {hasTick ? <span className="ml-2 text-ok">· forming 5m bar updates live (signals evaluate on closed bars only)</span> : null}
           </span>
           <div className="flex flex-wrap items-center gap-2">
-            <span>
-              S&amp;D streamlined: <strong className="mono text-fg">{sdInfo?.external_boxes ?? 0}</strong> ext →{" "}
-              <strong className="mono text-ok">{sdInfo?.confirmed_ob_count ?? 0}</strong> OB+S&amp;D ·{" "}
-              <strong className="mono text-fg-2">{sdInfo?.watch_only_count ?? 0}</strong> watch
+            <span className="inline-flex items-center gap-1" data-htf-zones>
+              HTF zones: <strong className="mono text-fg">{sdInfo?.external_boxes ?? 0}</strong> →{" "}
+              <strong className="mono text-ok">{sdInfo?.confirmed_ob_count ?? 0}</strong> confirm an OB ·{" "}
+              <strong className="mono text-fg-2">{sdInfo?.watch_only_count ?? 0}</strong> watch only
+              <Hint text={HTF_ZONE_HINT} />
             </span>
             <span>·</span>
             <span>
@@ -815,7 +816,7 @@ function ObBody({ data }: { data: any }) {
                       <span className="mono text-[12px] text-fg">{distText(z?.dist_atr)}</span>
                       <span className="flex flex-wrap items-center gap-1">
                         <Badge tone={z?.formation_source === "mt5" ? "ok" : "plain"}>{str(z?.formation_source) ?? "vol"}</Badge>
-                        {z?.sd_confirmed ? <Badge tone="ok">S&amp;D</Badge> : null}
+                        {z?.sd_confirmed ? <Badge tone="ok">HTF zone confirms</Badge> : null}
                         {z?.state === "breaker" ? <Badge tone="plain">breaker</Badge> : null}
                         <Badge tone="plain">mitigated {pctText(z?.mitigation_pct, 1)}</Badge>
                       </span>

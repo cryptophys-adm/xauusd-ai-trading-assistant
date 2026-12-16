@@ -68,8 +68,8 @@ export function whenUtc(iso: unknown): string {
 
 /** The four order-block volume cells, in the server's order, in sentence case. */
 export const PATTERNS: Record<string, { label: string; short: string; subtitle: string; dir: 1 | -1 }> = {
-  support_confluence: { label: "Support confluence", short: "Support", subtitle: "Buy dominant · price holds demand", dir: 1 },
-  resistance_confluence: { label: "Resistance confluence", short: "Resistance", subtitle: "Sell dominant · price rejects supply", dir: -1 },
+  support_confluence: { label: "Support confluence", short: "Support", subtitle: "Buy dominant · price holds a bullish OB", dir: 1 },
+  resistance_confluence: { label: "Resistance confluence", short: "Resistance", subtitle: "Sell dominant · price rejects a bearish OB", dir: -1 },
   bearish_divergence: { label: "Bearish divergence", short: "Bear div", subtitle: "Buy dominant · broken down (trapped buyers)", dir: -1 },
   bullish_divergence: { label: "Bullish divergence", short: "Bull div", subtitle: "Sell dominant · broken up (trapped sellers)", dir: 1 },
 };
@@ -143,7 +143,23 @@ export function exitWord(t: any): string {
 /** The 1R arm's own end, in words. */
 export const ARM_EXIT_WORD: Record<string, string> = { target: "target touched", stop: "stopped", shared_exit: "same exit as the plan" };
 
-/** A target cluster's source ("classic_level:PDH", "order_block:demand+sd") in words; no price in any of them. */
+/**
+ * An Algo Labs order block or breaker by its direction (owner 2026-12-16: the OB side is never named like the HTF zones).
+ * `side` is the server's field, unchanged; a breaker reads in its new direction, so `demand_breaker` (a failed bearish OB,
+ * now support) is a bullish breaker. `+sd` (an HTF zone confirms it) is dropped here; HTF_TAG says it.
+ */
+export function obSideWord(side: unknown, kind?: string): string | null {
+  const base = (str(side) ?? "").replace("+sd", "");
+  const bull = base.startsWith("demand"), bear = base.startsWith("supply");
+  if (!bull && !bear) return null;
+  return `${bull ? "Bullish" : "Bearish"} ${kind === "breaker" || base.endsWith("_breaker") ? "breaker" : "OB"}`;
+}
+/** The tag on an Algo Labs OB that an HTF zone confirms (`sd_confirmed`). */
+export const HTF_TAG = "+HTF";
+/** What an HTF zone is, for the ⓘ on the Algo Labs footer. */
+export const HTF_ZONE_HINT = "Zones from the 15m/1H/4H indicators. One that overlaps an Algo Labs order block by 50% or more confirms it; the rest are shown as watch only.";
+
+/** A target cluster's source ("classic_level:PDH", "order_block:<side>+sd") in words; no price in any of them. */
 export function sourceWord(s: unknown): string {
   const raw = str(s) ?? "";
   const [kind, ...rest] = raw.split(":");
@@ -152,8 +168,8 @@ export function sourceWord(s: unknown): string {
   switch (kind) {
     case "classic_level": return name || "classic level";
     case "liquidity_pool": return `${name || "liquidity"} pool`;
-    case "order_block": return `${name.replace("+sd", "")} OB${name.includes("+sd") ? " +S&D" : ""}`.trim();
-    case "breaker": return `${name.replace("+sd", "")} breaker${name.includes("+sd") ? " +S&D" : ""}`.trim();
+    case "order_block":
+    case "breaker": return `${obSideWord(name, kind) ?? `${name.replace("+sd", "")} ${kind === "breaker" ? "breaker" : "OB"}`.trim()}${name.includes("+sd") ? ` ${HTF_TAG}` : ""}`;
     case "fvg": return "FVG";
     case "harmonic_forming_prz": return `${name} PRZ`;
     case "harmonic_fit_t1": return `${name} T1`;

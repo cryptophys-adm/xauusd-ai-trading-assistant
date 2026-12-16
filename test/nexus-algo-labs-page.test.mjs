@@ -118,7 +118,7 @@ test("ALP3 the 5m chart is back as it was before the redesign (owner 2026-12-10)
   const t = text(await page(OVERVIEW));
   assert.match(t, /Algo Labs Chart · 5m \(\d+ closed bars\)/);
   assert.match(t, /Last closed 5m bar:/);
-  assert.match(t, /S&D streamlined:/);
+  assert.match(t, /HTF zones: \d+ → \d+ confirm an OB · \d+ watch only/);
   // The price formatters stay out of the ledger and the helpers; only the chart panel carries prices.
   assert.doesNotMatch(read(LEDGER) + read(LIB), /fmtPrice|toLocaleString|priceRange\(|\bprice\(/, "no price formatter outside the chart");
 });
@@ -253,4 +253,40 @@ test("ALP10 the render check registers the Algo Labs views after the PM shadow v
   const entry = read("workers/xauusd-nexus-dashboard/ui/scripts/render-entry.tsx");
   assert.match(entry, /\.\.\.PM_SHADOW_VIEWS,\n {2}\.\.\.ALGO_LABS_VIEWS,\n {2}\.\.\.WIKI_VIEWS\n\];/);
   for (const name of ["AlgoLabsOverview", "AlgoLabsSupportOpen", "AlgoLabsTradeOpen", "AlgoLabsFew", "AlgoLabsEmpty", "AlgoLabsUnread", "AlgoCockpitOverview", "AlgoCockpitFew", "AlgoCockpitEmpty", "AlgoCockpitSwitchesLive"]) assert.match(entry, new RegExp(`name: "${name}"`));
+});
+
+test("ALP11 one name per thing (owner 2026-12-16): Algo Labs' own OBs by direction, the 15m/1H/4H indicator boxes as HTF zones; the data fields unchanged", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  // The side words: a breaker reads in its new direction (smc-structure: a broken bullish OB is a supply_breaker).
+  assert.deepEqual(["demand", "supply", "demand_breaker", "supply_breaker", "demand+sd", "", null, "other"].map((s) => u.obSideWord(s)),
+    ["Bullish OB", "Bearish OB", "Bullish breaker", "Bearish breaker", "Bullish OB", null, null, null]);
+  assert.equal(u.obSideWord("demand", "breaker"), "Bullish breaker");
+  assert.equal(u.PATTERNS.support_confluence.subtitle, "Buy dominant · price holds a bullish OB");
+  assert.equal(u.PATTERNS.resistance_confluence.subtitle, "Sell dominant · price rejects a bearish OB");
+  // A target's source: the server's strings (algo-structure-frame: `${kind}:${side}${sd ? "+sd" : ""}`) in words.
+  assert.equal(u.sourceWord("order_block:demand+sd"), "Bullish OB +HTF");
+  assert.equal(u.sourceWord("order_block:supply"), "Bearish OB");
+  assert.equal(u.sourceWord("breaker:supply_breaker+sd"), "Bearish breaker +HTF");
+  assert.equal(u.sourceWord("breaker:demand_breaker"), "Bullish breaker");
+  assert.equal(u.sourceWord("classic_level:PDH"), "PDH", "other sources unchanged");
+  // The chart's OB labels: no side word from the server, "+HTF" where an HTF zone confirms.
+  const bars = OVERVIEW.bars.map((b) => ({ time: b.time, open: b.open, high: b.high, low: b.low, close: b.close }));
+  const labels = u.buildAlgoOverlays(OVERVIEW, bars, new Set(["ob"])).zones.map((z) => String(z.label ?? ""));
+  assert.ok(labels.length > 0, "the OB zones are drawn");
+  for (const l of labels) assert.doesNotMatch(l, /supply|demand|S&D/i, l);
+  const sd = OVERVIEW.ob_zones.filter((z) => z.sd_confirmed).length;
+  assert.ok(sd > 0 && labels.some((l) => l.includes(" +HTF")), "a confirmed OB carries +HTF");
+  // The page in every Algo Labs view: no "supply", "demand" or "S&D" in what it shows; the footer names HTF zones with its ⓘ.
+  for (const v of u.ALGO_LABS_VIEWS) {
+    const h = u.render(v.View, v.fixture);
+    assert.doesNotMatch(text(h), /supply|demand|S&D/i, v.name);
+  }
+  const h = await page(OVERVIEW);
+  assert.match(h, /data-htf-zones/);
+  assert.ok(h.includes("Zones from the 15m/1H/4H indicators. One that overlaps an Algo Labs order block by 50% or more confirms it; the rest are shown as watch only."), "the footer's tooltip");
+  assert.match(text(await records(OVERVIEW)), /HTF zone confirms/, "the badge on a confirmed OB (Records)");
+  // Display only: the field names the page reads stay the server's.
+  const src = read(PAGE) + read(LEDGER) + read(LIB);
+  for (const f of ["sd_confirmed", "sd_streamline", "external_boxes", "confirmed_ob_count", "watch_only_count", 'z?.side === "demand"', 'z?.side === "demand_breaker"']) assert.ok(src.includes(f), f);
+  assert.ok(!/S&amp;D|"\+S&D"|Supply and demand confirmed/.test(src), "no old label left in the source");
 });
