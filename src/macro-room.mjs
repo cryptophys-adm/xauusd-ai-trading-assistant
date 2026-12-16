@@ -229,16 +229,27 @@ export function validateMacroOpening(o, agent, { requiredBias = null } = {}) {
   return { valid: errors.length === 0, errors };
 }
 
-/** Pure: a rebuttal names other bus agents only. */
-export function validateMacroRebuttal(o, agent, busAgents, { requiredBias = null } = {}) {
+/**
+ * Pure: a rebuttal names the bus agents it rebuts. The agent's own id (or a spelling of its own name) is dropped, the
+ * way the War Room's validateRebuttal does: production 2026-12-14..16 lost every macro concession as rebuts_invalid
+ * (16 of 16: news ["news","dollar"], rates ["rates"], silver ["silver"], ...; each answer's bias differed from its
+ * opening). Two cases may name nobody once their own id is dropped:
+ * - a concession: the answer's bias differs from the agent's own opening (`ownBias`), stored with `conceded: true`;
+ * - a unanimous room (`unanimous`), where the stress-tester has no dissenter to answer.
+ * Otherwise a list that is empty, or empty once the agent's own id is dropped, is rebuts_invalid.
+ */
+export function validateMacroRebuttal(o, agent, busAgents, { requiredBias = null, ownBias = null, unanimous = false } = {}) {
   if (!o || typeof o !== "object" || Array.isArray(o)) return { valid: false, errors: ["not_an_object"] };
   const errors = [];
   if (o.agent !== agent) errors.push("agent_mismatch");
   if (!MACRO_BIASES.includes(o.bias)) errors.push("bias_invalid");
   if (requiredBias && o.bias !== requiredBias) errors.push(`calendar_projection_reversed:${requiredBias}`);
   if (!inUnit(o.confidence)) errors.push("confidence_out_of_range");
-  if (Array.isArray(o.rebuts)) o.rebuts = matchRebuts(o.rebuts, busAgents, macroAgentName);
-  if (!Array.isArray(o.rebuts) || o.rebuts.some((id) => id === agent || !busAgents.includes(id))) errors.push("rebuts_invalid");
+  const conceded = ownBias != null && MACRO_BIASES.includes(o.bias) && o.bias !== ownBias;
+  const named = Array.isArray(o.rebuts) ? matchRebuts(o.rebuts, busAgents, macroAgentName) : null;
+  const rebuts = named ? named.filter((id) => id !== agent) : null;
+  if (!rebuts || (!rebuts.length && !unanimous && !conceded) || rebuts.some((id) => !busAgents.includes(id))) errors.push("rebuts_invalid");
+  else { o.rebuts = rebuts; if (conceded) o.conceded = true; }
   if (typeof o.argument !== "string" || !o.argument.trim()) errors.push("argument_missing");
   else errors.push(...naturalLanguageErrors(o.argument));
   o.stance = o.bias;
@@ -357,7 +368,9 @@ export async function runMacroRoom(env, session, { clock = () => Date.now(), now
   // Phase 2: the Consensus Discussion: the agents whose bias differs from the room's answer.
   const roomBias = macroMajorityBias(answered);
   let rebutters = answered.filter((m) => m.bias !== roomBias).sort((a, b) => b.confidence - a.confidence).map((m) => m.agent).slice(0, MAX_REBUTTALS);
-  if (!rebutters.length && busAgents.includes("correlation")) rebutters = ["correlation"];
+  // Nobody dissents: the Correlation Analyst stress-tests the consensus and may name nobody.
+  const unanimous = !rebutters.length;
+  if (unanimous && busAgents.includes("correlation")) rebutters = ["correlation"];
   const debateStep = phase(DEBATE_MS);
   const openingId = new Map(answered.map((m) => [m.agent, m.id]));
   const debate = (await Promise.all(rebutters.map((agent) => {
@@ -367,8 +380,8 @@ export async function runMacroRoom(env, session, { clock = () => Date.now(), now
     return debateStep(base("debate:" + agent, agent, openingId.get(agent) ?? null), {
       messages: rebuttalMessages(agent, own, bus, roomBias, ruleFor(agent)), schemaName: "macro_room_rebuttal", schema: REBUTTAL_SCHEMA,
       maxTokens: BUS_MAX_TOKENS.agent, effort: "low",
-      validate: (o) => validateMacroRebuttal(o, agent, busAgents, { requiredBias: ruleFor(agent) }),
-      toBody: (o) => ({ body: { argument: clip(o.argument, ARGUMENT_MAX), bias: o.bias, rebuts: [...new Set(o.rebuts)].slice(0, 4), name: macroAgentName(agent) }, refs: [] })
+      validate: (o) => validateMacroRebuttal(o, agent, busAgents, { requiredBias: ruleFor(agent), ownBias: own?.bias ?? null, unanimous }),
+      toBody: (o) => ({ body: { argument: clip(o.argument, ARGUMENT_MAX), bias: o.bias, rebuts: [...new Set(o.rebuts)].slice(0, 4), name: macroAgentName(agent), ...(o.conceded ? { conceded: true } : {}) }, refs: [] })
     });
   }))).filter((m) => m?.status === "ok");
 

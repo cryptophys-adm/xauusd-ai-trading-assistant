@@ -798,7 +798,7 @@ The parity sweep cron also backfills `runAnalysis` for any closed H1 candle with
     - the Correlation Analyst (gold against the dollar, yields, silver and oil).
   - **Phases:**
     - bus;
-    - Consensus Discussion: the agents whose bias differs from the room's, at most 4;
+    - Consensus Discussion: the agents whose bias differs from the room's, at most 4 (none: the Correlation Analyst stress-tests a unanimous room). An answer names the agents it rebuts by id (`validateMacroRebuttal`). Its own id, or a spelling of its own name, is dropped, as in the War Rooms (2026-12-16; production lost every macro concession as `rebuts_invalid`, 16 of 16 over 48 h, each an agent naming itself after changing its bias). The answer may then name nobody when it concedes (its bias differs from its opening; stored with `conceded: true`) or the room is unanimous; otherwise a list empty after the drop, or naming an agent outside the bus, is `rebuts_invalid`. The prompt is unchanged;
     - the moderator's macro bias for gold over the next 4 to 24 hours, with reasons and drivers. A BULLISH or BEARISH conclusion needs an agent holding it.
   - **Schedule:**
     - 20 minutes after each 1-hour gold close (owner 2026-11-11, "session update per 1H close"; after each 4-hour close before), from the cached `OANDA:XAUUSD|1h` series, until the next 1-hour close (a missed hour is not replayed); and 30 minutes after a High-impact USD event (same-minute events share a session), within 3 hours;
