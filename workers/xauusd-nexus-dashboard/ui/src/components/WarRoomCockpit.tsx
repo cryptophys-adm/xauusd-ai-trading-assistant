@@ -161,7 +161,6 @@ function WitnessInst({ e }: { e: any }) {
 
 function RoomsInst({ e, levels }: { e: any; levels: any }) {
   const rooms = roomsOf(e);
-  const d = decisionOf(e, null);
   // Only well-formed axes (a key, a label, a number or null): a partial read draws what it has.
   const axes = (Array.isArray(levels?.regime?.axes) ? levels.regime.axes : [])
     .filter((a: any) => a && typeof a === "object" && typeof a.key === "string")
@@ -182,11 +181,6 @@ function RoomsInst({ e, levels }: { e: any; levels: any }) {
               </span>
             </div>
           ))}
-          <div className="flex flex-col items-center gap-1" data-room="M5" title="The Prophet R38 confirmation of the latest closed 5m bar: the entry trigger, not a vote">
-            <span className="flex h-[58px] w-[58px] items-center justify-center rounded-xl border text-center text-[10.5px] leading-tight"
-              style={{ color: TONE_VAR[d.m5.tone].text, borderColor: `color-mix(in srgb, ${TONE_VAR[d.m5.tone].fill} 45%, transparent)` }}>{d.m5.word}</span>
-            <span className="mono text-[11px] text-fg-2">5m</span>
-          </div>
         </div>
         {hasRegime ? (
           <div className="w-[170px] shrink-0" data-regime title="Hurst, efficiency, z-score, volume, cycles and entropy, each scaled 0 to 100">
