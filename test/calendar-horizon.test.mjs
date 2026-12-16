@@ -60,7 +60,7 @@ test("the pre-release statistics per kind: the hit rate at each hour and the lea
   assert.equal(consensusStrength(st), 1, "83 %: whole");
   assert.equal(consensusStrength({ horizon_hours: 2, hit_rate: 0.6 }), 0.4);
   assert.equal(consensusStrength({ horizon_hours: 1, hit_rate: 0.55 }), 0.2);
-  assert.equal(consensusStrength(against), 0.2, "measured, not drifting: held at the floor 0.2 (owner 2026-12-16)");
+  assert.equal(consensusStrength(against), 0, "measured with a significant drift against the consensus, the contrarian option off: 0, never the floor the consensus way (2026-12-16)");
   assert.equal(consensusStrength(against, { floor: 0 }), 0, "the surprise path keeps 0");
 });
 
@@ -187,7 +187,7 @@ test("the contrarian option (owner 2026-11-12: \"ya buatkan opsi kontrarian untu
   const st = preDriftStats(rows).surveys;
   assert.deepEqual([st.horizon_hours, st.contrarian_hours, st.against_rate], [0, 4, 0.724], "4h is the longest significant hour (8h: 18 of 29, p 0.13)");
   assert.ok(st.against_p < 0.05 && st.against_mean_atr < 0);
-  assert.equal(consensusStrength(st), 0.2, "the option off: the floor 0.2 the consensus way (2026-12-16; production runs the option on)");
+  assert.equal(consensusStrength(st), 0, "the option off: 0, as before; contrarian evidence never gets the floor the consensus way (2026-12-16)");
   assert.equal(consensusStrength(st, { contrarian: true }), -0.9, "on: the other way, (0.724 - 0.5) / 0.25");
   assert.equal(consensusStrength({ samples: 9, horizon_hours: 0, contrarian_hours: 0 }, { contrarian: true }), 0.2, "nothing significant: the floor 0.2");
   assert.equal(consensusStrength({ samples: 9, horizon_hours: 4, hit_rate: 0.7 }, { contrarian: true }), 0.8, "a kind that drifts with the consensus is unchanged");
@@ -199,8 +199,8 @@ test("the contrarian option (owner 2026-11-12: \"ya buatkan opsi kontrarian untu
   assert.deepEqual([on.status, on.consensus_lean, on.horizon.hours_before, on.pre_release.contrarian], ["imminent", 0.9, 4, true]);
   assert.match(on.text, /gold drifted against the consensus 72% of the time over the 4 hours before it .* so the lean is contrarian: gold up at 0\.9 from 4 hours before/);
   const off = projectEvent(ism, at3, { pre: st });
-  // Off (production runs it on): the fixed 2-hour window, and since 2026-12-16 the strength floor 0.2 the consensus way.
-  assert.deepEqual([off.status, off.consensus_lean], ["upcoming", -0.2], "off: the fixed 2-hour window and the floor");
+  // Off (production runs it on): the fixed 2-hour window and no lean (contrarian evidence keeps 0, 2026-12-16).
+  assert.deepEqual([off.status, off.consensus_lean], ["upcoming", 0], "off: the fixed 2-hour window and no lean");
   // Through the release intelligence and into the CALENDAR witness.
   const o = calendarOutlook([ism], at3, { intel: { releases: [], stats: {}, pre_stats: { surveys: st }, contrarian: true } });
   const w = calendarWitness(o);

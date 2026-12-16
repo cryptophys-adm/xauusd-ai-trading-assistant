@@ -147,6 +147,18 @@ test("CF-1 the consensus strength floor (owner 2026-12-10 \"strength minimum jan
   // Contrarian kinds keep their negative strength.
   const surveys = { samples: 40, horizon_hours: 0, hit_rate: null, contrarian_hours: 4, against_rate: 0.725 };
   assert.equal(consensusStrength(surveys, { contrarian: true }), -0.9);
+  // CALENDAR_CONTRARIAN off: a kind whose evidence is contrarian keeps 0, never the floor the consensus way
+  // (the orchestrator 2026-12-16: the measurement says that direction is wrong).
+  assert.equal(consensusStrength(surveys), 0);
+  assert.equal(consensusStrength(surveys, { contrarian: false }), 0);
+  const ism = { ...cpi, title: "ISM Manufacturing PMI", forecast: "49.5", previous: "48.0" };
+  const off = projectEvent(ism, at, { pre: surveys, contrarian: false });
+  assert.ok(off.consensus_direction !== 0, "the consensus still shows its direction");
+  assert.deepEqual([off.consensus_strength, off.consensus_lean], [0, 0]);
+  assert.match(off.text, /the consensus lean is not held \(the contrarian reading is off\)/);
+  assert.doesNotMatch(off.text, /floor/);
+  const on = projectEvent(ism, at, { pre: surveys, contrarian: true });
+  assert.equal(on.consensus_lean, Math.round(-off.consensus_direction * 0.9 * 100) / 100, "on: the contrarian lean, as before");
   // The zero cases: no rule direction, forecast equal to previous, forecast missing (ADP weekly, an MQL5 row without an FF twin).
   assert.equal(projectEvent({ ...cpi, title: "Fed Chair Powell Speaks", forecast: "", previous: "" }, at, { pre: inflation }).consensus_lean, 0);
   assert.equal(projectEvent({ ...cpi, title: "FOMC Statement", forecast: "", previous: "" }, at, { pre: inflation }).consensus_lean, 0);

@@ -92,14 +92,16 @@ export function surprisePull(release) {
  * CONSENSUS_STRENGTH_FLOOR (owner 2026-12-10 "strength minimum jangan nol", value 0.2 set 2026-12-16): gold did not
  * drift the consensus way reliably, so the consensus is held at the floor only. A contrarian kind keeps its negative
  * strength. The floor is the consensus path's: a release's surprise (surpriseStrength) still gets 0 when measured
- * without a horizon.
+ * without a horizon. A kind whose evidence is contrarian (gold drifted against the consensus significantly) keeps 0 while
+ * CALENDAR_CONTRARIAN is off (the orchestrator 2026-12-16): the measurement says the consensus way is wrong, and the floor
+ * is for kinds with no proven drift either way.
  */
 export const CONSENSUS_STRENGTH_FLOOR = 0.2;
 export function consensusStrength(pre, { contrarian = false, floor = CONSENSUS_STRENGTH_FLOOR } = {}) {
   if (!pre || pre.horizon_hours == null) return 1;
   // Contrarian (owner 2026-11-12, CALENDAR_CONTRARIAN on): gold drifted against the consensus,
   // significantly (src/econ-releases.mjs preDriftStats): the lean turns the other way, by the same scale.
-  if (contrarian && pre.horizon_hours === 0 && pre.contrarian_hours > 0 && pre.against_rate > 0) return -strengthOf(pre.against_rate);
+  if (pre.horizon_hours === 0 && pre.contrarian_hours > 0 && pre.against_rate > 0) return contrarian ? -strengthOf(pre.against_rate) : 0;
   if (!(pre.horizon_hours > 0) || !(pre.hit_rate > 0)) return floor;
   return strengthOf(pre.hit_rate);
 }
@@ -134,7 +136,9 @@ export function projectEvent(e, now = Date.now(), { release = null, stat = null,
         ? `Before the release: in ${pre.samples} past releases of this kind gold drifted the consensus way ${Math.round(pre.hit_rate * 100)}% of the time over the ${pre.horizon_hours} hours before it (mean ${pre.mean_atr > 0 ? "+" : ""}${pre.mean_atr} ATR), so the consensus lean holds at ${strength} from ${pre.horizon_hours} hours before.`
         : strength < 0
           ? `Before the release: in ${pre.samples} past releases of this kind gold drifted against the consensus ${Math.round(pre.against_rate * 100)}% of the time over the ${pre.contrarian_hours} hours before it (mean ${pre.against_mean_atr} ATR, p ${pre.against_p}), so the lean is contrarian: ${word(-consensus)} at ${-strength} from ${pre.contrarian_hours} hours before.`
-          : `Before the release: in ${pre.samples} past releases of this kind gold did not drift the consensus way reliably, so the consensus lean holds only at the floor of ${strength}.`);
+          : strength === 0
+            ? `Before the release: in ${pre.samples} past releases of this kind gold drifted against the consensus ${Math.round(pre.against_rate * 100)}% of the time over the ${pre.contrarian_hours} hours before it, so the consensus lean is not held (the contrarian reading is off).`
+            : `Before the release: in ${pre.samples} past releases of this kind gold did not drift the consensus way reliably, so the consensus lean holds only at the floor of ${strength}.`);
   }
   // After the release (owner 2026-11-10): the actual against the forecast, its surprise and the rule's
   // effect on gold, with what gold did after the past releases of this kind.
