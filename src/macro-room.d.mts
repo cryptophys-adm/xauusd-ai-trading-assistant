@@ -15,8 +15,8 @@ export function goldLastHourClose(env: any, now?: number): Promise<string | null
 export function macroSessionWord(kind: string | null | undefined): string;
 export function calendarBiasRule(outlook: unknown): string | null;
 export function macroEvidence(env: any, options?: { now?: number; at?: string | null }): Promise<Record<string, any>>;
-export function validateMacroOpening(o: any, agent: string, options?: { requiredBias?: string | null }): { valid: boolean; errors: string[] };
-export function validateMacroRebuttal(o: any, agent: string, busAgents: string[], options?: { requiredBias?: string | null }): { valid: boolean; errors: string[] };
+export function validateMacroOpening(o: any, agent: string, options?: { requiredBias?: string | null; ownBias?: string | null; unanimous?: boolean }): { valid: boolean; errors: string[] };
+export function validateMacroRebuttal(o: any, agent: string, busAgents: string[], options?: { requiredBias?: string | null; ownBias?: string | null; unanimous?: boolean }): { valid: boolean; errors: string[] };
 export function validateMacroConclusion(o: any, options?: { busAgents?: string[]; supportBiases?: Set<string> }): { valid: boolean; errors: string[] };
 export function runMacroRoom(env: any, session: { run_id: string; kind: string; at: string }, options?: { clock?: () => number; now?: number }): Promise<Record<string, any>>;
 export function runPendingMacroRooms(env: any, options?: { now?: number; clock?: () => number }): Promise<Record<string, any>>;

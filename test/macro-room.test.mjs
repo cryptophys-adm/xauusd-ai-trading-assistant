@@ -166,6 +166,73 @@ test("a rebuttal may name an agent by any spelling of its name (production 2026-
 });
 
 
+test("MR-SR1 a rebuttal that names its own agent drops it, the War Room's way: kept for a concession or a unanimous room, refused when nothing else remains", () => {
+  const bus = ["silver", "dollar", "news"];
+  const r = (rebuts, bias = "BULLISH") => ({ agent: "silver", bias, confidence: 0.5, rebuts, argument: "Silver followed the dollar lower." });
+  // Self only: refused unless the answer concedes (its bias left its opening's) or the room is unanimous.
+  let o = r(["silver"], "NEUTRAL");
+  assert.deepEqual(validateMacroRebuttal(o, "silver", bus, { ownBias: "NEUTRAL" }).errors, ["rebuts_invalid"], "self only, no concession");
+  o = r(["silver"]);
+  assert.deepEqual(validateMacroRebuttal(o, "silver", bus, { ownBias: "NEUTRAL" }).errors, [], "self only, conceded NEUTRAL to BULLISH");
+  assert.deepEqual([o.rebuts, o.conceded], [[], true]);
+  o = r(["Metals Analyst"]);
+  assert.deepEqual(validateMacroRebuttal(o, "silver", bus, { ownBias: "NEUTRAL" }).errors, [], "its own display name is its own id");
+  assert.deepEqual([o.rebuts, o.conceded], [[], true]);
+  o = r(["silver"], "NEUTRAL");
+  assert.deepEqual(validateMacroRebuttal(o, "silver", bus, { ownBias: "NEUTRAL", unanimous: true }).errors, [], "self only in a unanimous room");
+  assert.deepEqual([o.rebuts, o.conceded], [[], undefined]);
+  // Self plus another: the other stays, with or without a concession.
+  o = r(["silver", "dollar"], "NEUTRAL");
+  assert.deepEqual(validateMacroRebuttal(o, "silver", bus, { ownBias: "NEUTRAL" }).errors, []);
+  assert.deepEqual([o.rebuts, o.conceded], [["dollar"], undefined]);
+  o = r(["Metals Analyst", "The News Analyst"]);
+  assert.deepEqual(validateMacroRebuttal(o, "silver", bus, { ownBias: "NEUTRAL" }).errors, []);
+  assert.deepEqual([o.rebuts, o.conceded], [["news"], true]);
+  // Another only: unchanged.
+  o = r(["dollar"], "NEUTRAL");
+  assert.deepEqual(validateMacroRebuttal(o, "silver", bus, { ownBias: "NEUTRAL" }).errors, []);
+  assert.deepEqual([o.rebuts, o.conceded], [["dollar"], undefined]);
+  // Still refused: an agent outside the bus, a missing list, and an empty one outside a concession or a unanimous room.
+  assert.deepEqual(validateMacroRebuttal(r(["silver", "oil"]), "silver", bus, { ownBias: "NEUTRAL" }).errors, ["rebuts_invalid"]);
+  assert.deepEqual(validateMacroRebuttal(r(undefined), "silver", bus, { ownBias: "NEUTRAL" }).errors, ["rebuts_invalid"]);
+  assert.deepEqual(validateMacroRebuttal(r([], "NEUTRAL"), "silver", bus, { ownBias: "NEUTRAL" }).errors, ["rebuts_invalid"]);
+  assert.deepEqual(validateMacroRebuttal(r([], "NEUTRAL"), "silver", bus, { ownBias: "NEUTRAL", unanimous: true }).errors, []);
+});
+
+test("MR-SR2 the stored discussion: a conceding self-rebuttal is ok with conceded, self plus another keeps the other, self only without a concession is invalid_output (rebuts_invalid)", async () => {
+  // The fake room: the dollar, rates, correlation and oil open BULLISH; the calendar holds BEARISH and silver NEUTRAL, so
+  // those two dissent and answer in the Consensus Discussion. `answers` sets each dissenter's answer.
+  const run = async (answers) => {
+    resetThreadSchemaCacheForTests();
+    const env = makeEnv();
+    const base = env.AI.run;
+    env.AI.run = async (model, request) => {
+      const text = request.messages.map((m) => m.content).join("\n");
+      const agent = text.match(/"agent":"(\w+)"/)?.[1];
+      if (/Consensus Discussion/.test(text) && !/moderator of the XAUUSD/.test(text) && answers[agent]) {
+        return { choices: [{ message: { content: JSON.stringify({ agent, confidence: 0.5, argument: "The dollar move was small and silver did not confirm it.", ...answers[agent] }) }, finish_reason: "stop" }], usage: { total_tokens: 20 } };
+      }
+      return base(model, request);
+    };
+    const r = await runPendingMacroRooms(env, { now: NOW, clock: () => NOW });
+    const rows = env.DB.raw.prepare("SELECT agent, status, body_json FROM agent_thread_messages WHERE thread_id = ? AND step LIKE 'debate:%' ORDER BY agent").all(MACRO_THREAD);
+    return { r, rows: Object.fromEntries(rows.map((x) => [x.agent, { status: x.status, body: JSON.parse(x.body_json) }])) };
+  };
+  // Silver concedes (NEUTRAL to BULLISH) naming only itself; the calendar names itself and the dollar.
+  let { r, rows } = await run({ silver: { bias: "BULLISH", rebuts: ["silver"] }, calendar: { bias: "BEARISH", rebuts: ["calendar", "dollar"] } });
+  assert.equal(r.status, "complete");
+  assert.equal(rows.silver.status, "ok");
+  assert.deepEqual([rows.silver.body.rebuts, rows.silver.body.conceded, rows.silver.body.bias], [[], true, "BULLISH"]);
+  assert.equal(rows.calendar.status, "ok");
+  assert.deepEqual([rows.calendar.body.rebuts, rows.calendar.body.conceded], [["dollar"], undefined]);
+  // Silver holds NEUTRAL and names only itself: refused, as before; the calendar names another only: unchanged.
+  ({ r, rows } = await run({ silver: { bias: "NEUTRAL", rebuts: ["Metals Analyst"] }, calendar: { bias: "BEARISH", rebuts: ["dollar"] } }));
+  assert.equal(rows.silver.status, "invalid_output");
+  assert.deepEqual(rows.silver.body.errors, ["rebuts_invalid"]);
+  assert.equal(rows.calendar.status, "ok");
+  assert.deepEqual([rows.calendar.body.rebuts, rows.calendar.body.conceded], [["dollar"], undefined]);
+});
+
 test("AU1C-1..4 macroCadenceHours gates off-cadence quiet 1h sessions while preserving reopen and event triggers", async () => {
   const { readFileSync } = await import("node:fs");
   const { macroCadenceHours } = await import("../src/macro-room.mjs");
