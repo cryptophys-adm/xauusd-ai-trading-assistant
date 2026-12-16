@@ -29,6 +29,11 @@ export const NEXUS_STREAM_TOPICS = Object.freeze(["war-room", "threads", "decisi
 /** A topic whose stored snapshot is sent on connect only while fresh (ms); others always. */
 export const FRESH_ON_CONNECT_MS = Object.freeze({ "omega-overview": 60_000, "algo-tick": 60_000 });
 const MAX_SNAPSHOT_BYTES = 512 * 1024;
+/**
+ * Hardening (owner's audit, 2026-12-15): the most WebSockets the hub holds at once, every topic and both routes (Nexus'
+ * /api/stream and Omega's /omega/api/push) together. A connect past it is refused with 503; the page keeps polling.
+ */
+export const MAX_SOCKETS = 200;
 const storageKey = (topic) => `topic:${topic}`;
 
 /** Pure: the subscribed topics of a stream request (`?topics=war-room`), the known ones only (or `allowed`). */
@@ -72,6 +77,7 @@ export class PushHubCore {
     if (String(request.headers.get("upgrade") || "").toLowerCase() !== "websocket") return new Response("Expected a WebSocket upgrade", { status: 426 });
     const topics = topicsOf(request.url);
     if (!topics.length) return new Response("No known topic", { status: 400 });
+    if (this.ctx.getWebSockets().length >= MAX_SOCKETS) return new Response("Too many open streams", { status: 503, headers: { "retry-after": "60" } });
     const pair = new this.Pair();
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server, topics);

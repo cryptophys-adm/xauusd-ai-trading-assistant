@@ -66,6 +66,12 @@ export function noVenue(s?: string | null): string {
   return String(s ?? "").replace(/\b[A-Z][A-Z0-9_]*:(?=[A-Z][A-Z0-9]{2,}\b)/g, "");
 }
 
+/**
+ * A link target from data that may be rendered as a link: http or https only (the filter News.tsx uses), so a
+ * `javascript:` or `data:` url in a headline is shown as plain text (owner's audit, 2026-12-15).
+ */
+export const isHttpUrl = (u: unknown): u is string => typeof u === "string" && /^https?:\/\//.test(u);
+
 /** Trading and system acronyms that stay in capitals in a label made from a key (codes as written). */
 const ACRONYMS = new Set(["atr", "mfe", "mae", "sl", "tp", "tv", "ev", "r", "pf", "dd", "ema", "vwap", "poc", "vah", "val", "kww", "utc", "ea", "id"]);
 
