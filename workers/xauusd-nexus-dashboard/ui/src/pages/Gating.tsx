@@ -136,7 +136,7 @@ function GuardCard({ def, g, mode, unread, inList, box, selected, onSelect, weig
   // decision's recorded weights id; without the read it keeps the decision's line.
   const wv = q ? weightsOf(weights) : null;
   const pinned = Boolean(wv && ownerPinOf(weights)?.pinned);
-  const settings = def.settings(g).filter((s) => !(wv && s.k === "witness weights"));
+  const settings = def.settings(g).filter((s) => !(wv && s.k === "signal source weights"));
   return (
     <NodeShell id={def.id} selected={selected} inList={inList} box={box} onSelect={onSelect} pinned={pinned}
       ports={<><Port side="in" top="50%" /><Port side="out" top="38%" mark="long" /><Port side="out" top="62%" mark="short" /></>}>
@@ -218,7 +218,7 @@ function QuorumWeightsLine({ v, weights, g }: { v: WeightsView; weights: any; g:
 }
 
 function QuorumMismatchChip(_: { g: any }) {
-  return <Chip tone="late" className={SMALL_CHIP} title={`Known mismatch: the council's prompt states a fixed quorum of 0.5 (QUORUM_MIN) while this guardrail asks the mode's quorum_min. PR 802 fixes it.`}><AlertTriangle className="h-3 w-3" aria-hidden="true" />known mismatch</Chip>;
+  return <Chip tone="late" className={SMALL_CHIP} title={`Known mismatch: the council's prompt states a fixed vote share of 0.5 (QUORUM_MIN) while this guardrail asks the mode's quorum_min. PR 802 fixes it.`}><AlertTriangle className="h-3 w-3" aria-hidden="true" />known mismatch</Chip>;
 }
 
 function VetoList({ inList }: { inList?: boolean }) {
@@ -348,9 +348,9 @@ function WitnessCard({ w, unread, inList, box, selected, onSelect }: { w: Witnes
     <NodeShell id={witnessNodeId(w.key)} selected={selected} inList={inList} box={box} onSelect={onSelect} className="py-1.5" ports={<Port side="out" top="50%" />}>
       <div className="flex min-w-0 items-center gap-1.5">
         <span className="truncate text-[11.5px] font-semibold text-fg">{w.label}</span>
-        {w.liquidity ? <span className="mono rounded-sm border border-white/15 px-1 text-[9.5px] text-fg-2" title="Lens B's card for the council only: it never counts toward the quorum.">council only</span>
-          : !w.counts ? <span className="mono rounded-sm border border-off-fill/30 px-1 text-[9.5px] text-off" title="Context only: it never counts toward the quorum.">not counted</span> : null}
-        <span className="mono ml-auto text-[10px] text-muted" title="The weight in the quorum, auto-tuned (phase 2)">w {unread ? "—" : weightText(w.weight)}</span>
+        {w.liquidity ? <span className="mono rounded-sm border border-white/15 px-1 text-[9.5px] text-fg-2" title="Lens B's card for the council only: it never counts in the weighted vote.">council only</span>
+          : !w.counts ? <span className="mono rounded-sm border border-off-fill/30 px-1 text-[9.5px] text-off" title="Context only: it never counts in the weighted vote.">not counted</span> : null}
+        <span className="mono ml-auto text-[10px] text-muted" title="The weight in the weighted vote, auto-tuned (phase 2)">w {unread ? "—" : weightText(w.weight)}</span>
       </div>
       <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
         {dec ? <StanceWord s={dec} /> : null}
@@ -538,7 +538,7 @@ export function MssSection({ g, unread }: { g: any; unread: boolean }) {
   const rows = mssRows(m);
   const tally = mssTallyLine(obj(g?.mss_witness)?.recent);
   return (
-    <PanelSection title={<>Per timeframe <Hint text="decision.mss_witness (src/mss-witness.mjs): the newest BOS / CHoCH on each chart, its age in that chart's bars, whether it is fresh and with the 4H/1D swing structure, and the chart's weight in the lean (5m is a trigger only). Under record the stance, trade, EA signal and Omega are as off." /></>} right={str(m?.mode) ? <Chip tone={m?.mode === "on" ? "ok" : m?.mode === "record" ? "shadow" : "off"} className={SMALL_CHIP}>{str(m?.mode)}</Chip> : null}>
+    <PanelSection title={<>Per timeframe <Hint text="decision.mss_witness (src/mss-witness.mjs): the newest BOS / CHoCH on each chart, its age in that chart's bars, whether it is fresh and with the 4H/1D swing structure, and the chart's weight in the directional score (5m is a trigger only). Under record the stance, trade, EA signal and Omega are as off." /></>} right={str(m?.mode) ? <Chip tone={m?.mode === "on" ? "ok" : m?.mode === "record" ? "shadow" : "off"} className={SMALL_CHIP}>{str(m?.mode)}</Chip> : null}>
       {unread || (!m && !tally) ? <p className="text-[12px] text-fg-2">No record read: MSS_WITNESS_MODE off, or the latest decision predates it.</p> : (
         <div className="flex flex-col gap-2 text-[12px] text-fg-2">
           {rows.length ? (
@@ -551,7 +551,7 @@ export function MssSection({ g, unread }: { g: any; unread: boolean }) {
               </table>
             </div>
           ) : null}
-          {m ? <p>Lean <span className="mono text-fg">{num(m?.lean) ? (m.lean >= 0 ? "+" : "") + fixedTwo(m.lean) : "—"}</span> · replay without <span className="mono text-fg">{str(m?.replay_without) ?? "—"}</span> · with <span className="mono text-fg">{str(m?.replay_with) ?? "—"}</span>{m?.would_change ? <> · <span className="text-fg">would change to {str(m?.to) ?? "—"}</span></> : null}</p> : null}
+          {m ? <p>Directional score <span className="mono text-fg">{num(m?.lean) ? (m.lean >= 0 ? "+" : "") + fixedTwo(m.lean) : "—"}</span> · replay without <span className="mono text-fg">{str(m?.replay_without) ?? "—"}</span> · with <span className="mono text-fg">{str(m?.replay_with) ?? "—"}</span>{m?.would_change ? <> · <span className="text-fg">would change to {str(m?.to) ?? "—"}</span></> : null}</p> : null}
           {tally ? <p className="mono text-[11px]">{tally}</p> : null}
         </div>
       )}
@@ -580,7 +580,7 @@ function QuorumExtra({ g }: { g: any }) {
   return (
     <div className="mt-1 flex flex-col gap-1 text-[12px] text-fg-2">
       <div>▲ <span className="mono text-bull">{pct(q?.long_share)}</span> · ▼ <span className="mono text-bear">{pct(q?.short_share)}</span> · neutral <span className="mono text-neutral">{pct(q?.neutral_share)}</span> · score <span className="mono text-fg">{signedText(num(q?.score) ? q?.score : null)}</span></div>
-      <div>quorum_min <span className="mono text-fg">{num(q?.quorum_min) ? q?.quorum_min : "—"}</span> · or lean ≥ <span className="mono text-fg">{num(q?.lean) ? q?.lean : "—"}</span> with the side's share above the other's</div>
+      <div>quorum_min <span className="mono text-fg">{num(q?.quorum_min) ? q?.quorum_min : "—"}</span> · or score ≥ <span className="mono text-fg">{num(q?.lean) ? q?.lean : "—"}</span> with the side's share above the other's</div>
       <div className="flex flex-wrap items-center gap-1.5">share_needed_above <span className="mono text-fg">{num(q?.share_needed_above) ? q?.share_needed_above : "—"}</span><Hint text="quorumOf's analytics value (a surcharge for friction and volatility): the guardrail does not read it." /></div>
       {QUORUM_PROMPT_MISMATCH ? <div className="flex flex-wrap items-center gap-1.5"><QuorumMismatchChip g={g} /><span>the council's prompt states 0.5; PR 802 fixes it</span></div> : null}
     </div>
@@ -1061,7 +1061,7 @@ function RoomModesSection({ g, mode, canControl, unread, initial, onSaved, fetch
  */
 type WeightsStart = NonNullable<Initial["weights"]>;
 const TabPanel = ({ id, tab, children }: { id: QuorumTab; tab: QuorumTab; children: ReactNode }) => <div role="tabpanel" id={`qpanel-${id}`} aria-labelledby={`qtab-${id}`} hidden={id !== tab}>{children}</div>;
-const WEIGHTS_HINT = "The weight each witness carries in the quorum (src/witness-tuning.mjs). Each tuned witness stays inside 1% to 28% (a composite card's parts summed; a part from 0.5%) and the set sums to 1. The tuner replays the sets one step away (one witness × or ÷ 1.5) over the last 21 days and moves only when one is better on discovery (Holm) and no worse on the holdout; after a move, the reverse shadow can win the set before it back. The owner may set a set by hand: it is active at once and the tuner keeps running from it, replacing it only with a set better on discovery and holdout.";
+const WEIGHTS_HINT = "The weight each signal source carries in the weighted vote (src/witness-tuning.mjs). Each tuned signal source stays inside 1% to 28% (a composite card's parts summed; a part from 0.5%) and the set sums to 1. The tuner replays the sets one step away (one signal source × or ÷ 1.5) over the last 21 days and moves only when one is better on discovery (Holm) and no worse on the holdout; after a move, the reverse shadow can win the set before it back. The owner may set a set by hand: it is active at once and the tuner keeps running from it, replacing it only with a set better on discovery and holdout.";
 /** A group's share of a set (its keys summed), null when none of them is in the set. */
 const groupShare = (keys: string[], w: Record<string, number> | null): number | null => {
   if (!w) return null;
@@ -1089,9 +1089,9 @@ function WeightsSection({ weights, error, canControl, unread, modeInForce, onSav
   const editBtn = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
   useEffect(() => { if (draft) wasOpen.current = true; else if (wasOpen.current) { wasOpen.current = false; editBtn.current?.focus(); } }, [draft]);
-  const title = <>Witness weights <Hint text={WEIGHTS_HINT} /></>;
+  const title = <>Signal source weights <Hint text={WEIGHTS_HINT} /></>;
   if (!v) {
-    const msg = <div className="text-[12px] text-fg-2">{weights === undefined && !error ? "Reading the witness weights…" : `The witness weights could not be read${error ? ` (${error})` : ""}.`}</div>;
+    const msg = <div className="text-[12px] text-fg-2">{weights === undefined && !error ? "Reading the signal source weights…" : `The signal source weights could not be read${error ? ` (${error})` : ""}.`}</div>;
     return <><TabPanel id="weights" tab={tab}><PanelSection title={title}>{msg}</PanelSection></TabPanel><TabPanel id="arms" tab={tab}><PanelSection title="Tuner arms">{msg}</PanelSection></TabPanel><TabPanel id="history" tab={tab}><PanelSection title="History">{msg}</PanelSection></TabPanel></>;
   }
   const owner = canControl && !unread;
@@ -1161,12 +1161,12 @@ function WeightsSection({ weights, error, canControl, unread, modeInForce, onSav
     <>
       {perr ? <div className="text-[12px]"><span className="text-fault">refused </span><span className="mono text-fg-2">{perr}: {weightsErrorWords(perr)}</span></div> : null}
       {pv && draft && confirming ? (
-        <ConfirmBox title="Pin the witness weights to your set?" tone="late" confirmLabel="Pin weights" typed={WEIGHTS_CONFIRM_WORD} typedLabel={`Type ${WEIGHTS_CONFIRM_WORD} to confirm`} busy={saving}
+        <ConfirmBox title="Pin the signal source weights to your set?" tone="late" confirmLabel="Pin weights" typed={WEIGHTS_CONFIRM_WORD} typedLabel={`Type ${WEIGHTS_CONFIRM_WORD} to confirm`} busy={saving}
           lines={[
-            <span key="ids" className="mono">{String(pv.from)} ({WEIGHTS_SOURCE_WORD[String(pv.from_source)] ?? String(pv.from_source)}) → {String(pv.to)} (owner) · {draftChanges(draft, obj(pv.from_weights) ?? activeWeights).length} witnesses change</span>,
+            <span key="ids" className="mono">{String(pv.from)} ({WEIGHTS_SOURCE_WORD[String(pv.from_source)] ?? String(pv.from_source)}) → {String(pv.to)} (owner) · {draftChanges(draft, obj(pv.from_weights) ?? activeWeights).length} signal sources change</span>,
             <>what changes: {String(pv.change ?? "—")}</>,
-            ...(iv ? [<>the replay estimate over {iv.windowDays} days: {iv.modes.reduce((t, m) => t + m.long.pass + m.long.fail + m.short.pass + m.short.fail, 0)} quorum checks flip and {iv.differing} stances change; your set {accPct(iv.tuner.accuracy)} right against {accPct(iv.tuner.activeAccuracy)} for the active set{impactWorse(iv) ? " (worse on the tuner's own replay)" : ""}</>] : []),
-            "every mode's quorum uses your set from the next 15m decision (scalp, intraday, swing and range)",
+            ...(iv ? [<>the replay estimate over {iv.windowDays} days: {iv.modes.reduce((t, m) => t + m.long.pass + m.long.fail + m.short.pass + m.short.fail, 0)} majority-rule checks flip and {iv.differing} stances change; your set {accPct(iv.tuner.accuracy)} right against {accPct(iv.tuner.activeAccuracy)} for the active set{impactWorse(iv) ? " (worse on the tuner's own replay)" : ""}</>] : []),
+            "every mode's weighted vote uses your set from the next 15m decision (scalp, intraday, swing and range)",
             <>the tuner keeps running from your set: its arms are drawn around it, an hourly sweep replaces it only with a set better on discovery and holdout (Holm), and the reverse shadow may roll it back to the set before the pin{pinned ? "" : <> (the set in force now, <span className="mono">{String(pv.from)}</span>)</>}</>,
             str(pv.cooldown_until)
               ? <>cooldown: the tuner&apos;s next automatic activation no earlier than {dayClockPair(pv.cooldown_until)} (7 days after its own last change; your pin starts none; a rollback may still come earlier)</>
@@ -1191,9 +1191,9 @@ function WeightsSection({ weights, error, canControl, unread, modeInForce, onSav
                 <span className="min-w-0 flex-1 text-fg">The owner&apos;s set, active since {pin?.pinnedAt ? dayClockPair(pin.pinnedAt) : "—"}; the tuner keeps running from it and replaces it only with a set better on discovery and holdout{pin?.autoBefore ? <> · the set before the pin <span className="mono">{pin.autoBefore.id}</span></> : null}</span>
               </div>
             ) : null}
-            <div role="table" aria-label={`Witness weights: active against ${cmpWord}`} className="rounded-lg border border-white/5 bg-black/20 px-2.5 py-2">
+            <div role="table" aria-label={`Signal source weights: active against ${cmpWord}`} className="rounded-lg border border-white/5 bg-black/20 px-2.5 py-2">
               <div role="row" className="grid grid-cols-[minmax(0,1fr)_3.6rem_3.6rem_4.4rem] gap-x-2 pb-1 text-[10.5px] text-muted">
-                <span role="columnheader">witness</span><span role="columnheader" className="text-right">active</span><span role="columnheader" className="text-right">{cmpWord}</span><span role="columnheader" className="text-right">change</span>
+                <span role="columnheader">signal source</span><span role="columnheader" className="text-right">active</span><span role="columnheader" className="text-right">{cmpWord}</span><span role="columnheader" className="text-right">change</span>
               </div>
               {groups.map((g) => {
                 if (g.keys.length === 1) return rowBy[g.keys[0]] ? row(rowBy[g.keys[0]]) : null;
@@ -1218,7 +1218,7 @@ function WeightsSection({ weights, error, canControl, unread, modeInForce, onSav
                 );
               })}
               <div className="mt-1 border-t border-white/5 pt-1 text-[11px] text-muted">sum {v.sum ?? "—"} · {boundsText(pin?.bounds ?? { min: WEIGHTS_BOUNDS.min, max: WEIGHTS_BOUNDS.max })}</div>
-              {eff && eff.strategy > 0 ? <div className="text-[11px] text-muted">* the stored set; the quorum counts each TF room with Strategy&apos;s {weightPct(eff.strategy)} spread over them in proportion (the strip above shows what counts)</div> : null}
+              {eff && eff.strategy > 0 ? <div className="text-[11px] text-muted">* the stored set; the weighted vote counts each TF room with Strategy&apos;s {weightPct(eff.strategy)} spread over them in proportion (the strip above shows what counts)</div> : null}
             </div>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span>set <span className="mono text-fg">{v.id ?? "—"}</span></span>
@@ -1244,7 +1244,7 @@ function WeightsSection({ weights, error, canControl, unread, modeInForce, onSav
         </PanelSection>
       </TabPanel>
       <TabPanel id="arms" tab={tab}>
-        <PanelSection title={<>Tuner arms <Hint text="The sets one step away from the active set (one witness × or ÷ 1.5), each replayed over the last 21 days. An arm moves the set only when it is better on discovery (Holm) and no worse on the holdout." /></>}>
+        <PanelSection title={<>Tuner arms <Hint text="The sets one step away from the active set (one signal source × or ÷ 1.5), each replayed over the last 21 days. An arm moves the set only when it is better on discovery (Holm) and no worse on the holdout." /></>}>
           <div className="flex flex-col gap-2 text-[12px] text-fg-2">
             <div>replay over {v.windowDays ?? "—"} days: {v.rooms ?? "—"} decisions, {v.scored ?? "—"} scored · the active set {accPct(v.accuracy)} right, {v.entries ?? "—"} entries · fidelity {v.fidelity == null ? "—" : accPct(v.fidelity)}</div>
             {v.arms.length ? (
@@ -1333,7 +1333,7 @@ function WeightsDrawer({ draft, now, nowId, locked, b, days, busy, frozen, confi
             onChange={(e) => onDraft(setDraftWeight(draft, k, Number(e.target.value) / 1000, locked, b))} />
           <PctInput value={draft[k]} label={label} disabled={isLocked || busy || frozen} min={lo} max={b.max} onCommit={(x) => onDraft(setDraftWeight(draft, k, x, locked, b))} />
           <span className={clsx("mono text-right text-[11px]", deltaTone(d))}>{d || "·"}</span>
-          <button type="button" aria-pressed={isLocked} aria-label={`Lock ${label}`} title={isLocked ? "Locked: held while the others rescale" : "Lock: hold this witness while the others rescale"} disabled={busy || frozen} onClick={() => onLock(k)}
+          <button type="button" aria-pressed={isLocked} aria-label={`Lock ${label}`} title={isLocked ? "Locked: held while the others rescale" : "Lock: hold this signal source while the others rescale"} disabled={busy || frozen} onClick={() => onLock(k)}
             className={clsx("inline-flex h-11 w-11 items-center justify-center rounded-md border sm:h-8 sm:w-8", isLocked ? "border-ok-fill/40 bg-ok-fill/10 text-ok" : "border-white/10 bg-white/4 text-muted")}>{isLocked ? <Lock className="h-3.5 w-3.5" /> : <LockOpen className="h-3.5 w-3.5" />}</button>
         </div>
       </div>
@@ -1368,7 +1368,7 @@ function WeightsDrawer({ draft, now, nowId, locked, b, days, busy, frozen, confi
             <Chip tone="plain" className={SMALL_CHIP}>draft · not saved</Chip>
             <button type="button" onClick={onCancel} disabled={busy} aria-label="Close the editor" className="ml-auto inline-flex h-11 w-11 items-center justify-center rounded-lg border border-white/10 bg-white/4 text-fg sm:h-8 sm:w-8"><X className="h-4 w-4" /></button>
           </div>
-          <div className="mt-1 text-[12px] text-fg-2">Quorum · witness weights · {boundsText(b)}</div>
+          <div className="mt-1 text-[12px] text-fg-2">Weighted vote · signal source weights · {boundsText(b)}</div>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 sm:px-5">
           <div className="flex flex-wrap items-center gap-2">
@@ -1379,7 +1379,7 @@ function WeightsDrawer({ draft, now, nowId, locked, b, days, busy, frozen, confi
           {draftStrip ? <WeightStripBar s={draftStrip} h={18} legend ticks={ticks} outline={top ? [top.key] : []} className="mt-1" /> : null}
           <div className="mt-1.5 text-[11.5px]">{changes.length} changed{top ? `, most ${WITNESS_WORD[top.key] ?? top.key} ${weightDelta(top.to, top.from)}` : ""} · {locked.length} locked</div>
           {problems.length ? <ul className="mt-1 list-disc pl-5 text-[11.5px] text-fault">{problems.map((c) => <li key={c}>{draftProblemText(c, b)}</li>)}</ul> : <div className="mt-1 text-[11px] text-muted">inside the bounds and summing to 1: the server checks it again</div>}
-          <p className="mt-1.5 text-[11.5px] text-fg-2">Moving one witness rescales the unlocked others so the set sums to 1. A lock holds a witness where it is.{"STRATEGY" in draft ? " The strip shows what the quorum counts (Strategy's weight spread over the TF rooms); the sliders set the stored values the server checks." : ""}</p>
+          <p className="mt-1.5 text-[11.5px] text-fg-2">Moving one signal source rescales the unlocked others so the set sums to 1. A lock holds a signal source where it is.{"STRATEGY" in draft ? " The strip shows what the weighted vote counts (Strategy's weight spread over the TF rooms); the sliders set the stored values the server checks." : ""}</p>
           <div className="mt-3 grid gap-x-6 gap-y-3 lg:grid-cols-2">
             <div className="flex min-w-0 flex-col gap-3">{left.map(block)}</div>
             <div className="flex min-w-0 flex-col gap-3">
@@ -1436,8 +1436,8 @@ function ImpactPanel({ v, modeInForce }: { v: ImpactView; modeInForce: string })
   return (
     <div className="rounded-lg border border-late-fill/30 bg-late-fill/5 px-2.5 py-2">
       <div className="flex flex-wrap items-center gap-2"><span className="text-[13px] font-semibold text-fg">Impact preview</span><Chip tone="late" className={SMALL_CHIP}>replay from stored decisions, an estimate</Chip></div>
-      <p className="mt-1">{v.replayed} stored decisions over the last {v.windowDays ?? "—"} days, each replayed with your set (<span className="mono">{v.proposedId ?? "—"}</span>) in place of <span className="mono">{v.activeId ?? "—"}</span>; only the quorum check is recomputed.</p>
-      <div role="table" aria-label="Quorum checks that flip per mode" className="mt-1.5">
+      <p className="mt-1">{v.replayed} stored decisions over the last {v.windowDays ?? "—"} days, each replayed with your set (<span className="mono">{v.proposedId ?? "—"}</span>) in place of <span className="mono">{v.activeId ?? "—"}</span>; only the majority-rule check is recomputed.</p>
+      <div role="table" aria-label="Majority-rule checks that flip per mode" className="mt-1.5">
         <div role="row" className="grid grid-cols-[minmax(0,1fr)_3.8rem_5.2rem_5.2rem] gap-x-2 pb-1 text-[10.5px] text-muted">
           <span role="columnheader">mode</span><span role="columnheader" className="text-right">decisions</span><span role="columnheader" className="text-right">▲ long</span><span role="columnheader" className="text-right">▼ short</span>
         </div>
@@ -1449,7 +1449,7 @@ function ImpactPanel({ v, modeInForce }: { v: ImpactView; modeInForce: string })
             <span role="cell" className="mono text-right"><span className="text-ok">+{m.short.pass}</span> <span className="text-fault">−{m.short.fail}</span></span>
           </div>
         ))}
-        <div className="mt-0.5 text-[10.5px] text-muted">+ now passes the quorum · − now fails it</div>
+        <div className="mt-0.5 text-[10.5px] text-muted">+ now passes the majority rule · − now fails it</div>
       </div>
       <p className="mt-1.5">The stance changes on {v.differing} of {v.replayed}{v.transitions.length ? `: ${v.transitions.slice(0, 4).map(transitionText).join(" · ")}` : ""}.</p>
       <div role="table" aria-label="The tuner's replay of both sets" className="mt-1.5">
@@ -1471,7 +1471,7 @@ function KnobsSection({ g, canControl, unread, initial, onSaved, fetchImpl }: { 
   const list = KNOB_IDS.map((id) => knobOf(g, id)).filter((k): k is Knob => k != null);
   if (!list.length) return null;
   return (
-    <PanelSection title={<>Council knobs <Hint text="The six knobs the owner may set directly (Gating phase 2, PR-G2.2): the confidence floor, the reward minimum for intraday and swing, the witness quorum for scalp, intraday and swing. Each change is previewed with its shadow evidence first." /></>}>
+    <PanelSection title={<>Council knobs <Hint text="The six knobs the owner may set directly (Gating phase 2, PR-G2.2): the confidence floor, the reward minimum for intraday and swing, the vote share threshold for scalp, intraday and swing. Each change is previewed with its shadow evidence first." /></>}>
       <div className="flex flex-col gap-2">
         {list.map((k) => k.ownerWrite
           ? <ControlBox key={k.id} s={{ k: k.id, v: knobText(k.value, k), control: { kind: "knob", id: k.id } }} g={g} canControl={canControl && !unread} initial={initial} onSaved={onSaved} fetchImpl={fetchImpl} />
@@ -1486,20 +1486,20 @@ function WitnessPanel({ w, g, unread }: { w: Witness; g: any; unread: boolean })
   const d = obj(g?.decision);
   const rows: [string, ReactNode][] = [
     ["decision", unread || !w.decision ? "—" : <StanceWord s={w.decision} />],
-    ["lean (−1 to +1)", <span className={TEXT[lt.tone === "off" ? "plain" : lt.tone]}>{lt.glyph} {unread ? "—" : signedText(w.lean)}</span>],
+    ["directional score (−1 to +1)", <span className={TEXT[lt.tone === "off" ? "plain" : lt.tone]}>{lt.glyph} {unread ? "—" : signedText(w.lean)}</span>],
     ["confidence", unread || w.confidence == null ? "—" : pct(w.confidence)],
-    ["counts in the quorum", w.liquidity ? "no · council only, not counted" : !w.counts ? "no · context only" : unread ? "—" : !w.available ? "no · unavailable" : w.stale ? "no · stale" : directional(w) ? "yes" : "yes · neutral (left out of the shares)"],
+    ["counts in the weighted vote", w.liquidity ? "no · council only, not counted" : !w.counts ? "no · context only" : unread ? "—" : !w.available ? "no · unavailable" : w.stale ? "no · stale" : directional(w) ? "yes" : "yes · neutral (left out of the shares)"],
     ["weight", unread ? "—" : w.weight == null ? "—" : w.weight.toFixed(4)]
   ];
   return (
     <>
-      <PanelSection title="Live stance and lean" right={!unread && d ? <span className="mono text-[11px] text-fg-2">{clockPair(d.bar_close)}</span> : null}>
+      <PanelSection title="Live stance and directional score" right={!unread && d ? <span className="mono text-[11px] text-fg-2">{clockPair(d.bar_close)}</span> : null}>
         <table className="w-full border-collapse text-[12px]"><tbody>{rows.map(([k, v]) => <tr key={k}><td className="border-b border-white/5 py-1.5 pr-3 text-muted">{k}</td><td className="mono border-b border-white/5 py-1.5 text-fg">{v}</td></tr>)}</tbody></table>
-        {w.liquidity && !unread && w.leanReason ? <div className="mt-1.5 text-[12px] text-fg-2">lean reason <span className="mono text-fg">{w.leanReason}</span></div> : null}
+        {w.liquidity && !unread && w.leanReason ? <div className="mt-1.5 text-[12px] text-fg-2">score reason <span className="mono text-fg">{w.leanReason}</span></div> : null}
       </PanelSection>
       <PanelSection title="Weight">
         <div className="flex flex-wrap items-center gap-1.5"><Chip tone="plain" className={SMALL_CHIP}>{WHERE_TEXT.auto}</Chip><Hint text={WHERE_HINT.auto} /></div>
-        <p className="mt-1.5 text-[12px] leading-relaxed text-fg-2">{w.liquidity ? "Lens B's own weight (its lens policy); the card never counts in the quorum." : `Auto-tuned per witness (active set ${str(d?.weights_id) ?? str(d?.weights_source) ?? "—"}). No owner write path today: a manual override is a phase 2 proposal.`}</p>
+        <p className="mt-1.5 text-[12px] leading-relaxed text-fg-2">{w.liquidity ? "Lens B's own weight (its lens policy); the card never counts in the weighted vote." : `Auto-tuned per signal source (active set ${str(d?.weights_id) ?? str(d?.weights_source) ?? "—"}). No owner write path today: a manual override is a phase 2 proposal.`}</p>
       </PanelSection>
       <PanelSection title="Source"><div className="mono rounded-lg border border-white/5 bg-black/20 px-3 py-2 text-[12px] text-fg-2">decision-engine.mjs · witnessCards, quorumOf</div></PanelSection>
     </>
@@ -1527,7 +1527,7 @@ function QuorumPanel({ def, g, mode, canControl, unread, initial, onSaved, fetch
   const modeInForce = str(obj(g?.thresholds)?.mode_in_force) ?? str(obj(g?.decision)?.trading_mode) ?? "intraday";
   return (
     <>
-      <div role="tablist" aria-label="Quorum" onKeyDown={onKey} className="no-scrollbar sticky top-0 z-10 flex gap-1 overflow-x-auto border-b border-white/10 bg-panel px-2.5">
+      <div role="tablist" aria-label="Weighted majority rule" onKeyDown={onKey} className="no-scrollbar sticky top-0 z-10 flex gap-1 overflow-x-auto border-b border-white/10 bg-panel px-2.5">
         {QUORUM_TABS.map((t) => (
           <button key={t} ref={(el) => { refs.current[t] = el; }} type="button" role="tab" id={`qtab-${t}`} aria-controls={`qpanel-${t}`} aria-selected={t === tab} tabIndex={t === tab ? 0 : -1} onClick={() => setTab(t)}
             className={clsx("relative h-11 shrink-0 px-2.5 text-[12.5px] sm:h-10", t === tab ? "text-fg after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-ok-fill" : "text-fg-2 hover:text-fg")}>
@@ -1712,7 +1712,7 @@ function Heading({ g, canControl, unread }: { g: any; canControl: boolean; unrea
       <div className="text-[12px] text-muted">Execution › Risk Gates</div>
       <div className="flex flex-wrap items-center gap-2.5">
         <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg"><Network className="h-[18px] w-[18px] text-cyan-300" aria-hidden="true" />Risk Gates</h1>
-        <Hint text="Every rule between the witnesses and the EA, in the order the code applies it, with the latest decision's results. Read from GET /api/gating; nothing is recomputed here. The owner changes a rule only through its existing write path." />
+        <Hint text="Every rule between the signal sources and the EA, in the order the code applies it, with the latest decision's results. Read from GET /api/gating; nothing is recomputed here. The owner changes a rule only through its existing write path." />
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <span className="mono text-[11.5px] text-fg-2">decision {unread || !d ? "—" : clockPair(d.bar_close)}</span>
           {unread ? <Chip tone="fault"><Dot tone="fault" />error</Chip> : f ? <Chip tone={f.tone} title={f.title}><Dot tone={f.tone} />{f.text}</Chip> : <Chip tone="off">no decision yet</Chip>}

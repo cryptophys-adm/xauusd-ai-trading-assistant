@@ -262,7 +262,7 @@ export function SessionTrace({ points, status }: { points: DayPoint[]; status: T
 
 // ---------------------------------------------------------------- witness bars
 
-const WITNESS_HINT = "How old each witness's reading was at the latest decision. Grey bar: clock minutes. Cyan bar: activity (tau) minutes. A reading taken through a busy stretch is older in tau than its minutes; one through a quiet stretch, younger.";
+const WITNESS_HINT = "How old each signal source's reading was at the latest decision. Grey bar: clock minutes. Cyan bar: activity (tau) minutes. A reading taken through a busy stretch is older in tau than its minutes; one through a quiet stretch, younger.";
 const WITNESS_NAME: Record<string, string> = { M15: "15-minute", H1: "1-hour", H4: "4-hour", D1: "daily", W1: "weekly" };
 
 /** Paired thin bars per witness: clock minutes against tau minutes, on one scale. */
@@ -273,18 +273,18 @@ export function WitnessBars({ rows, at, status }: { rows: WitnessAge[]; at: stri
       <span className="block h-full rounded-full" style={{ width: `${v == null ? 0 : Math.max(1.5, (v / top) * 100)}%`, background: color, boxShadow: glow ? `0 0 6px ${color}` : undefined }} />
     </span>
   );
-  const none: TauStatus = at ? { code: "NO WITNESS", tone: "off", why: "No witness with a time at this decision: only witness cards that carry a time are stamped." } : status;
+  const none: TauStatus = at ? { code: "NO SOURCE", tone: "off", why: "No signal source with a time at this decision: only signal cards that carry a time are stamped." } : status;
   return (
     <div className="glass flex min-w-0 flex-col gap-3 p-4" data-tau-witness-panel>
       <div className="flex items-center justify-between gap-2">
-        <Label hint={WITNESS_HINT}>Witness age</Label>
+        <Label hint={WITNESS_HINT}>Signal source age</Label>
         {at ? <span className="mono text-[10.5px] text-muted" title={`Decision at ${bothClocks(at)}`}>{bothClocks(at).slice(0, 9)}</span> : null}
       </div>
       {rows.length ? (
         <div className="flex flex-col gap-2.5" data-tau-witnesses>
           {rows.map((r) => (
             <div key={r.key} className="grid grid-cols-[2.5rem_minmax(0,1fr)_5.5rem] items-center gap-x-3" data-tau-witness={r.key}
-              title={`${WITNESS_NAME[r.key] ?? r.key} witness: ${r.min == null ? "—" : `${Math.round(r.min)} clock min`}, ${r.tau == null ? "older than the series" : `${r.tau.toFixed(1)} tau min`} old`}>
+              title={`${WITNESS_NAME[r.key] ?? r.key} signal source: ${r.min == null ? "—" : `${Math.round(r.min)} clock min`}, ${r.tau == null ? "older than the series" : `${r.tau.toFixed(1)} tau min`} old`}>
               <span className="mono text-[12px] font-semibold text-fg">{r.key}</span>
               <span className="flex flex-col gap-[5px]">{bar(r.min, rgba(T.offFill, 0.7), false)}{bar(r.tau, T.okFill, true)}</span>
               <span className="mono flex flex-col text-right text-[10.5px] leading-[1.25]">

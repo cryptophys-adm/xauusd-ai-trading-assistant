@@ -57,8 +57,8 @@ export function MacroWitnessView({ witnesses, band, poll, extras = {} }: { witne
   const voting = m.parts.filter((p) => p.status !== "context");
   const context = m.parts.filter((p) => p.status === "context");
   return (
-    <Panel title="Macro witness" icon={<Scale className="h-3.5 w-3.5 text-cyan-300" />} poll={poll}
-      hint="What the Decision Engine counts from the macro side: one witness, blended from its parts by their weights.">
+    <Panel title="Macro signal source" icon={<Scale className="h-3.5 w-3.5 text-cyan-300" />} poll={poll}
+      hint="What the Decision Engine counts from the macro side: one signal source, blended from its parts by their weights.">
       <div className="grid grid-cols-1 gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]" data-macro-witness={m.merged ? "merged" : "two-cards"}>
         <div>
           <div className="flex items-baseline gap-3">
@@ -67,7 +67,7 @@ export function MacroWitnessView({ witnesses, band, poll, extras = {} }: { witne
           </div>
           <div className="mt-2"><DivergingBar value={m.lean} height={8} /></div>
           <p className="mt-2.5 text-[12px] text-fg-2">
-            {m.counts ? <>Counts in the quorum, weight <span className="mono text-fg">{pct(m.weight)}</span>.</> : <span className="text-late">Not counted in this decision ({m.status === "stale" ? "stale" : "no direction or no data"}).</span>}
+            {m.counts ? <>Counts in the weighted vote, weight <span className="mono text-fg">{pct(m.weight)}</span>.</> : <span className="text-late">Not counted in this decision ({m.status === "stale" ? "stale" : "no direction or no data"}).</span>}
           </p>
           <div className="mt-4">
             <div className="mb-1.5 text-[11px] font-medium text-muted">Weight split</div>
@@ -83,7 +83,7 @@ export function MacroWitnessView({ witnesses, band, poll, extras = {} }: { witne
             </div>
           ) : null}
           <p className="border-t border-white/8 pt-2.5 text-[11px] text-muted">
-            {m.merged ? "One witness: its weight is the counting parts' sum, its lean their weight-blended mean; a stale or absent part is left out." : "This decision predates the merge: the room and the drivers were two witnesses, each counted on its own; the lean above is their weight-blended mean."}
+            {m.merged ? "One signal source: its weight is the counting parts' sum, its directional score their weight-blended mean; a stale or absent part is left out." : "This decision predates the merge: the room and the drivers were two signal sources, each counted on its own; the directional score above is their weight-blended mean."}
           </p>
         </div>
       </div>
@@ -102,7 +102,7 @@ export default function MacroWitness({ extras }: { extras?: Record<string, React
   if (sw2) return <MacroWitnessView witnesses={[sw2]} poll={parts} extras={extras} />;
   const ph = phaseOf(poll);
   const e = (poll.data as any)?.engine;
-  if (ph === "error" && !poll.data) return <Panel title="Macro witness"><PollError poll={poll} /></Panel>;
-  if (ph === "loading") return <Panel title="Macro witness"><Skeleton rows={3} /></Panel>;
+  if (ph === "error" && !poll.data) return <Panel title="Macro signal source"><PollError poll={poll} /></Panel>;
+  if (ph === "loading") return <Panel title="Macro signal source"><Skeleton rows={3} /></Panel>;
   return <MacroWitnessView witnesses={e?.witnesses} band={e?.rules?.quorum_lean_band} poll={poll} extras={extras} />;
 }

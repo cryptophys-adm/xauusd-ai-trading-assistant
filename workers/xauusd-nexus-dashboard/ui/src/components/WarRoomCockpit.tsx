@@ -60,8 +60,8 @@ function QuorumInst({ e }: { e: any }) {
   const tip = q.score != null ? dialPoint(q.score, cx, cy, r) : null;
   const fill = q.score == null ? C.muted : Math.abs(q.score) < q.band ? C.neutralFill : q.score > 0 ? C.bullFill : C.bearFill;
   return (
-    <Inst id="quorum" title="Quorum" right={q.met != null ? <Lamp label={q.met ? "met" : "not met"} tone={q.met ? "ok" : "late"} /> : null}>
-      <svg viewBox={`0 0 ${W} 120`} width="100%" style={{ maxWidth: 220 }} className="mx-auto" role="img" aria-label={`Quorum score ${signed(q.score)}, lean band ${Math.round(q.band * 100)}`}>
+    <Inst id="quorum" title="Weighted vote" right={q.met != null ? <Lamp label={q.met ? "met" : "not met"} tone={q.met ? "ok" : "late"} /> : null}>
+      <svg viewBox={`0 0 ${W} 120`} width="100%" style={{ maxWidth: 220 }} className="mx-auto" role="img" aria-label={`Weighted average score ${signed(q.score)}, score band ${Math.round(q.band * 100)}`}>
         <path d={dialArc(-1, 1, cx, cy, r)} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth={9} strokeLinecap="round" />
         <path d={dialArc(-q.band, q.band, cx, cy, r)} fill="none" stroke={C.neutralFill} strokeOpacity={0.35} strokeWidth={9} data-lean-band />
         {q.score != null && q.score !== 0 ? <path d={dialArc(0, q.score, cx, cy, r)} fill="none" stroke={fill} strokeWidth={9} style={{ filter: `drop-shadow(0 0 4px ${fill})` }} /> : null}
@@ -136,8 +136,8 @@ function EventInst({ cal, now }: { cal: any; now: number }) {
 function WitnessInst({ e }: { e: any }) {
   const w = witnessBarsOf(e);
   return (
-    <Inst id="witnesses" title="Witnesses" wide className="xl:row-span-2" right={<span className="text-muted">{w.rows.filter((r) => r.voting).length} vote</span>}>
-      <div className="grid grid-cols-2 gap-3" title="The weighted lean of the voting technical witnesses and of the voting fundamental ones, with their share of the vote">
+    <Inst id="witnesses" title="Signal sources" wide className="xl:row-span-2" right={<span className="text-muted">{w.rows.filter((r) => r.voting).length} vote</span>}>
+      <div className="grid grid-cols-2 gap-3" title="The weighted average score of the voting technical signal sources and of the voting fundamental ones, with their share of the vote">
         {([["Technical", w.split.tech], ["Fundamental", w.split.fund]] as const).map(([name, x]) => (
           <div key={name} data-split={name}>
             <div className="mb-1 flex items-baseline justify-between text-[10.5px]"><span className="tracking-[0.08em] text-muted uppercase">{name}</span><span className="mono text-fg">{x ? signed(x.lean) : "—"}<span className="ml-1 text-muted">{x ? pct(x.share) : ""}</span></span></div>
@@ -145,7 +145,7 @@ function WitnessInst({ e }: { e: any }) {
           </div>
         ))}
       </div>
-      <div className="mt-2 flex flex-col gap-1.5" role="list" aria-label="Witnesses: lean, thickness by weight">
+      <div className="mt-2 flex flex-col gap-1.5" role="list" aria-label="Signal sources: directional score, thickness by weight">
         {w.rows.length ? w.rows.map((r) => (
           <div key={r.key} role="listitem" className={clsx("grid grid-cols-[7.5rem_minmax(0,1fr)_2.4rem] items-center gap-2 text-[11px]", !r.voting && "opacity-40")}
             title={[r.name, r.weight != null ? `weight ${pct(r.weight)}` : null, r.note].filter(Boolean).join(" · ")} data-witness={r.key} data-voting={r.voting ? "yes" : "no"}>
@@ -153,7 +153,7 @@ function WitnessInst({ e }: { e: any }) {
             <DivergingBar value={r.lean} height={r.thick} />
             <span className="mono text-right text-fg-2">{signed(r.lean)}</span>
           </div>
-        )) : <Lamp label="no witnesses" tone="off" />}
+        )) : <Lamp label="no signal sources" tone="off" />}
       </div>
     </Inst>
   );
@@ -174,8 +174,8 @@ function RoomsInst({ e, levels }: { e: any; levels: any }) {
         <div className="flex flex-wrap items-end justify-around gap-3">
           {rooms.map((r) => (
             <div key={r.key} className={clsx("flex flex-col items-center gap-1", r.stale && "opacity-40")} data-room={r.key}
-              title={`${r.tf}: lean ${signed(r.lean)}${r.decision ? ` · ${r.decision}` : ""}${r.label ? ` · ${r.label}` : ""}`}>
-              <Ring pct={r.pct} tone={r.lean == null ? "off" : dirTone(r.dir)} size={58} label={signed(r.lean)} aria={`${r.tf} lean ${signed(r.lean)}`} />
+              title={`${r.tf}: score ${signed(r.lean)}${r.decision ? ` · ${r.decision}` : ""}${r.label ? ` · ${r.label}` : ""}`}>
+              <Ring pct={r.pct} tone={r.lean == null ? "off" : dirTone(r.dir)} size={58} label={signed(r.lean)} aria={`${r.tf} score ${signed(r.lean)}`} />
               <span className="mono flex items-center gap-1 text-[11px] text-fg-2">
                 {r.tf}
                 {r.trend ? <b className={clsx("text-[12px]", r.trend === "up" ? "text-bull" : r.trend === "down" ? "text-bear" : "text-fg-2")} data-trend={r.trend}>{TREND_GLYPH[r.trend] ?? "·"}</b> : null}
@@ -517,12 +517,12 @@ export function WarRoomRecordsView({ e, s, threads }: { e: any; s: any; threads?
             </div>
           ) : <p className="text-[12px] text-muted">No guardrails on this decision.</p>}
         </Panel>
-        <Panel title="Witness notes" hint="What each witness said, the voting ones first.">
+        <Panel title="Signal source notes" hint="What each signal source said, the voting ones first.">
           {notes.length ? (
             <ul className="space-y-1 text-[11.5px]" data-record="witnesses">
               {notes.map((r) => <li key={r.key} className="flex gap-2"><span className="w-28 shrink-0 text-fg-2">{r.name}</span><span className="min-w-0 flex-1 text-fg">{r.note}</span></li>)}
             </ul>
-          ) : <p className="text-[12px] text-muted">No witness notes.</p>}
+          ) : <p className="text-[12px] text-muted">No signal source notes.</p>}
         </Panel>
         <Panel title="Market context" hint="The market the council read.">
           <div data-record="context">

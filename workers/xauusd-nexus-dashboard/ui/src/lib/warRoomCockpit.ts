@@ -276,9 +276,9 @@ const AL_SIDE = (s: unknown): "BUY" | "SELL" | null => (s === "BUY" || s === "lo
 const yes = (b: boolean): AlCell["v"] => (b ? "yes" : "no");
 const sideCell = (k: string, s: "BUY" | "SELL" | null, title?: string): AlCell =>
   ({ k, v: s ? `${s === "BUY" ? "▲" : "▼"} ${s}` : "none", tone: s === "BUY" ? "bull" : s === "SELL" ? "bear" : "off", title });
-const leanCell = (side: unknown, conf: unknown): AlCell => side === "BULLISH" ? { k: "lean", v: "▲ bullish", tone: "bull", title: num(conf) ? `Confidence ${Math.round(conf * 100)}%` : undefined }
-  : side === "BEARISH" ? { k: "lean", v: "▼ bearish", tone: "bear", title: num(conf) ? `Confidence ${Math.round(conf * 100)}%` : undefined }
-  : { k: "lean", v: side === "NEUTRAL" ? "◆ neutral" : "—", tone: side === "NEUTRAL" ? "neutral" : "off" };
+const leanCell = (side: unknown, conf: unknown): AlCell => side === "BULLISH" ? { k: "direction", v: "▲ bullish", tone: "bull", title: num(conf) ? `Confidence ${Math.round(conf * 100)}%` : undefined }
+  : side === "BEARISH" ? { k: "direction", v: "▼ bearish", tone: "bear", title: num(conf) ? `Confidence ${Math.round(conf * 100)}%` : undefined }
+  : { k: "direction", v: side === "NEUTRAL" ? "◆ neutral" : "—", tone: side === "NEUTRAL" ? "neutral" : "off" };
 const AL_DASH = (k: string): AlCell[] => [{ k, v: "—", tone: "off" }];
 const AL_UNREAD: AlCell[] = [{ k: "snapshot", v: "not read", tone: "off", title: "No Algo Labs 5m snapshot at or before this bar; nothing was read." }];
 const alNames = (ids: unknown): string[] => arr(ids).map((x) => AL_FILTER_NAMES[String(x)] ?? String(x));
@@ -309,10 +309,10 @@ export function alStampsOf(e: any): AlStamps {
       ...(lv.mode === "on" ? [{ k: "joined", v: num(lv.joined) ? String(lv.joined) : "—", tone: "plain", title: "Key levels an Algo Labs level is part of" } as AlCell] : []),
     ] };
   const replay = obj(w?.replay);
-  const witness: AlStampRow = { key: "witness", label: "Witness", mode: str(w?.mode), title: w ? "Algo Labs' 5m evaluation as one more witness card: under record it is stored with its would-be weight and changes nothing; under on it counts in the quorum." : off("witness"),
+  const witness: AlStampRow = { key: "witness", label: "Signal source", mode: str(w?.mode), title: w ? "Algo Labs' 5m evaluation as one more signal card: under record it is stored with its would-be weight and changes nothing; under on it counts in the weighted vote." : off("witness"),
     cells: !w ? AL_DASH("available") : [
       { k: "available", v: yes(w.available === true), tone: w.available === true ? "ok" : "off", title: str(w.why) ?? undefined },
-      { k: "applied", v: yes(w.applied === true), tone: w.applied === true ? "ok" : "off", title: w.mode === "on" ? "Counted in the quorum" : "Record only: never counted" },
+      { k: "applied", v: yes(w.applied === true), tone: w.applied === true ? "ok" : "off", title: w.mode === "on" ? "Counted in the weighted vote" : "Record only: never counted" },
       leanCell(w.side, w.confidence),
       ...(replay && typeof w.would_change === "boolean" ? [{ k: "would change", v: yes(w.would_change), tone: w.would_change ? "late" : "ok",
         title: `Replayed stance without it ${replay.without ?? "—"}, with it ${replay.with ?? "—"}` } as AlCell] : []),

@@ -261,6 +261,9 @@ import tauMixed from "../../../../test/fixtures/nexus-tau-clock/tau-clock-mixed.
 import tauIntelOff from "../../../../test/fixtures/nexus-tau-clock/tau-clock-intel-off.json";
 import tauError from "../../../../test/fixtures/nexus-tau-clock/tau-clock-error.json";
 import { TauClockView } from "../src/pages/TauClock";
+import wikiMetrics from "../../../../test/fixtures/nexus-wiki/metrics.json";
+import { AgentsView, ArchitectureView, ExecutionView, GlossaryView, PipelineView, SwitchesWikiView } from "../src/pages/Wiki";
+import { wikiMetricsOf } from "../src/lib/wikiMetrics";
 
 export type Entry = {
   /** The view's name, as the check prints it. */
@@ -1248,7 +1251,7 @@ const GATING_PRICES = ["3990", "3997", "4004", "4010", "4000.00", "7.00 apart"];
 const GATING_VIEWS: Entry[] = [
   { name: "GatingMixed", View: ({ d }) => <GatingView d={d} canControl />, fixture: gatingMixed,
     shows: ["Execution › Risk Gates", "Risk Gates", "fresh · 7m", "owner", "08:45 UTC · 15:45 GMT+7", "Thresholds for", "in force", "Pipeline", "WAIT", "BUY held back: room",
-      "Market open", "Rooms current", "Quorum", "No veto", "Key-level plan", "Reward", "Zone ahead", "SMC order block ahead", "Room between zones", "Room with lens B", "All guardrails", "Council", "Confidence", "Stance",
+      "Market open", "Rooms current", "Weighted majority rule", "No veto", "Key-level plan", "Reward", "Zone ahead", "SMC order block ahead", "Room between zones", "Room with lens B", "All guardrails", "Council", "Confidence", "Stance",
       "5m confirmation", "Entry trigger", "Grid adaptation", "Range mode", "Cell gate", "Arm gate", "Final result", "Omega and the EA", "Kill and pause", "Event blackout",
       "Liquidity (lens B)", "council only", "not counted", "side NONE", "— (a WAIT has none)", "FS1 · owner", "Omega settings · owner", "council knob", "auto-tuned", "config"],
     hides: [...GATING_PRICES, "provisional", "known mismatch"], missing: [gatingOff] },
@@ -1263,7 +1266,7 @@ const GATING_VIEWS: Entry[] = [
   { name: "AuditExecutionGating", View: ({ d }) => <ExecutionGatingAudit rows={d?.execution_gating} />, fixture: gatingTrigger, shows: ["Execution gating (RFC2c)", "record: clear of every pool", "record: no change", "edge 0.20 ATR away"], hides: GATING_PRICES },
   { name: "GatingLoading", View: () => <GatingLoading />, fixture: {}, shows: ["Risk Gates", "animate-pulse"] },
   { name: "GatingPanelConstant", View: gatingPanel({ sel: "reward" }), fixture: { sel: "reward" }, shows: ["Thresholds per mode", "nearest key level, no minimum", "≥ 1.5R", "≥ 2R", "council knob (owner or proposal → shadow)", "config: changes via PR", "decision-engine.mjs · guardrailsFor · MODE_THRESHOLDS", "Latest decision"] },
-  { name: "GatingPanelQuorum", View: gatingPanel({ sel: "quorum" }), fixture: { sel: "quorum" }, shows: ["share_needed_above", "or lean ≥", "&gt; 45% · or lean ≥ 0.10", "&gt; 60% · or lean ≥ 0.20"] },
+  { name: "GatingPanelQuorum", View: gatingPanel({ sel: "quorum" }), fixture: { sel: "quorum" }, shows: ["share_needed_above", "or score ≥", "&gt; 45% · or score ≥ 0.10", "&gt; 60% · or score ≥ 0.20"] },
   { name: "GatingPanelOwnerConfirm", View: gatingPanel({ sel: "zone_ahead", pending: { kind: "fs1", key: "ZONE_AHEAD_MODE", value: "all" } }), fixture: { sel: "zone_ahead" },
     shows: ["Set zone-ahead check to all?", "ZONE_AHEAD_MODE: trend → all", "Confirm change", "Not an era switch.", "restarts the mode evidence", "Restarts mode evidence.", "all also blocks a with-trend", "role=\"radio\"", "writes POST /omega/api/feature-switches"], hides: ["Type the key to confirm"] },
   { name: "GatingPanelViewer", View: gatingPanel({ sel: "zone_ahead" }, false), fixture: { sel: "zone_ahead" }, shows: ["viewer · read only", "Owner only", "ZONE_AHEAD_MODE", "ZONE_PRIORITY", "Not an era switch."], hides: ["Confirm change", "role=\"radio\"", "Save<"] },
@@ -1299,7 +1302,7 @@ const GATING_VIEWS: Entry[] = [
   { name: "GatingPanelKnobBelowFloor", View: gatingPanel({ sel: "confidence", knob: { id: "decision.min_confidence", draft: 0.35, error: "below_floor" } }), fixture: { sel: "confidence" },
     shows: ["below_floor: min_confidence stays at 0.40 or above while the confidence calibration is not on"], hides: ["Confirm change"] },
   { name: "GatingPanelKnobOwnerHeld", View: gatingPanel({ sel: "quorum" }, true, GATING_KNOB_OWNER), fixture: { sel: "quorum" },
-    shows: ["0.55 · owner", "set by owner since 02:30 UTC · 09:30 GMT+7", "The owner&#x27;s value (was 0.50)", "the tuner never rolls it back", "(intraday mode)", "Reset", "&gt; 55% · or lean ≥"] },
+    shows: ["0.55 · owner", "set by owner since 02:30 UTC · 09:30 GMT+7", "The owner&#x27;s value (was 0.50)", "the tuner never rolls it back", "(intraday mode)", "Reset", "&gt; 55% · or score ≥"] },
   { name: "GatingPanelKnobReset", View: gatingPanel({ sel: "quorum", pending: { kind: "knob_reset", knob: "decision.quorum_min.intraday" } }, true, GATING_KNOB_OWNER), fixture: { sel: "quorum" },
     shows: ["Reset vote share needed, intraday mode?", "decision.quorum_min.intraday: 0.55 → 0.50, the value before the owner&#x27;s"] },
   { name: "GatingPanelKnobSaved", View: gatingPanel({ sel: "quorum", status: { phase: "saved", at: Date.parse("2026-12-03T02:30:00Z") }, statusFor: { kind: "knob", knob: "decision.quorum_min.intraday", value: 0.55, from: 0.5 } }, true, GATING_KNOB_OWNER), fixture: { sel: "quorum" },
@@ -1346,8 +1349,8 @@ const GATING_VIEWS: Entry[] = [
     shows: ["Owner only", "prophet,gmi,swing_sentiment"], hides: ["the tokens on", "Type the key to confirm", "A lit veto"] },
   // Gating phase 2, item 7 (read only): the witness weights on the Quorum node.
   { name: "GatingPanelWeights", View: gatingWeights(WE), fixture: {},
-    shows: ["Witness weights", "set <span class=\"mono text-fg\">ww:", "set by the tuner since 14:00 UTC · 21:00 GMT+7", "tuner auto: the tuner is running normally; an hourly sweep may move one witness at a time", "Nothing is pinned, so the tuner runs normally.", "against B-11: daily room up from 13.5% to 20.2%",
-      "Daily room", ">20.2%<", ">13.5%<", "+6.7 pts", "sum 1", "each witness 1.0%–28.0% · each part of a group at least 0.5%",
+    shows: ["Signal source weights", "set <span class=\"mono text-fg\">ww:", "set by the tuner since 14:00 UTC · 21:00 GMT+7", "tuner auto: the tuner is running normally; an hourly sweep may move one signal source at a time", "Nothing is pinned, so the tuner runs normally.", "against B-11: daily room up from 13.5% to 20.2%",
+      "Daily room", ">20.2%<", ">13.5%<", "+6.7 pts", "sum 1", "each signal source 1.0%–28.0% · each part of a group at least 0.5%",
       "replay over 21 days: 1612 decisions, 1540 scored · the active set 54.2% right, 402 entries · fidelity 98.6%", "Arms one step away: 35, 2 with a sample",
       "better on discovery, failed the holdout", "56.1% right against 54.2% for the active set, 52 of 1540 decided differently · Holm p 0.05",
       "reverse shadow since the last move: 380 decisions, the set before 53.1% right against 54.8% for the active set (p 0.31)", "activated by the tuner", "Set weights manually", "writes POST /omega/api/witness-weights after a preview and the confirm",
@@ -1357,16 +1360,16 @@ const GATING_VIEWS: Entry[] = [
     shows: ["set by B-11 default", "tuner frozen at the B-11 set (WITNESS_TUNING_MODE default)", "No arms: the tuner does not replay while it is frozen", ">13.5%<", "The owner&#x27;s pin is refused while the tuner is frozen"], hides: ["against B-11:", "reverse shadow since the last move", "Last changes", "Set weights manually"] },
   { name: "GatingPanelWeightsOff", View: gatingWeights(WEIGHTS_OFF), fixture: {},
     shows: ["tuner off: GLOBAL_DECISION_WEIGHTED is off, so the base set of 8 counts", "set by base set (unweighted)", ">16.7%<", "not counted", "No arms: the tuner does not replay while it is off", "The owner&#x27;s pin is refused while GLOBAL_DECISION_WEIGHTED is off"], hides: ["Set weights manually"] },
-  { name: "GatingPanelWeightsLoading", View: gatingWeights(undefined), fixture: {}, shows: ["Reading the witness weights…"] },
-  { name: "GatingPanelWeightsUnread", View: gatingWeights(undefined, true, "HTTP 500"), fixture: {}, shows: ["The witness weights could not be read (HTTP 500)."] },
-  { name: "GatingPanelWeightsViewer", View: gatingWeights(WE, false), fixture: {}, shows: ["Witness weights", "· viewer", "Owner only: viewer.can_control is false, so the pin is not shown."], hides: ["Set weights manually", "Resume<"] },
+  { name: "GatingPanelWeightsLoading", View: gatingWeights(undefined), fixture: {}, shows: ["Reading the signal source weights…"] },
+  { name: "GatingPanelWeightsUnread", View: gatingWeights(undefined, true, "HTTP 500"), fixture: {}, shows: ["The signal source weights could not be read (HTTP 500)."] },
+  { name: "GatingPanelWeightsViewer", View: gatingWeights(WE, false), fixture: {}, shows: ["Signal source weights", "· viewer", "Owner only: viewer.can_control is false, so the pin is not shown."], hides: ["Set weights manually", "Resume<"] },
   // Item 7 (#837): the owner's pin. The draft (sliders, typed shares, locks, the sum and the bounds), the impact preview beside
   // the pin's own preview, the confirm with WEIGHTS typed, a refusal, the pinned set the tuner keeps running from, and the set
   // that replaced it (2026-12-04: no resume).
   { name: "GatingPanelWeightsEdit", View: gatingWeights(WE, true, null, { edit: true, draft: OWNER_DRAFT, locked: ["MACRO_CALENDAR"] }), fixture: {},
     shows: ["Set weights manually", "draft · not saved", "aria-label=\"Daily room weight\"", "aria-label=\"Lock Macro: calendar\"", "aria-pressed=\"true\" aria-label=\"Lock Macro: calendar\"", "aria-label=\"Session weight\"",
       "sum 1.000", "1 locked", "inside the bounds and summing to 1: the server checks it again", "replay over", "Preview impact", "Reset to current", "now 20.2%",
-      "role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"weights-drawer-title\"", "Draft against the active set", "aria-label=\"Witness weights: Rooms", "not counted: redistributed to the TF rooms"],
+      "role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"weights-drawer-title\"", "Draft against the active set", "aria-label=\"Signal source weights: Rooms", "not counted: redistributed to the TF rooms"],
     hides: ["Pin this set", "Type WEIGHTS to confirm", "Session fixed at"] },
   { name: "GatingPanelWeightsInvalid", View: gatingWeights(WE, true, null, { edit: true, draft: { ...OWNER_DRAFT, D1: 0.31, MACRO_CALENDAR: 0.001 } }), fixture: {},
     shows: ["Daily room outside 1.0%–28.0%", "Macro: calendar outside 0.5%–28.0%", "sum 1."], hides: ["inside the bounds and summing to 1", "is fixed at"] },
@@ -1376,8 +1379,8 @@ const GATING_VIEWS: Entry[] = [
       "replay fidelity 98.4%", "35 arms around your set", "Only the quorum check is recomputed", "Back to edit", "Pin this set…"],
     hides: ["Type WEIGHTS to confirm"] },
   { name: "GatingPanelWeightsConfirm", View: gatingWeights(WE, true, null, { edit: true, draft: OWNER_DRAFT, preview: PP, impact: IMP, confirm: true }), fixture: {},
-    shows: ["Pin the witness weights to your set?", "(the tuner) → ww:867e8f11 (owner) · 18 witnesses change", "what changes: 1-hour room up from 12.4% to 17.4%",
-      "quorum checks flip and 13 stances change; your set 53.8% right against 53.8% for the active set",
+    shows: ["Pin the signal source weights to your set?", "(the tuner) → ww:867e8f11 (owner) · 18 signal sources change", "what changes: 1-hour room up from 12.4% to 17.4%",
+      "majority-rule checks flip and 13 stances change; your set 53.8% right against 53.8% for the active set",
       "the tuner keeps running from your set: its arms are drawn around it, an hourly sweep replaces it only with a set better on discovery and holdout (Holm), and the reverse shadow may roll it back to the set before the pin (the set in force now,",
       "cooldown: the tuner&#x27;s next automatic activation no earlier than 6 Dec 14:00 UTC · 6 Dec 21:00 GMT+7 (7 days after its own last change; your pin starts none; a rollback may still come earlier)",
       "witness_weights_pinned", "Type WEIGHTS to confirm", "placeholder=\"WEIGHTS\"", "Pin weights"],
@@ -1405,16 +1408,16 @@ const GATING_VIEWS: Entry[] = [
   // Gating polish (2026-12-10): the weight strip on the Quorum card (canvas and phone list), auto and pinned; the panel's four
   // tabs; the editor as a drawer (a right-hand overlay at lg, a full-height sheet below; the 390 sheet is checked in a browser).
   { name: "GatingQuorumCardAuto", View: () => <GatingView d={GM} canControl initial={{ view: "graph" }} weights={WE} />, fixture: {},
-    shows: ["aria-label=\"Witness weights: Rooms", "Strategy not counted: redistributed to the TF rooms (stored", "strategy → rooms", "tuner auto"], hides: ["pinned by owner", "border-dashed border-ghost-fill"] },
+    shows: ["aria-label=\"Signal source weights: Rooms", "Strategy not counted: redistributed to the TF rooms (stored", "strategy → rooms", "tuner auto"], hides: ["pinned by owner", "border-dashed border-ghost-fill"] },
   { name: "GatingQuorumCardPinned", View: () => <GatingView d={GM} canControl initial={{ view: "graph" }} weights={WP} />, fixture: {},
-    shows: ["pinned by owner · since 2 Dec 08:15 UTC · 2 Dec 15:15 GMT+7", "border-dashed border-ghost-fill", "Witness weights, the owner&#x27;s set: Rooms", "owner&#x27;s set"], hides: ["tuner auto"] },
+    shows: ["pinned by owner · since 2 Dec 08:15 UTC · 2 Dec 15:15 GMT+7", "border-dashed border-ghost-fill", "Signal source weights, the owner&#x27;s set: Rooms", "owner&#x27;s set"], hides: ["tuner auto"] },
   { name: "GatingQuorumCardList", View: () => <GatingView d={GM} canControl initial={{ view: "list" }} weights={WP} />, fixture: {},
-    shows: ["pinned by owner · since 2 Dec 08:15 UTC · 2 Dec 15:15 GMT+7", "Witness weights, the owner&#x27;s set: Rooms"] },
+    shows: ["pinned by owner · since 2 Dec 08:15 UTC · 2 Dec 15:15 GMT+7", "Signal source weights, the owner&#x27;s set: Rooms"] },
   ...(["rule", "weights", "arms", "history"] as const).map((tab) => ({ name: `GatingPanelTab${tab[0].toUpperCase()}${tab.slice(1)}`, View: gatingWeights(WE, true, null, null, tab), fixture: {},
     shows: [`id="qtab-${tab}" aria-controls="qpanel-${tab}" aria-selected="true"`, `role="tabpanel" id="qpanel-${tab}" aria-labelledby="qtab-${tab}">`, "role=\"tablist\""],
     hides: [`role="tabpanel" id="qpanel-${tab}" aria-labelledby="qtab-${tab}" hidden`, "Session fixed at"] })),
   { name: "GatingWeightsDrawer", View: gatingWeights(WE, true, null, { edit: true, draft: { ...OWNER_DRAFT, STRATEGY: 0.09, D1: OWNER_DRAFT.D1 - (0.09 - OWNER_DRAFT.STRATEGY) } }), fixture: {},
-    shows: ["role=\"dialog\"", "lg:left-auto lg:w-[780px]", "absolute inset-0 flex flex-col", "Cancel", "Reset to current", "Preview impact", "The strip shows what the quorum counts", "aria-expanded=\"false\""], hides: ["Pin this set"] },
+    shows: ["role=\"dialog\"", "lg:left-auto lg:w-[780px]", "absolute inset-0 flex flex-col", "Cancel", "Reset to current", "Preview impact", "The strip shows what the weighted vote counts", "aria-expanded=\"false\""], hides: ["Pin this set"] },
   { name: "GatingPanelWeightsOlder", View: gatingWeights({ ...WE, owner_pin: undefined }), fixture: {}, shows: ["Read only. This read carries no owner_pin"], hides: ["Set weights manually"] },
   // PR-RFC2b-SMC: the SMC order-block node under record (the seed's 1H swing Supply OB 0.4 ATR over the BUY's entry).
   { name: "GatingPanelSmcZoneAhead", View: gatingPanel({ sel: "smc_zone_ahead" }), fixture: { sel: "smc_zone_ahead" },
@@ -1427,7 +1430,7 @@ const GATING_VIEWS: Entry[] = [
     shows: ["AMD_MANIPULATION_GUARD_MODE", "RFC1 Cell C", "87 closed at -0.26R each", "AMD MANIPULATION, not reclaimed: record, would have blocked the BUY; on its own it closed at -0.8R"] },
   { name: "GatingPanelAmdCorroboration", View: gatingPanel({ sel: "amd_corroboration" }, true, GATING_AMD), fixture: { sel: "amd_corroboration" },
     shows: ["AMD_CORROBORATION_MODE", "never a block", "▲ counter-absorption · ▼ corroborated (gmi_absorption) · footprint SELL WALL LIMIT", "30d: 2 corroborated · 2 uncorroborated · 3 counter-absorption cautions"] },
-  { name: "GatingMss", View: ({ d }) => <GatingView d={d} canControl />, fixture: GATING_MSS, shows: ["MSS witness", "▼ lean"] },
+  { name: "GatingMss", View: ({ d }) => <GatingView d={d} canControl />, fixture: GATING_MSS, shows: ["MSS signal source", "▼ score"] },
   { name: "GatingMssPanel", View: ({ d }) => <GatingView d={GATING_MSS} canControl initial={{ sel: typeof d?.sel === "string" ? d.sel : "mss_witness" }} />, fixture: { sel: "mss_witness" },
     shows: ["MSS_WITNESS_MODE", "mss-witness.mjs · mssReading · decision-engine.mjs assess", "data-mss-table", 'data-mss-tf="15m"', 'data-mss-tf="1D"', "0 (fitted: mss-witness-study-v1)", "no significant value", "7d: 412 decisions · with a fresh MSS 288 · would change 0 (to BUY 0 · to SELL 0 · to WAIT 0)", "FS1: changes on Market Structure", 'href="/#/structure"'] },
   { name: "GatingIct", View: ({ d }) => <GatingView d={d} canControl />, fixture: GATING_ICT, shows: ["ICT setup", "conflict"] },
@@ -1453,7 +1456,7 @@ const GATING_VIEWS: Entry[] = [
     shows: ["SMC_ZONE_AHEAD_MODE · record", "would block", "record only · stance, trade, EA and Omega as off", "BUY (zone_pullback): would block: 1H swing Supply OB (score 1.62, mitigated 20%, dominance 70%), 0.4 ATR ahead (0.57R of the 1.07R needed)", "Long side&#x27;s plan: ", "Short side&#x27;s plan: ", "1 trades blocked or would be (BUY 1, SELL 0)", "would pass: no strong opposing OB ahead (nearest 15m internal Demand OB (score 0.6, mitigated 50%, no MT5 volume), 3.8 ATR away)", "Order blocks are never an entry level."],
     hides: [...GATING_PRICES, "No SMC order-block record"] },
   { name: "AuditSmcZoneAheadNone", View: ({ d }) => <SmcZoneAheadAuditView d={d} />, fixture: gatingEmpty, shows: ["No SMC order-block record", "SMC_ZONE_AHEAD_MODE is off"] },
-  { name: "GatingGraph", View: ({ d }) => <GatingView d={GM} canControl initial={{ view: "graph", mode: typeof d?.mode === "string" ? d.mode : "swing" }} />, fixture: { mode: "swing" }, shows: ["&gt; 60% or lean ≥ 0.20", "swing"] }
+  { name: "GatingGraph", View: ({ d }) => <GatingView d={GM} canControl initial={{ view: "graph", mode: typeof d?.mode === "string" ? d.mode : "swing" }} />, fixture: { mode: "swing" }, shows: ["&gt; 60% or score ≥ 0.20", "swing"] }
 ];
 
 
@@ -1483,6 +1486,43 @@ const WR_VIEWS: Entry[] = [
   { name: "WrMarqueeViewer", View: ({ d }) => <StatusMarqueeView items={tickerItems({ now: WR_NOW, owner: false, organism: d, alerts: { open: [] }, health: { items: [WR_LANES[1]], readFailed: [] } })} />, fixture: WR_ORG,
     shows: ["Market open", "Decision Engine on", "Priority Queue clear", "All lanes healthy"], hides: ["Omega", "EA heartbeat", "Bridge", "MT5 fallback", "Shadow mode"] },
   { name: "WrMarqueeEmpty", View: () => <StatusMarqueeView items={[]} />, fixture: {}, shows: ["System status loading"], hides: ["nexus-marquee-track"] }
+];
+
+/**
+ * The Wiki (owner 2026-12-15): the four static pages over lib/wikiContent.ts, and Agents & Metrics and the Glossary over
+ * GET /api/wiki/metrics (test/fixtures/nexus-wiki/metrics.json, the route's shape): the dictionary, a filter, the route
+ * not served yet (404) and any other body, which lists nothing and writes nothing in by hand.
+ */
+const wikiReady = (d: unknown) => ({ kind: "ready" as const, data: wikiMetricsOf(d) });
+const WIKI_VIEWS: Entry[] = [
+  { name: "WikiArchitecture", View: () => <ArchitectureView />, fixture: {},
+    shows: ["Architecture", "Wiki · Read-only", "xauusd-ai-trading-assistant", "xauusd-fundamental-news-ingestion", "xauusd-tradingview-pull-adapter", "xauusd-nexus-dashboard", "xauusd-omega",
+      "From a bar to an order", "NEWS_INGESTION · RPC", "Push topics", "war-room", "What is record only", 'role="img"', 'href="/#/wiki-agents"', "Agents &amp; Metrics →"],
+    hides: ["← "] },
+  { name: "WikiPipeline", View: () => <PipelineView />, fixture: {},
+    shows: ["Decision Pipeline", "Weighted majority rule", "Consensus Discussion", "AI Decision Council", ">0.45<", ">0.60<", ">1.5R<", ">none<", "market_open", "room_liquidity", "substitute_gate", "decide_price",
+      ">record<", ">by switch<", "Before the council is asked", "What a decision record holds", 'href="/#/gating"', "← Agents &amp; Metrics", "Execution →"],
+    hides: ["witness", "Witness", "Quorum", ">lean<"] },
+  { name: "WikiExecution", View: () => <ExecutionView />, fixture: {},
+    shows: ["Execution", "Omega planner", "Position Manager", "place_limit", "close_all", ">killed<", "typed word KILL", "typed word LIVE", "This page describes.", 'href="/#/omega"'],
+    hides: ["<button", "<input"] },
+  { name: "WikiSwitches", View: () => <SwitchesWikiView />, fixture: {},
+    shows: ["Switches", ">off<", ">record<", ">on<", "Owner override", "Demand and supply zones", "Omega engine (owner settings)", 'href="/#/switches"', "Master Switch", "Glossary →"],
+    hides: ["<button", "<input", 'role="switch"'] },
+  { name: "WikiAgents", View: ({ d }) => <AgentsView answer={wikiReady(d)} />, fixture: wikiMetrics,
+    shows: ["Agents &amp; Metrics", ">30<", ">87<", ">6<", "version cryptophys.wiki-metrics.v1", ">Structure<", ">Order flow<", ">Timeframe desk<", "Momentum &amp; Divergence (Composite Stochastic)", "formerly Prophet",
+      "Volume-Pivot Zones", "formerly Order Blocks", "Volume Delta &amp; Volume-Pivot Zones", "dismantled 2026-11-11", "Dismantled by the owner on 2026-11-11", "Price z-score (KWW-weighted, 50)", ">kww_zscore</code>", ">active_bull</code>", ">active_bear</code>", "formerly the price z-score",
+      "13 metrics", "1 metric<", "No metric listed for this agent.", ">Indicator<", ">Script<", "pinescript/ssot/The-Prophet-v7.02-R38.txt", ">Built-in<", "ta.supertrend", 'type="search"'],
+    hides: ["Not available yet", "supply", "Supply", "demand"] },
+  { name: "WikiAgentsFiltered", View: ({ d }) => <AgentsView answer={wikiReady(d)} query="hurst" />, fixture: wikiMetrics,
+    shows: ["Hurst exponent (R/S estimate)", "open=\"\"", "1 metric<"], hides: ["kww_zscore", "Volume-Pivot Zones", ">Order flow<"] },
+  { name: "WikiAgentsNoMatch", View: ({ d }) => <AgentsView answer={wikiReady(d)} query="zzz" />, fixture: wikiMetrics, shows: ["No agent or metric matches “zzz”."] },
+  { name: "WikiAgentsUnavailable", View: () => <AgentsView answer={{ kind: "unavailable" }} />, fixture: {}, shows: ["Not available yet", "once that route is deployed"], hides: ['type="search"'] },
+  { name: "WikiAgentsLoading", View: () => <AgentsView answer={null} />, fixture: {}, shows: ["animate-pulse"], hides: ["Not available yet"] },
+  { name: "WikiGlossary", View: ({ d }) => <GlossaryView answer={wikiReady(d)} />, fixture: wikiMetrics,
+    shows: ["Glossary", "Council vocabulary", "Signal source", "formerly witness", "Directional score", "formerly lean", "Weighted majority rule", "formerly quorum (the gate)", "Rule-Based Composite Score (15m)", ">Terms<", ">ATR<", ">RVOL<", ">CPR<", ">POC<", ">FVG<", ">R<", "← Switches"],
+    hides: ["Not available yet", " →<"] },
+  { name: "WikiGlossaryUnavailable", View: () => <GlossaryView answer={{ kind: "unavailable" }} />, fixture: {}, shows: ["Not available yet", ">ATR<"], hides: ["formerly witness"] }
 ];
 
 const N1_VIEWS: Entry[] = [
@@ -1526,7 +1566,7 @@ const N2A_VIEWS: Entry[] = [
 // N3 (owner 2026-12-06): Fundamental › Analysis and Technical › Analysis over #882's sample record (placeholder ids, no
 // price) and the views' own fixtures: the parts, each chart's drawing and legend, a missing ref, the 1m/5m harmonics.
 const N3_VIEWS: Entry[] = [
-  { name: "N3TechnicalSw2", View: ({ d }) => <TechnicalAnalysisView parts={d} patterns={n3Patterns} harmonics={n3Harmonics} orb={n3Orb} />, fixture: n3Sample, shows: ["Technical witness", "Weight split", "Trend by timeframe", 'data-tf-chart="15m"', 'data-tf-chart="1D"', "1m and 5m harmonics"] },
+  { name: "N3TechnicalSw2", View: ({ d }) => <TechnicalAnalysisView parts={d} patterns={n3Patterns} harmonics={n3Harmonics} orb={n3Orb} />, fixture: n3Sample, shows: ["Technical signal source", "Weight split", "Trend by timeframe", 'data-tf-chart="15m"', 'data-tf-chart="1D"', "1m and 5m harmonics"] },
   { name: "N3TechnicalJoined", View: ({ d }) => <TechnicalAnalysisView parts={d} patterns={n3Patterns} harmonics={n3Harmonics} orb={n3Orb} />, fixture: n3Joined, shows: ["stale, left out", "not in the view now: nothing drawn"] },
   { name: "N3TechnicalBeforeSw2", View: () => <TechnicalAnalysisView parts={{ error: "Not found" }} patterns={n3Patterns} harmonics={n3Harmonics} orb={n3Orb} />, fixture: {}, shows: ["arrives with the engine&#x27;s SW2", 'data-tf-chart="4H"'] },
   { name: "N3FastHarmonics", View: () => <FastHarmonicsRow view={n3Harmonics} />, fixture: {}, shows: ["1m and 5m harmonics", 'href="/#/harmonics"'] },
@@ -1682,11 +1722,11 @@ export const WARROOM_COCKPIT_VIEWS: Entry[] = [
   { name: "WrCockpitOwnerPin", View: wrcCockpit("owner"), fixture: wrcRead(wr2After, (wrcFs as any).live, { mode: "intraday", pinned: false, auto: false, owner_pinned: true, last_switch: null }),
     shows: ["owner pin", "data-mode-auto"], hides: ["data-mode-veto"] },
   { name: "WrCockpitUnread", View: wrcCockpit("checking"), fixture: { conclusion: null, cal: null, levels: null, fs: null, mode: null },
-    shows: [...WRC_INSTS, "switches not read", "calendar unread", "regime unread", "no witnesses", "◆ WAIT"] },
+    shows: [...WRC_INSTS, "switches not read", "calendar unread", "regime unread", "no signal sources", "◆ WAIT"] },
   { name: "WrRecords", View: ({ d }) => <WarRoomRecordsView e={d?.engine ?? null} s={d?.global?.strategy ?? null} threads={<div data-threads-slot="" />} />, fixture: wr2After,
     shows: ["data-wr-records", "data-threads-slot", "The higher timeframes lean long", "D1 and 4H rooms lean long with higher lows.", "15m structure is short-term bearish.", "High-impact USD release inside the next two hours", "no 5m confirmation yet", "confidence 0.52 under 0.55",
-      "Witness notes", "4H room: pullback into a fresh order block.", "Market context", "Macro 24h", 'data-record="context"'] },
-  { name: "WrRecordsEmpty", View: ({ d }) => <WarRoomRecordsView e={d?.engine ?? null} s={d?.global?.strategy ?? null} />, fixture: { engine: null, global: null }, shows: ["No decision yet.", "No guardrails on this decision.", "No witness notes.", "No market context."] },
+      "Signal source notes", "4H room: pullback into a fresh order block.", "Market context", "Macro 24h", 'data-record="context"'] },
+  { name: "WrRecordsEmpty", View: ({ d }) => <WarRoomRecordsView e={d?.engine ?? null} s={d?.global?.strategy ?? null} />, fixture: { engine: null, global: null }, shows: ["No decision yet.", "No guardrails on this decision.", "No signal source notes.", "No market context."] },
   { name: "WrTabsCockpit", View: () => <WarRoomView cockpit={<div data-cockpit-slot="" />} records={<div data-records-slot="" />} />, fixture: {},
     shows: ['role="tablist" aria-label="War Room view"', 'id="wr-tab-cockpit" aria-selected="true"', 'id="wr-tab-records" aria-selected="false"', "data-cockpit-slot"], hides: ["data-records-slot"] },
   { name: "WrTabsRecords", View: () => <WarRoomView initialTab="records" cockpit={<div data-cockpit-slot="" />} records={<div data-records-slot="" />} />, fixture: {},
@@ -1694,10 +1734,10 @@ export const WARROOM_COCKPIT_VIEWS: Entry[] = [
 ];
 
 const WR2_VIEWS: Entry[] = [
-  { name: "Wr2BoardBeforeSw1", View: ({ d }) => <WitnessBoard witnesses={d?.engine?.witnesses} band={d?.engine?.rules?.quorum_lean_band} />, fixture: wr2Before, shows: ["Witnesses that vote (12)", "Context, not counted (2)", ">Strategy<", "Macro 24h", 'href="/#/fundamental-analysis"', "data-witness-context"], hides: ["context, not counted"] },
-  { name: "Wr2BoardAfterSw1", View: ({ d }) => <WitnessBoard witnesses={d?.engine?.witnesses} band={d?.engine?.rules?.quorum_lean_band} />, fixture: wr2After, shows: ["Witnesses that vote (10)", "Context, not counted (3)", "context, not counted", 'href="/#/fundamental-analysis"'], hides: ["Macro 24h"] },
-  { name: "Wr2Quorum", View: ({ d }) => <QuorumMeter q={d?.engine?.quorum} need={d?.engine?.quorum?.share_needed_above} />, fixture: wr2After, shows: ["Quorum", "+24", "▲ 71%", "▼ 29%", "needs &gt; 50% a side", "bg-bull-fill", "bg-neutral-fill", "bg-bear-fill"] },
-  { name: "Wr2MacroMerged", View: ({ d }) => <MacroWitnessView witnesses={d?.engine?.witnesses} />, fixture: wr2After, shows: ["Macro witness", 'data-macro-witness="merged"', "Macro War Room", "confidence", "Drivers: DXY and US 10Y", "DXY −0.3% over 24h, US 10Y −4 bp", "Counts in the quorum"], hides: ["left out, stale", "predates the merge"] },
+  { name: "Wr2BoardBeforeSw1", View: ({ d }) => <WitnessBoard witnesses={d?.engine?.witnesses} band={d?.engine?.rules?.quorum_lean_band} />, fixture: wr2Before, shows: ["Signal sources that vote (12)", "Context, not counted (2)", ">Strategy<", "Macro 24h", 'href="/#/fundamental-analysis"', "data-witness-context"], hides: ["context, not counted"] },
+  { name: "Wr2BoardAfterSw1", View: ({ d }) => <WitnessBoard witnesses={d?.engine?.witnesses} band={d?.engine?.rules?.quorum_lean_band} />, fixture: wr2After, shows: ["Signal sources that vote (10)", "Context, not counted (3)", "context, not counted", 'href="/#/fundamental-analysis"'], hides: ["Macro 24h"] },
+  { name: "Wr2Quorum", View: ({ d }) => <QuorumMeter q={d?.engine?.quorum} need={d?.engine?.quorum?.share_needed_above} />, fixture: wr2After, shows: ["Weighted vote", "+24", "▲ 71%", "▼ 29%", "needs &gt; 50% a side", "bg-bull-fill", "bg-neutral-fill", "bg-bear-fill"] },
+  { name: "Wr2MacroMerged", View: ({ d }) => <MacroWitnessView witnesses={d?.engine?.witnesses} />, fixture: wr2After, shows: ["Macro signal source", 'data-macro-witness="merged"', "Macro War Room", "confidence", "Drivers: DXY and US 10Y", "DXY −0.3% over 24h, US 10Y −4 bp", "Counts in the weighted vote"], hides: ["left out, stale", "predates the merge"] },
   { name: "Wr2MacroStale", View: ({ d }) => <MacroWitnessView witnesses={d?.engine?.witnesses} />, fixture: wr2Stale, shows: ["left out, stale", 'data-macro-part="Drivers: DXY and US 10Y"', "opacity-50"] },
   { name: "Wr2MacroSw2", View: ({ d }) => <MacroWitnessView witnesses={d?.engine?.witnesses} />, fixture: wr2Sw2, shows: ["Economic calendar", "Narrative, not counted", "data-macro-context", "Drivers: DXY and US 10Y"] },
   { name: "Wr2MacroTwoCards", View: ({ d }) => <MacroWitnessView witnesses={d?.engine?.witnesses} />, fixture: wr2Before, shows: ['data-macro-witness="two-cards"', "predates the merge", "Macro War Room", "Drivers: DXY and US 10Y"] },
@@ -1854,8 +1894,8 @@ export const VIEWS: Entry[] = [
   { name: "LensHeader", View: LensHeader, fixture: lens, shows: ["Intraday mode"] },
   {
     name: "LiquidityView", View: ({ d }) => <LiquidityView d={d} lens={lens} decision={decision} now={LIQUIDITY_NOW} />, fixture: liquidity,
-    shows: [...PANELS, HINT, "lens B on", "LIQUIDITY", "fresh 13m", "Council only: it never counts toward the quorum.", "0.03", "a tenth of lens B&#x27;s 0.30, at most 0.06", "▲ +0.60 bullish", "▲ sell-side", "3 min ago",
-      "fresh sweep, H1 and M15 agree", "sweep_with_agreeing_witness", "made", "14:47 UTC", "lens B state", "14:46 UTC", "Quorum with liquidity", "Informational: the quorum with the LIQUIDITY card added at its weight. No gate reads it.", "▲ 0.67", "+0.17", "▲ long",
+    shows: [...PANELS, HINT, "lens B on", "LIQUIDITY", "fresh 13m", "Council only: it never counts in the weighted vote.", "0.03", "a tenth of lens B&#x27;s 0.30, at most 0.06", "▲ +0.60 bullish", "▲ sell-side", "3 min ago",
+      "fresh sweep, H1 and M15 agree", "sweep_with_agreeing_witness", "made", "14:47 UTC", "lens B state", "14:46 UTC", "Weighted vote with liquidity", "Informational: the weighted vote with the LIQUIDITY card added at its weight. No gate reads it.", "▲ 0.67", "+0.17", "▲ long",
       "Level moves", "ladder lock", "key level lock", "past a lens B level", "1 hit", "1 pending", "Position Manager actions",
       "Mon 09:20 NY", "14:20 UTC · 21:20 GMT+7", "Mon 05:00 NY", "10:00 UTC · 17:00 GMT+7", "▼ short", "intraday", LEVEL_MOVES_HINT, "baseline insufficient · 2 of 4 weeks", "backfill done"],
     hides: ["No LIQUIDITY card in the latest decision", "council only", "never counted", "LENS_LEVEL_READINGS", "Not in this answer", ...PRE_BACKEND],
@@ -1863,8 +1903,8 @@ export const VIEWS: Entry[] = [
   },
   {
     name: "LiquidityViewNoCard", View: ({ d }) => <LiquidityView d={d} lens={lens} decision={decision} now={LIQUIDITY_NOW} />, fixture: { ...(liquidity as any), ...NO_CARD },
-    shows: ["No LIQUIDITY card in the latest decision", "None while the switch is off, lens B is off, floored or stale, or the decision came before the card (B15).", "Quorum", "WAIT"],
-    hides: ["Quorum with liquidity", "Council only: it never counts toward the quorum."]
+    shows: ["No LIQUIDITY card in the latest decision", "None while the switch is off, lens B is off, floored or stale, or the decision came before the card (B15).", "Weighted vote", "WAIT"],
+    hides: ["Weighted vote with liquidity", "Council only: it never counts in the weighted vote."]
   },
   ...Object.entries(CARD_REASONS).filter(([code]) => code !== "sweep_with_agreeing_witness").map(([code, card]) => ({
     name: `LiquidityViewReason_${code}`, View: ({ d }: { d: any }) => <LiquidityView d={d} lens={lens} decision={decision} now={LIQUIDITY_NOW} />, fixture: { ...(liquidity as any), card },
@@ -1872,11 +1912,11 @@ export const VIEWS: Entry[] = [
   })),
   // The card and the quorum with liquidity as the varied body, so each of their paths is nulled (the page's variants are capped).
   { name: "LiquidityViewCard", View: ({ d }) => <LiquidityView d={{ ...(liquidity as any), card: d }} lens={lens} decision={decision} now={LIQUIDITY_NOW} />, fixture: CARD, shows: ["LIQUIDITY", "fresh sweep, H1 and M15 agree"] },
-  { name: "LiquidityViewQuorumWithLiquidity", View: ({ d }) => <LiquidityView d={{ ...(liquidity as any), quorum_with_liquidity: d }} lens={lens} decision={decision} now={LIQUIDITY_NOW} />, fixture: (liquidity as any).quorum_with_liquidity, shows: ["Quorum with liquidity", "▲ long"] },
+  { name: "LiquidityViewQuorumWithLiquidity", View: ({ d }) => <LiquidityView d={{ ...(liquidity as any), quorum_with_liquidity: d }} lens={lens} decision={decision} now={LIQUIDITY_NOW} />, fixture: (liquidity as any).quorum_with_liquidity, shows: ["Weighted vote with liquidity", "▲ long"] },
   { name: "LiquidityViewCardBearish", View: ({ d }) => <LiquidityView d={d} lens={lens} decision={decision} now={LIQUIDITY_NOW} />, fixture: { ...(liquidity as any), card: CARD_BEARISH }, shows: ["▼ −0.60 bearish", "▼ buy-side", "6 min ago", "fresh sweep, M15 agrees"] },
   { name: "LiquidityViewCardStale", View: ({ d }) => <LiquidityView d={d} lens={lens} decision={decision} now={LIQUIDITY_NOW} />, fixture: { ...(liquidity as any), card: CARD_STALE }, shows: ["stale 22m", "▲ +0.60 bullish", "14:38 UTC"], hides: ["fresh 13m"] },
   // No level moves here: a long move would also read "▲ long".
-  { name: "LiquidityViewQuorumNotMet", View: ({ d }) => <LiquidityView d={d} lens={lens} decision={decision} now={LIQUIDITY_NOW} />, fixture: { ...(liquidity as any), quorum_with_liquidity: QUORUM_NOT_MET, effects: { ...(liquidity as any).effects, level_moves: [] } }, shows: ["Quorum with liquidity", "▲ 0.48", "+0.08"], hides: ["▲ long"] },
+  { name: "LiquidityViewQuorumNotMet", View: ({ d }) => <LiquidityView d={d} lens={lens} decision={decision} now={LIQUIDITY_NOW} />, fixture: { ...(liquidity as any), quorum_with_liquidity: QUORUM_NOT_MET, effects: { ...(liquidity as any).effects, level_moves: [] } }, shows: ["Weighted vote with liquidity", "▲ 0.48", "+0.08"], hides: ["▲ long"] },
   // Lens B's conditions (B16) in the Facts panel; the conditions as the varied body, so each of their paths is nulled.
   { name: "LiquidityViewConditions", View: ({ d }) => <LiquidityView d={{ ...(liquidity as any), conditions: d }} lens={lens} decision={decision} now={LIQUIDITY_NOW} />, fixture: COND,
     shows: ["Spread normal · 1.1× typical", "Depth normal · p41", "Activity normal · p62", "London + New York overlap · liquidity high", "outside a high-volume node · 0 nodes above, 1 below · pools 1 above, 0 below, 0 at price", "intraday mode · baseline insufficient, 2 of 4 weeks", "14:58 UTC", "What the rooms read", "Spread 2× (widened)", "Spread above 2×", "Spike, 95th or more", "Thin, 20th or less", "thresholds of the intraday mode"],
@@ -1896,7 +1936,7 @@ export const VIEWS: Entry[] = [
   },
   {
     name: "LiquidityViewLater", View: ({ d }) => <LiquidityView d={d} lens={LENS_AETHER} decision={decision} now={LIQUIDITY_NOW} />, fixture: LIQUIDITY_FULL,
-    shows: [...PANELS, HINT, "LIQUIDITY", "Quorum with liquidity", "Level moves"],
+    shows: [...PANELS, HINT, "LIQUIDITY", "Weighted vote with liquidity", "Level moves"],
     missing: [NOT_FOUND]
   },
   // B19's level moves as the varied body, so each move's paths are nulled: grouped by action, each move's time, side,
@@ -2041,14 +2081,14 @@ export const VIEWS: Entry[] = [
   { name: "HarmonicPrzRecord", View: HarmonicPrzView, fixture: przRecord, shows: ["HARMONIC_PRZ_LEVEL_MODE · record", "record only · key levels unchanged", "1H, 4H, 1D", "11 scanned", "target waypoint", "Gartley", "rejected by the gate", "disjoint projections", "width &gt; 1.2 ATR", "Zones near price if applied", "No PRZ Caution."], hides: ["applied to the key levels", "[level]"] },
   { name: "HarmonicPrzOn", View: HarmonicPrzView, fixture: przOn, shows: ["HARMONIC_PRZ_LEVEL_MODE · on", "applied to the key levels", "key level", "held: no microstructure", "removed (dead)", "confirmed by GMI absorption", "GMI absorption <span class=\"text-bull\">bullish</span>", "a projected bearish Crab PRZ on the 1H chart lies 0.5 ATR away: a long runs into its reversal zone"], hides: ["record only", "would add", "[level]"] },
   { name: "HarmonicPrzOff", View: HarmonicPrzView, fixture: przOff, shows: ["No harmonic PRZ record", "HARMONIC_PRZ_LEVEL_MODE is off on the AI Worker"], hides: ["HARMONIC_PRZ_LEVEL_MODE ·"] },
-  { name: "LiquidityViewDecision", View: ({ d }) => <LiquidityView d={LIQUIDITY_FULL} lens={lens} decision={d} now={LIQUIDITY_NOW} />, fixture: decision, shows: ["Quorum", "WAIT"] },
+  { name: "LiquidityViewDecision", View: ({ d }) => <LiquidityView d={LIQUIDITY_FULL} lens={lens} decision={d} now={LIQUIDITY_NOW} />, fixture: decision, shows: ["Weighted vote", "WAIT"] },
   // The spacetime ambient (owner 2026-12-12): the backdrop, decoration only (aria-hidden, behind the content, no pointer
   // events); its canvas draws in the browser. The footer's toggle is a device preference, not a feature switch.
   // Intelligence › Activity Clock (owner 2026-12-12) over test/fixtures/nexus-tau-clock/*.json, the seed's bodies of the
   // tau session's contract tau-clock-view.v1 (test/support/nexus-tau-clock-seed.mjs). Price-free and broker-free.
   { name: "TauClockVisual", View: ({ d }) => <TauClockView d={d} />, fixture: tauRecord,
     shows: ["Activity Clock", "Nothing reads this clock; it drives no decision.", "TAU_CLOCK_MODE · record", 'data-tau-cockpit="REC"', 'data-tau-chamber="run"', 'data-tau-rate="0.85"', 'data-tau-dial="live"', "0.85×", "Δ +81 τ",
-      "Session trace", 'data-tau-chart="day"', "Tau bars", 'data-tau-chart="bars-60"', "75m", "Witness age", "35.5τ", "436.3τ", "1041.2τ", "960m", "1/64", "18d", "21:00 GMT+7",
+      "Session trace", 'data-tau-chart="day"', "Tau bars", 'data-tau-chart="bars-60"', "75m", "Signal source age", "35.5τ", "436.3τ", "1041.2τ", "960m", "1/64", "18d", "21:00 GMT+7",
       "Evidence", "tau better + live info", "not shown", "no (post-hoc split)", "0.167", "partial Spearman · 4659 pairs", "0.87–0.89", "tau · clock 1.04–1.13", "25–111 min", "11.06 → 11.21", "0.257 → 0.103", "no volume in the bar"],
     hides: ["OANDA", "XAUUSD", "mt5", "Off: nothing recorded", "data-tau-warning", "Clock rate today", "Day so far"], missing: [tauIntelOff] },
   { name: "TauClockVisual15", View: ({ d }) => <TauClockView d={d} initialSize="15" />, fixture: tauRecord, shows: ['data-tau-chart="bars-15"', "over 24 h: 75 bars", "18m", 'aria-selected="true"'] },
@@ -2062,7 +2102,7 @@ export const VIEWS: Entry[] = [
   { name: "TauClockOffRecord", View: ({ d }) => <TauClockView d={d} tab="record" />, fixture: tauOff, shows: ["Off: nothing recorded"], hides: ["data-tau-table"] },
   { name: "TauClockBaseline", View: ({ d }) => <TauClockView d={d} />, fixture: tauBaseline, shows: ["Baseline 3 of 5 days", "BASE 3/5", "no seasonal baseline yet", 'data-tau-chamber="rest"', 'data-tau-dial="rest"', "64/64"] },
   { name: "TauClockMixed", View: ({ d }) => <TauClockView d={d} tab="record" />, fixture: tauMixed, shows: ["Mixed source: the latest closed bar is not from the feed venue", "mixed source: the bar is not from the feed venue"] },
-  { name: "TauClockMixedVisual", View: ({ d }) => <TauClockView d={d} />, fixture: tauMixed, shows: ["No witness with a time at this decision", "NO WITNESS", "SRC MIX", 'data-tau-chamber="rest"', "Δ −86 τ"] },
+  { name: "TauClockMixedVisual", View: ({ d }) => <TauClockView d={d} />, fixture: tauMixed, shows: ["No signal source with a time at this decision", "NO SOURCE", "SRC MIX", 'data-tau-chamber="rest"', "Δ −86 τ"] },
   { name: "TauClockIntelOff", View: ({ d }) => <TauClockView d={d} />, fixture: tauIntelOff, shows: ["intel_views_off", "TAU_CLOCK_MODE · not read"] },
   { name: "TauClockError", View: ({ d }) => <TauClockView d={d} />, fixture: tauError, shows: ["tau_clock_unavailable", "answered 500"] },
   { name: "SpacetimeAmbientServer", View: () => <SpacetimeAmbient />, fixture: {},
@@ -2092,7 +2132,8 @@ export const VIEWS: Entry[] = [
   ...WR2_VIEWS,
   ...N3_VIEWS,
   ...PM_SHADOW_VIEWS,
-  ...ALGO_LABS_VIEWS
+  ...ALGO_LABS_VIEWS,
+  ...WIKI_VIEWS
 ];
 
 /**

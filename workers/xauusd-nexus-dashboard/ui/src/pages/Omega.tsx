@@ -2964,7 +2964,7 @@ export default function Omega() {
               </label>
               {/* The Positioning & Liquidity analyst's rollback switches (owner 2026-11-20, breakglass live): on by default; off, the lens contributes nothing. */}
               {([
-                ["positioning_enabled", "e-lens-positioning", "Positioning lens (CFTC)", "the POSITIONING witness of the Decision Engine (a small, capped lean from managed money's weekly positioning) and its line in the 4H and 1D rooms."],
+                ["positioning_enabled", "e-lens-positioning", "Positioning lens (CFTC)", "the POSITIONING signal source of the Decision Engine (a small, capped directional score from managed money's weekly positioning) and its line in the 4H and 1D rooms."],
                 ["liquidity_enabled", "e-lens-liquidity", "Liquidity lens (broker M1)", "the spread-spike entry gate, the 10-minute stop and target deferral during a spike, the liquidity key levels and the councils' liquidity reasons. It never opens a position."]
               ] as const).map(([key, id, label, what]) => (
                 <label key={key} className="flex cursor-pointer items-start gap-2 text-[11px] text-slate-300" htmlFor={id}>
