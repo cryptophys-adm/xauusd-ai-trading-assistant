@@ -708,14 +708,16 @@ export async function liveM5Inputs(env, { now = Date.now(), context = null } = {
   const t = Date.parse(String(ctx?.candle_time ?? ""));
   if (!ctx || !Number.isFinite(t) || now - t > M5_LIVE_MAX_AGE_MS || t > now + 60_000) return null;
   // The trigger is the Prophet R38 confirmation: verified while the 5m Prophet implementation is parity-approved.
-  let verified = false;
-  try { verified = (await verifiedM5Confirmation(env, ctx.candle_time)).verified === true; } catch { verified = false; }
+  // (G) The check's reason, candle key and read time ride along (observability only; `verified` means what it did).
+  let check = null;
+  try { check = await verifiedM5Confirmation(env, ctx.candle_time, { now: () => now }); } catch { check = { verified: false, reason: "check_failed" }; }
+  const verified = check?.verified === true;
   const last = Array.isArray(ctx.recent_bars) ? ctx.recent_bars.at(-1) : null;
   const recent = Array.isArray(ctx.recent_confirmations) ? ctx.recent_confirmations : [];
   const recentBuy = recent.some((c) => c?.buy_confirmed === true && now - Date.parse(c.candle_time) <= M5_LIVE_MAX_AGE_MS);
   const recentSell = recent.some((c) => c?.sell_confirmed === true && now - Date.parse(c.candle_time) <= M5_LIVE_MAX_AGE_MS);
   return {
-    confirmation: { buy_confirmed: ctx.buy_confirmed === true || recentBuy, sell_confirmed: ctx.sell_confirmed === true || recentSell, verified, candle_time: new Date(t).toISOString() },
+    confirmation: { buy_confirmed: ctx.buy_confirmed === true || recentBuy, sell_confirmed: ctx.sell_confirmed === true || recentSell, verified, candle_time: new Date(t).toISOString(), reason: check?.reason ?? null, candle_key: check?.candle_key ?? null, read_ms_after_close: Number.isFinite(check?.read_ms_after_close) ? check.read_ms_after_close : null },
     price: isNum(last?.c) ? last.c : null,
     order_imbalance: orderImbalance(ctx),
     // The MT5 fallback (docs/RFC_MT5_FALLBACK.md): this 5m bar came from the broker while TradingView was down.

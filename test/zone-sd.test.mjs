@@ -187,6 +187,8 @@ test("ZS-7 medium or stronger only in the signal: weak boxes are recorded, never
 // ------------------------------------------------------------------ the scenario: off, record, signal
 
 test("ZS-8 SD_LEVELS off (unset or 'off'): the strategy, record, council, EA signal, management, public output and plan_setups are main's byte for byte (hash on main e7c055b)", async () => {
+  // G (2026-12-16, observability only): re-pinned. The stored record's context.m5_trigger gains reason, candle_key and
+  // read_ms_after_close; the council's messages, the plans, the signal and management are unchanged (test/agent-threads.test.mjs G-2).
   // SW2 (2026-12-06, owner: "macro adalah suara dari fundamental"): re-pinned again. The Macro card is the fundamental voice (the dollar and yields, the calendar part over every impact, News Daily; the room context only), the NEWS and CALENDAR cards are its parts, and the weights fold the SW2 way, which moves the record, the quorum and what reads it; see test/sw2-macro.test.mjs.
   // SW1b (2026-12-06, owner: "kompromikan sebagai witness dan evidencenya di fundamental"): re-pinned again. MACRO is the macro room and the dollar and yields in one witness at both weights: the record holds one MACRO card with its parts instead of two cards, and where the dollar and yields do not count the room carries 0.0552, which moves the quorum and what reads it; and every record carries `witness_rule` "sw1b" with the mode evidence's rule version ending +witness_rule@sw1b (the owner: "Restart"); see test/macro-witness.test.mjs.
   // Council doctrine dedup + Step A (owner 2026-12-13, "bangun opsi a"): re-pinned. The council's evidence no longer repeats
@@ -194,7 +196,7 @@ test("ZS-8 SD_LEVELS off (unset or 'off'): the strategy, record, council, EA sig
   // (test/council-prompt.test.mjs CP-2 proves the two differences are the only ones).
   // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
   // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
-  for (const [opts, pin] of [[{}, "5f174c4dca6c07e344b5c50181a2e89ba9bbf77c81c8fbf3d912879abf4d2eec"], [{ prophet: true, aegis: true }, "6595a93aa1dd9d87e94da30001a8dcbb423bda57ece81c82f74ccb00a4d85fc7"]]) {
+  for (const [opts, pin] of [[{}, "daebb4a8222baebaf5f242e5a05b49fd6940641af57f86b714b6f5c234bcac21"], [{ prophet: true, aegis: true }, "43a121e8c69113727dac83ab8de56e237a38f877710733cfe3f7fffb78aa244f"]]) {
     for (const modes of [undefined, { sdLevels: "off" }]) {
       const { run, ...rest } = await zoneScenario(mods, { db: d1, kv, ...opts, ...(modes ? { modes } : {}) });
       assert.equal(sha(rest), pin, `${JSON.stringify(opts)} ${JSON.stringify(modes)}`);
