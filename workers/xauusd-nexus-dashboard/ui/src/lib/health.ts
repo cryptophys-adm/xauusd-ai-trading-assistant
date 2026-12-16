@@ -32,7 +32,9 @@ export function healthItems(status: any, lane: any, now = Date.now()): HealthIte
     const pull = ing.last_scheduled_ingest ?? null;
     const pullBad = pull && !["ok", "empty"].includes(pull.status);
     // TV6a (TV-exit #4): the news provider as the news Worker's /health names it ("RSS/GDELT"), raw; "—" when absent.
-    items.push({ key: "news", label: "News Worker", worker: WORKERS.news.name, tone: ing.status !== "ok" ? "fault" : pullBad ? "late" : "ok", detail: ing.status !== "ok" ? "not answering" : `provider ${newsProvider(ing)} · last hourly pull ${pull?.status ?? "none"} ${mins(age(pull?.checked_at ?? null))}` });
+    // Option 4 (2026-12-16): a probe that timed out twice inside its 5-second budget is "slow to answer", not down.
+    const slow = ing.status !== "ok" && ing.error === "timeout";
+    items.push({ key: "news", label: "News Worker", worker: WORKERS.news.name, tone: slow ? "late" : ing.status !== "ok" ? "fault" : pullBad ? "late" : "ok", detail: slow ? "slow to answer" : ing.status !== "ok" ? "not answering" : `provider ${newsProvider(ing)} · last hourly pull ${pull?.status ?? "none"} ${mins(age(pull?.checked_at ?? null))}` });
     // S5 (parity removal): /api/status keeps only local_lane.fresh (local 1H records exist for a recent closed candle);
     // the parity rows and texts are gone. TV6b removes the retired TradingView OAuth row.
     items.push({

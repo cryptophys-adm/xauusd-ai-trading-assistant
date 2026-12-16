@@ -309,6 +309,7 @@ import { runShadowVersions, readShadowVersions } from "./shadow-versions.mjs";
 import { runProphetSelfcheck } from "./prophet-selfcheck.mjs";
 import { tuningView } from "./tuning.mjs";
 import { readCorrelations } from "./correlations.mjs";
+import { probeIngestion } from "./ingestion-probe.mjs";
 import { refreshCalendar, readCalendar, gatedEvents } from "./econ-calendar.mjs";
 import { refreshEconReleases } from "./econ-releases.mjs";
 import { sendLedgerAlerts, readLedgerAlerts } from "./ledger-alerts.mjs";
@@ -2252,11 +2253,9 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
   }
   const limitParam = () => Math.min(50, Math.max(1, Number(url.searchParams.get("limit") || "20") || 20));
   if (url.pathname === "/api/status") {
-    let ingestion: unknown = { error: "unreachable" };
-    try {
-      const r = await fetch(asText(env.INGEST_URL || "https://news.cryptophys.work").replace(/\/+$/, "") + "/health", { signal: AbortSignal.timeout(5000) });
-      ingestion = await r.json();
-    } catch { /* reported as unreachable */ }
+    // The News Worker's /health (src/ingestion-probe.mjs): { error: "timeout" } after a timeout and one retry within the same
+    // 5-second budget, { error: "unreachable" } on a real error.
+    const ingestion: unknown = await probeIngestion(asText(env.INGEST_URL || "https://news.cryptophys.work").replace(/\/+$/, "") + "/health", { fetcher: (u, init) => fetch(u, init) });
     // Parity removal S5: the parity registry, calibration and comparison keys are gone from local_lane. Only the
     // legacy webhook mode still reads the last comparison, for its meaning of "fresh".
     let lastComparison: string | null = null;

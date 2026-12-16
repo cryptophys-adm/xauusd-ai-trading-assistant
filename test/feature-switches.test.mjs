@@ -75,6 +75,7 @@ import { liquidityWitnessEnabled } from "../src/decision-engine.mjs";
 import { lensRoomLine, LENS_ROOM_LINES, lensLevelReadings } from "../src/lens-steps.mjs";
 import { pmLinesOffEnv, PM_LINE_IDS } from "../src/pm-line-breaker.mjs";
 import { calendarContrarianMode } from "../src/econ-releases.mjs";
+import { calendarPrimaryMode } from "../src/econ-calendar.mjs";
 import { shadowKnowledgeEnabled } from "../src/shadow-knowledge.mjs";
 import { modelGbmConnectMode } from "../src/model-gbm.mjs";
 import { calibrationMode } from "../src/confidence-calibration.mjs";
@@ -282,6 +283,7 @@ const ACCESSOR = {
   LENS_ROOM_LINE: (env) => lensRoomLine(env),
   LENS_LEVEL_READINGS: (env) => lensLevelReadings(env),
   CALENDAR_CONTRARIAN: (env) => calendarContrarianMode(env),
+  CALENDAR_PRIMARY_MODE: (env) => calendarPrimaryMode(env),
   SHADOW_KNOWLEDGE_ENABLED: (env) => (shadowKnowledgeEnabled(env) ? "on" : "off"),
   KNOWLEDGE_VERDICT_POSTS: (env) => (knowledgeVerdictPostsEnabled({ SHADOW_KNOWLEDGE_ENABLED: "true", ...env }) ? "on" : "off"),
   OWNER_CORRECTIONS: (env) => (correctionsEnabled(env) ? "on" : "off"),

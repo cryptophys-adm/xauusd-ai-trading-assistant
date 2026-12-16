@@ -242,6 +242,9 @@
     // The Calendar Agent's contrarian pre-release drift (owner 2026-11-12: "ya buatkan opsi kontrarian untuk
     // survei"): a kind whose gold drifted against the consensus significantly leans the other way. "off" holds it at 0.
     "CALENDAR_CONTRARIAN": "on",
+    // CALENDAR_PRIMARY_MODE (owner 2026-12-16, src/econ-calendar.mjs): record keeps the gate as it is and stores the hourly
+    // MQL5 / ForexFactory comparison (GET /api/calendar primary.comparison); only the owner sets "on" (MQL5 first while fresh).
+    "CALENDAR_PRIMARY_MODE": "record",
     // TV-exit #5 (owner 2026-11-28 "lanjutkan migrasi semua, lepas dari tradingview"): the released values come from the
     // broker terminal's MQL5 calendar (src/econ-releases.mjs calendarSource), no TradingView call. "tradingview" restores it.
     // CALENDAR_SOURCE: not set (was "mt5"; no code reader; text-binding cleanup 2026-12-12).
