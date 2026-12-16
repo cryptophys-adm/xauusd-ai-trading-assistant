@@ -638,6 +638,14 @@ export const FEATURE_SWITCHES = Object.freeze([
     values: ["on", "off"], default_value: "off", config_value: "on", read: offUnlessOn
   }),
   entry({
+    // CALENDAR_PRIMARY_MODE (src/econ-calendar.mjs calendarPrimaryMode; owner 2026-12-16, brief 2 item B): which calendar
+    // the event-risk gate reads first. Not an era switch (no Omega setting) and no mode-evidence restart: the council's
+    // rules are unchanged; only the gate's events change under on.
+    key: "CALENDAR_PRIMARY_MODE", label: "Calendar primary source (MQL5 or ForexFactory)", group: "lens",
+    description: "Which calendar the event-risk gate, the strategy's caution, the EA blackout, the Position Manager and the council's calendar read first. off: ForexFactory, the broker's MQL5 calendar only as the fallback when the ForexFactory copy misses the week. record: the same gate, and once an hour the MQL5 calendar is compared with the ForexFactory copy (counts by impact, matched, MQL5-only and ForexFactory-only titles, time and impact mismatches; no value), shown on GET /api/calendar. on: MQL5 first while it is fresh (its last payload at most 30 minutes old), the same-series ForexFactory twin's title, forecast and previous carried so the Calendar Agent's consensus reads as before; ForexFactory when MQL5 is stale, empty or unread. Price-free.",
+    values: ["on", "record", "off"], default_value: "off", config_value: "record", read: (raw) => { const v = s(raw); return ["on", "record", "off"].includes(v) ? v : "off"; }
+  }),
+  entry({
     // PR-G2.1: src/ea-signal.mjs blackoutBeforeMinutes (the window blackoutWindow puts before a high-impact event).
     key: "BLACKOUT_BEFORE_MINUTES", label: "Event blackout: minutes before", group: "lens",
     description: "The EA opens no new trade this many minutes before a high-impact calendar event (30 to 240, in steps of 15). BLACKOUT_MINUTES, when set in the config, still sets both sides and wins.",

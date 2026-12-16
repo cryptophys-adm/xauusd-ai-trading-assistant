@@ -926,9 +926,9 @@ export const TV6A_VIEWS: Entry[] = [
   { name: "Tv6aCalendar", View: ({ d }) => <CalendarView v={d} poll={tv6aPoll(d)} now={TV6A_NOW} />, fixture: tv6aCalendar,
     shows: [">mt5<", esc(MT5_ACTUAL_HINT), esc(NO_VALUE_HINT), "Core PCE Price Index m/m", "ISM Manufacturing PMI", "JOLTS Job Openings", "Personal Income m/m", "actual 0.3"],
     hides: ["TradingView"] },
-  // Economic Calendar's switch card (owner 2026-12-11: 4 rows, so a card) under the header panel; a viewer sees the values.
+  // Economic Calendar's switch card (owner 2026-12-11: 4 rows, so a card; CALENDAR_PRIMARY_MODE the fifth, 2026-12-16) under the header panel; a viewer sees the values.
   { name: "CalendarViewSwitches", View: ({ d }) => <CalendarView v={tv6aCalendar} poll={tv6aPoll(tv6aCalendar)} now={TV6A_NOW} switches={<SwitchCard page="calendar" id="calendar-switches" title="Switches" fs={d} />} />, fixture: fs1Owner,
-    shows: ["Economic Calendar", 'id="calendar-switches-title"', 'data-switch-card="CALENDAR_CONTRARIAN,BLACKOUT_BEFORE_MINUTES,BLACKOUT_AFTER_MINUTES,EVENT_TRIGGER_MODE"', ">CALENDAR_CONTRARIAN<", ">BLACKOUT_BEFORE_MINUTES<", ">BLACKOUT_AFTER_MINUTES<", ">EVENT_TRIGGER_MODE<", 'role="switch"', "Core PCE Price Index m/m"],
+    shows: ["Economic Calendar", 'id="calendar-switches-title"', 'data-switch-card="CALENDAR_CONTRARIAN,CALENDAR_PRIMARY_MODE,BLACKOUT_BEFORE_MINUTES,BLACKOUT_AFTER_MINUTES,EVENT_TRIGGER_MODE"', ">CALENDAR_CONTRARIAN<", ">CALENDAR_PRIMARY_MODE<", ">BLACKOUT_BEFORE_MINUTES<", ">BLACKOUT_AFTER_MINUTES<", ">EVENT_TRIGGER_MODE<", 'role="switch"', "Core PCE Price Index m/m"],
     hides: ["switches not read", "not a switch yet", "read only"] },
   { name: "CalendarViewSwitchesViewer", View: ({ d }) => <CalendarView v={null} poll={mr1Poll({ data: null, error: "/api/calendar 500 calendar_unavailable" })} now={TV6A_NOW} switches={<SwitchCard page="calendar" id="calendar-switches" title="Switches" fs={d} />} />, fixture: fs1Viewer,
     shows: ['id="calendar-switches-title"', ">CALENDAR_CONTRARIAN<", ">EVENT_TRIGGER_MODE<", "read only"], hides: ['role="switch"', 'role="group"'] },

@@ -1994,6 +1994,29 @@
       "write": "feature-switch"
     },
     {
+      "key": "CALENDAR_PRIMARY_MODE",
+      "label": "Calendar primary source (MQL5 or ForexFactory)",
+      "description": "Which calendar the event-risk gate, the strategy's caution, the EA blackout, the Position Manager and the council's calendar read first. off: ForexFactory, the broker's MQL5 calendar only as the fallback when the ForexFactory copy misses the week. record: the same gate, and once an hour the MQL5 calendar is compared with the ForexFactory copy (counts by impact, matched, MQL5-only and ForexFactory-only titles, time and impact mismatches; no value), shown on GET /api/calendar. on: MQL5 first while it is fresh (its last payload at most 30 minutes old), the same-series ForexFactory twin's title, forecast and previous carried so the Calendar Agent's consensus reads as before; ForexFactory when MQL5 is stale, empty or unread. Price-free.",
+      "group": "lens",
+      "worker": "ai",
+      "values": [
+        "on",
+        "record",
+        "off"
+      ],
+      "value": "off",
+      "source": "default",
+      "config_value": null,
+      "default_value": "off",
+      "set_by": null,
+      "set_at": null,
+      "era_switch": false,
+      "restarts_mode_evidence": false,
+      "emergency_stop": false,
+      "read_only": false,
+      "write": "feature-switch"
+    },
+    {
       "key": "BLACKOUT_BEFORE_MINUTES",
       "label": "Event blackout: minutes before",
       "description": "The EA opens no new trade this many minutes before a high-impact calendar event (30 to 240, in steps of 15). BLACKOUT_MINUTES, when set in the config, still sets both sides and wins.",
