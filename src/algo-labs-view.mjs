@@ -3,6 +3,7 @@
 // Lens B state; zero writes, zero DDL, no broker/account fields, never read by Decision Engine or Omega.
 
 import { runAlPmShadow, readAlPmShadowSummary } from "./al-pm-shadow.mjs";
+import { runAlPmPaperArm } from "./al-pm-paper-arm.mjs";
 import { runZoneLadder, readZoneLadderSummary, zoneLadderMode, exhaustionDir } from "./al-zone-ladder.mjs";
 import { ALGO_FRAME_MAX_BARS, buildMarketStructureFrame } from "./algo-structure-frame.mjs";
 import { algoLabsModeState, evaluateAlgoLabs5m, algoLabsReading } from "./algo-labs-engine.mjs";
@@ -792,6 +793,9 @@ export async function runAlgoLabsPaperCron(env, { now = Date.now(), liveTick = n
     // RFC #943 stage A (AL_INTEGRATION pm_shadow; off reads nothing): Algo Labs' management rules as a counterfactual
     // on Omega's open positions, from this run's context (scale-free inputs only); R-only rows, never a command.
     const shadow = await runAlPmShadow(env, { now, context: { veto_side: ctx.evalRes?.veto_side ?? null, trend5m: ctx.contextRecord.trend_signals.reading ?? null } });
+    // Stage A widening, PR 3 (same gate; off reads nothing): the paper arm, Algo Labs' closed paper trades against a plain
+    // baseline, R-only rows with source 'paper'; reads the paper ledger, the feed's 1m archive and the per-bar log only.
+    const paperArm = await runAlPmPaperArm(env, { now });
     // RFC #943 stage G (AL_INTEGRATION guard; off writes nothing): this run's veto_side and per-side hard blocks as a
     // price-free snapshot the decision reads at its 15m close (src/al-guard.mjs), so the decision builds no frame.
     if (alGuardMode(env) !== "off") await writeAlGuardSnapshot(env, alGuardSnapshotFrom({ evalRes: ctx.evalRes, frame5m: ctx.frame5m, frame15m: ctx.frame15m?.available ? ctx.frame15m : null, frame1h: ctx.frame1h?.available ? ctx.frame1h : null, validatorsCtx: ctx.validatorsCtx, barCloseMs: ctx.closed5m.at(-1)?.close_ms ?? null, now }));
@@ -823,7 +827,7 @@ export async function runAlgoLabsPaperCron(env, { now = Date.now(), liveTick = n
     // AL_INTEGRATION public (owner 2026-12-11; off builds and writes nothing): this run's context as the education
     // snapshot PublicProjection.analysis() reads (src/al-public.mjs); never read by a decision, the paper step or Omega.
     const pub = await runAlPublicSnapshot(env, { now, ctx });
-    return { ...step, ...(modeState.warning ? { mode_warning: modeState.warning } : {}), ...(shadow.status !== "off" && shadow.status !== "idle" ? { pm_shadow: shadow } : {}), ...(pub.status !== "off" ? { public_snapshot: pub } : {}), ...(ladder.status !== "off" && ladder.status !== "idle" ? { zone_ladder: ladder } : {}) };
+    return { ...step, ...(modeState.warning ? { mode_warning: modeState.warning } : {}), ...(shadow.status !== "off" && shadow.status !== "idle" ? { pm_shadow: shadow } : {}), ...(paperArm.status !== "off" && paperArm.status !== "idle" ? { pm_paper_arm: paperArm } : {}), ...(pub.status !== "off" ? { public_snapshot: pub } : {}), ...(ladder.status !== "off" && ladder.status !== "idle" ? { zone_ladder: ladder } : {}) };
   } catch (e) {
     return { status: "failed", error: e instanceof Error ? e.message : String(e) };
   }
