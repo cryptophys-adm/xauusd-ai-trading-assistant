@@ -654,7 +654,7 @@ export function calculateProphetR38Core(bars, options = {}) {
       declared_version: "The Prophet v7.02 R38",
       imported_library: "cryptophys/CryptophysMizanLib/4"
     },
-    implementation_scope: "oscillator sensors, divergence/structure state machine, adaptive confirmation gate, closed-bar HTF alignment diagnostic, and source-derived OB zone lifecycle/ranking/RR trade-readiness calculation; excludes complete position-management states, target latching/TP-hit lifecycle, and chart-rendering/alerts",
+    implementation_scope: "oscillator sensors, divergence/structure state machine, adaptive confirmation gate, closed-bar HTF alignment diagnostic, source-derived OB zone lifecycle/ranking/RR trade-readiness calculation, and the bias target latching/TP-hit lifecycle; excludes complete position-management states and chart-rendering/alerts",
     history_requirements: { M5: 101, higher_timeframes: { M15: 51, H1: 51, H4: 51, D1: 51, W1: 51 }, chart_oscillator_slow_warmup: Math.max(slowLen, Math.round(smoothLen * 2.2) * 2) + Math.round(Math.sqrt(Math.round(smoothLen * 2.2) * 2)), kww_zscore_50: 50, efficiency_ratio_14: 15, volume_ratio_20: 21 },
     has_volume: hasVolume.length ? hasVolume[hasVolume.length - 1] : false,
     outputs: result
