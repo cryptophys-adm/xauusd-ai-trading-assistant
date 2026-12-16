@@ -1,5 +1,7 @@
 export const AL_PM_SHADOW_VERSION: "cryptophys.al-pm-shadow.v1";
 export const AL_PM_SHADOW_RETENTION_DAYS: number;
+export const AL_PM_BAR_CTX_RETENTION_DAYS: number;
+export function barCtxRow(context: unknown): { veto_side: "BUY" | "SELL" | null; trend_dir: number | null; overlays: number | null; climax: string | null; trend_available: 0 | 1 };
 export const AL_PM_SHADOW_HORIZON_BARS: number;
 export const AL_PM_GATE_FAMILIES: readonly string[];
 export const AL_PM_FAMILIES: readonly string[];
