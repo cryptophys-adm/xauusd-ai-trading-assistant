@@ -147,7 +147,7 @@ test("ALI1-5 record: per-bar context, decisions while open, outcomes at the clos
   for (const r of rows) for (const k of ["would_stop_r", "actual_r", "cf_r", "delta_r", "actual_mae_r", "cf_mae_r", "added_dd_r"]) if (r[k] != null) assert.ok(Math.abs(r[k]) < 20, `${k} ${r[k]}`);
   // writes: only al_pm_shadow and al_pm_shadow_ctx; omega_intents only read
   const writes = sqls.filter((s) => !/^\s*SELECT/i.test(s));
-  for (const s of writes) assert.match(s, /\b(al_pm_shadow|al_pm_shadow_ctx|al_pm_shadow_at)\b/, s);
+  for (const s of writes) assert.match(s, /\b(al_pm_shadow|al_pm_shadow_ctx|al_pm_shadow_at|al_pm_bar_ctx)\b/, s);
   assert.ok(sqls.filter((s) => /omega_intents/.test(s)).every((s) => /^\s*SELECT/i.test(s)), "omega_intents is never written");
   // the summary
   const sum = await readAlPmShadowSummary(env, { now: T0 + 6 * M5 });
@@ -250,7 +250,7 @@ test("ALI1b-3 last_run: no_broker_bars is a run status; the view carries last_ru
   assert.equal(v.gate.families.veto.n_required, 30);
   assert.ok(Array.isArray(v.skipped) === false && typeof v.families === "object", "the earlier fields stay");
   assert.doesNotMatch(JSON.stringify(v), /"ticket"|7001/);
-  for (const s of sqls.filter((x) => !/^\s*SELECT/i.test(x))) assert.match(s, /\bal_pm_shadow(_ctx|_at)?\b/, s);
+  for (const s of sqls.filter((x) => !/^\s*SELECT/i.test(x))) assert.match(s, /\b(al_pm_shadow(_ctx|_at)?|al_pm_bar_ctx)\b/, s);
   // off: the additive fields are present and empty
   const off = await readAlPmShadowSummary({ DB, AL_INTEGRATION: "" });
   assert.deepEqual([off.mode, off.window_days, off.positions, off.last_run], ["off", 90, [], null]);
@@ -282,4 +282,52 @@ test("ALI1b-4 the key is never the ticket and not a function of it: the same tic
     assert.notEqual(k, String(POSITION.ticket));
     assert.doesNotMatch(k, new RegExp(String(POSITION.ticket)));
   }
+});
+
+// ---------------------------------------------------------------- the widening, PR 1: the per-bar context log
+
+import { barCtxRow, pruneAlPmShadow, AL_PM_BAR_CTX_RETENTION_DAYS } from "../src/al-pm-shadow.mjs";
+
+test("WID1-1 barCtxRow: labels and signs only (the veto side, the trend's sign, the overlay count, the climax label)", () => {
+  assert.deepEqual(barCtxRow({ veto_side: "SELL", trend5m: { ...BULL, signal_dir: 3, overlay_alignment: 4, climax_exit: "long_exit" } }),
+    { veto_side: "SELL", trend_dir: 1, overlays: 4, climax: "long_exit", trend_available: 1 });
+  assert.deepEqual(barCtxRow({ veto_side: "none", trend5m: { available: false } }), { veto_side: null, trend_dir: null, overlays: null, climax: null, trend_available: 0 });
+  assert.deepEqual(barCtxRow(null), { veto_side: null, trend_dir: null, overlays: null, climax: null, trend_available: 0 });
+  // a price-like number never passes as a count or a label
+  const odd = barCtxRow({ trend5m: { ...BULL, signal_dir: -2650.5, overlay_alignment: 2650, climax_exit: "2650.5" } });
+  assert.deepEqual([odd.trend_dir, odd.overlays, odd.climax], [-1, null, null]);
+});
+
+test("WID1-2 the log is written at every bar close, with or without a live position; once per bar; never changes the run", async () => {
+  const { raw, DB } = harness();
+  const env = { DB, AL_INTEGRATION: "pm_shadow=record" };
+  const ctx = { veto_side: "BUY", trend5m: { ...BULL } };
+  // no position: idle, but the bar is logged
+  const r = await runAlPmShadow(env, { now: T0 + M5 + 8000, context: ctx, read: async () => ({ bars: [] }) });
+  assert.equal(r.status, "idle");
+  await runAlPmShadow(env, { now: T0 + M5 + 20000, context: { veto_side: null }, read: async () => ({ bars: [] }) });
+  await runAlPmShadow(env, { now: T0 + 2 * M5 + 8000, context: {}, read: async () => ({ bars: [] }) });
+  const rows = raw.prepare("SELECT * FROM al_pm_bar_ctx ORDER BY bar_ms").all().map((x) => ({ ...x }));
+  assert.deepEqual(rows.map((x) => [x.bar_ms - T0, x.veto_side, x.trend_dir, x.overlays, x.trend_available]), [[M5, "BUY", 1, 4, 1], [2 * M5, null, null, null, 0]], "the first write of a bar stands");
+  assert.deepEqual(Object.keys(rows[0]).sort(), ["at_ms", "bar_ms", "climax", "overlays", "trend_available", "trend_dir", "veto_side"], "no price column");
+  // a failing log write leaves the run's own result as it was
+  const broken = { prepare: (sql) => (/al_pm_bar_ctx/.test(sql) && /INSERT/.test(sql) ? { bind: () => ({ run: async () => { throw new Error("full"); } }) } : DB.prepare(sql)), batch: DB.batch };
+  assert.equal((await runAlPmShadow({ ...env, DB: broken }, { now: T0 + 3 * M5 + 8000, context: ctx, read: async () => ({ bars: [] }) })).status, "idle");
+  // off: nothing is logged
+  const { raw: raw2, DB: db2 } = harness();
+  assert.deepEqual(await runAlPmShadow({ DB: db2, AL_INTEGRATION: "pm_shadow=off" }, { now: T0 + M5, context: ctx }), { status: "off" });
+  assert.equal(raw2.prepare("SELECT name FROM sqlite_master WHERE name = 'al_pm_bar_ctx'").get(), undefined);
+});
+
+test("WID1-3 retention: the log keeps AL_PM_BAR_CTX_RETENTION_DAYS (90) days", async () => {
+  const { raw, DB } = harness();
+  const env = { DB, AL_INTEGRATION: "pm_shadow=record" };
+  await runAlPmShadow(env, { now: T0 + M5, context: {}, read: async () => ({ bars: [] }) });
+  const day = 86_400_000;
+  raw.prepare("INSERT INTO al_pm_bar_ctx (bar_ms, trend_available, at_ms) VALUES (?, 0, ?)").run(T0 - 91 * day, T0 - 91 * day);
+  raw.prepare("INSERT INTO al_pm_bar_ctx (bar_ms, trend_available, at_ms) VALUES (?, 0, ?)").run(T0 - 89 * day, T0 - 89 * day);
+  assert.equal(AL_PM_BAR_CTX_RETENTION_DAYS, 90);
+  const res = await pruneAlPmShadow(env, { now: T0 + M5 });
+  assert.equal(res.status, "ok");
+  assert.deepEqual(raw.prepare("SELECT bar_ms FROM al_pm_bar_ctx ORDER BY bar_ms").all().map((x) => (x.bar_ms - T0) / day).map((d) => Math.round(d)), [-89, 0]);
 });

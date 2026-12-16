@@ -64,7 +64,25 @@ export const AL_PM_SHADOW_SCHEMA_SQL = Object.freeze([
   `CREATE TABLE IF NOT EXISTS al_pm_shadow_ctx (
     ticket INTEGER NOT NULL, bar_ms INTEGER NOT NULL, side TEXT NOT NULL, intent_id TEXT, opened_ms INTEGER, owner_modified INTEGER NOT NULL DEFAULT 0,
     veto_side TEXT, trend_dir INTEGER, overlays INTEGER, climax TEXT, at_ms INTEGER NOT NULL, PRIMARY KEY (ticket, bar_ms))`,
+  // RFC #943 stage A widening, PR 1 (the owner 2026-12-16 via the orchestrator: "Perluas definisi posisi"): Algo Labs'
+  // scale-free context at every 5m bar close, whether or not a live position is open, so the veto and TP families can be
+  // replayed later on other closed positions (paper trades, the decision ledger) from the day this log starts. Labels and
+  // signs only, never a price; kept AL_PM_BAR_CTX_RETENTION_DAYS (pruneAlPmShadow).
+  `CREATE TABLE IF NOT EXISTS al_pm_bar_ctx (
+    bar_ms INTEGER PRIMARY KEY, veto_side TEXT, trend_dir INTEGER, overlays INTEGER, climax TEXT, trend_available INTEGER NOT NULL DEFAULT 0,
+    at_ms INTEGER NOT NULL)`,
 ]);
+export const AL_PM_BAR_CTX_RETENTION_DAYS = 90;
+
+/** Pure: the per-bar context row from a run's context ({ veto_side, trend5m }): labels and signs only. */
+export function barCtxRow(context) {
+  const veto = context?.veto_side === "BUY" || context?.veto_side === "SELL" ? context.veto_side : null;
+  const trend = slimTrend5m(context?.trend5m ?? null);
+  const sign = (v) => (Number.isFinite(Number(v)) ? Math.sign(Number(v)) : null);
+  const count = (v) => (Number.isInteger(Number(v)) && Math.abs(Number(v)) <= 20 ? Number(v) : null);
+  const climax = typeof trend?.climax_exit === "string" && /^[a-z_]{1,24}$/.test(trend.climax_exit) ? trend.climax_exit : null;
+  return { veto_side: veto, trend_dir: trend ? sign(trend.signal_dir) : null, overlays: trend ? count(trend.overlay_alignment) : null, climax, trend_available: trend ? 1 : 0 };
+}
 
 const finite = (v) => typeof v === "number" && Number.isFinite(v);
 const r3 = (v) => (finite(v) ? Math.round(v * 1000) / 1000 : null);
@@ -314,6 +332,12 @@ async function runAlPmShadowCore(env, { now = Date.now(), context = null, read =
   const t0 = Date.now();
   try {
     await ensureAlPmShadowSchema(db);
+    // the per-bar context log (PR 1 of the widening): every bar close, before the idle return; its failure never changes the run
+    try {
+      const c = barCtxRow(context);
+      await db.prepare("INSERT OR IGNORE INTO al_pm_bar_ctx (bar_ms, veto_side, trend_dir, overlays, climax, trend_available, at_ms) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .bind(Math.floor(now / M5) * M5, c.veto_side, c.trend_dir, c.overlays, c.climax, c.trend_available, now).run();
+    } catch { /* the shadow's own run stands */ }
     const executor = await readExecutor(db);
     const open = (Array.isArray(executor?.positions) ? executor.positions : []).filter((p) => omegaOwned(p) && Number(p?.ticket) > 0 && (p.side === "BUY" || p.side === "SELL"));
     const pending = ((await db.prepare("SELECT DISTINCT ticket FROM al_pm_shadow_ctx WHERE ticket NOT IN (SELECT ticket FROM al_pm_shadow WHERE kind IN ('outcome', 'skip') AND family IN ('combined', '*'))").all()).results ?? []).map((x) => Number(x.ticket));
@@ -536,7 +560,7 @@ export async function readAlPmShadowSummary(env, { now = Date.now() } = {}) {
   }
 }
 
-/** Retention: rows older than 90 days (and context rows of positions untouched for 7 days). */
+/** Retention: rows older than 90 days (and context rows of positions untouched for 7 days; the per-bar log 90 days). */
 export async function pruneAlPmShadow(env, { now = Date.now() } = {}) {
   const db = env?.DB;
   if (!db?.prepare || alIntegrationMode(env, "pm_shadow") === "off") return { status: "off" };
@@ -544,7 +568,8 @@ export async function pruneAlPmShadow(env, { now = Date.now() } = {}) {
     await ensureAlPmShadowSchema(db);
     const a = await db.prepare("DELETE FROM al_pm_shadow WHERE at_ms < ?").bind(now - AL_PM_SHADOW_RETENTION_DAYS * 86_400_000).run();
     const b = await db.prepare("DELETE FROM al_pm_shadow_ctx WHERE at_ms < ?").bind(now - 7 * 86_400_000).run();
-    return { status: "ok", deleted: (a?.meta?.changes ?? 0) + (b?.meta?.changes ?? 0) };
+    const c = await db.prepare("DELETE FROM al_pm_bar_ctx WHERE bar_ms < ?").bind(now - AL_PM_BAR_CTX_RETENTION_DAYS * 86_400_000).run();
+    return { status: "ok", deleted: (a?.meta?.changes ?? 0) + (b?.meta?.changes ?? 0) + (c?.meta?.changes ?? 0) };
   } catch (e) {
     return { status: "failed", error: e instanceof Error ? e.message : String(e) };
   }
