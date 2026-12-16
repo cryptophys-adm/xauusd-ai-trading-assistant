@@ -6,7 +6,7 @@ import { runAlPmShadow, readAlPmShadowSummary } from "./al-pm-shadow.mjs";
 import { runAlPmPaperArm } from "./al-pm-paper-arm.mjs";
 import { runAlPmLedgerArm } from "./al-pm-ledger-arm.mjs";
 import { runZoneLadder, readZoneLadderSummary, zoneLadderMode, exhaustionDir } from "./al-zone-ladder.mjs";
-import { ALGO_FRAME_MAX_BARS, buildMarketStructureFrame } from "./algo-structure-frame.mjs";
+import { ALGO_FRAME_MAX_BARS, ALGO_FRAME_5M_MAX_BARS, buildMarketStructureFrame } from "./algo-structure-frame.mjs";
 import { algoLabsModeState, evaluateAlgoLabs5m, algoLabsReading } from "./algo-labs-engine.mjs";
 import { detectH4ReclaimContext, leiContextReading, leiContextMode, readLiquidityState, LIQUIDITY_STATE_FRESH_MS, SWEEP_WITH_MAX_AGE_MIN } from "./liquidity-lens.mjs";
 import { readOmegaGates, readControl, killPauseOf } from "./ea-signal.mjs";
@@ -644,8 +644,11 @@ async function computeAlgoLabsContext(env, { now = Date.now(), liveTick = null }
     classicLevels.push({ label: "PDL", kind: "classic", price: pdl });
   }
 
-  const frame5m = buildMarketStructureFrame(raw5m.slice(-500), {
+  // The owner 2026-12-16: the 5m structure reads up to ALGO_FRAME_5M_MAX_BARS (1500) closed bars; both the input slice and
+  // the frame's own cap (maxBars, default 500) take it. The 15m and 1H frames above stay at ALGO_LABS_HTF_BARS (500).
+  const frame5m = buildMarketStructureFrame(raw5m.slice(-ALGO_FRAME_5M_MAX_BARS), {
     timeframe: "5m",
+    maxBars: ALGO_FRAME_5M_MAX_BARS,
     nowMs: now,
     detectPatterns: true,
     externalSdBoxes,

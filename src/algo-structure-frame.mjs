@@ -24,6 +24,13 @@ export const ALGO_STRUCTURE_FRAME_VERSION = "cryptophys.algo-structure-frame.v1"
 
 /** Most closed bars one frame analyses (the Structure view's own analysis window); longer inputs are cut to it. */
 export const ALGO_FRAME_MAX_BARS = SMC_TOOLKIT.analyzeBars;
+/**
+ * Algo Labs' 5m frame only (the owner 2026-12-16 via the orchestrator: "tambah Struktur pasar (swing, BOS/CHoCH, order
+ * block) 5m hingga 1500"): the 5m market structure (swings, BOS / CHoCH, order blocks) reads up to 1500 closed bars. The
+ * 15m and 1H frames and the shared SMC_TOOLKIT.analyzeBars (key-level-set, smc-zone-ahead, the Structure view) stay at 500.
+ * The KV 5m series keeps 5000 bars (market-data-ingestion SERIES retain), so the window is available.
+ */
+export const ALGO_FRAME_5M_MAX_BARS = 1500;
 
 export const ALGO_FRAME_DEFAULTS = Object.freeze({
   dominanceThreshold: 0.60,
