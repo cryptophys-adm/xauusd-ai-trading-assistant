@@ -196,7 +196,7 @@ test("TC9 the states: off, insufficient baseline, mixed source, INTEL_VIEWS off,
   assert.ok(io.includes("intel_views_off") && io.includes("TAU_CLOCK_MODE · not read"));
   const mv = await page(MIXED);
   clean(mv);
-  assert.ok(mv.includes("No witness with a time at this decision"), "a stamp without witnesses says so");
+  assert.ok(mv.includes("No signal source with a time at this decision"), "a stamp without witnesses says so");
   const mr = await page(MIXED, { tab: "record" });
   assert.ok(mr.includes("no 15m bar of its own"));
   const err = await page(ERROR);

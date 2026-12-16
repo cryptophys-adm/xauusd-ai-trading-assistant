@@ -92,15 +92,15 @@ test("WR2-3 the Macro evidence: merged (parts), a stale part left out, and a rec
 test("WR2-4 the views: the voters with their shares, context set apart (Strategy with its lean), Macro linking to the Macro Room; the panel's parts", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   const after = html(u, u.WitnessBoard, { witnesses: fx("conclusion-after-sw1").engine.witnesses });
-  for (const t of ["Witnesses that vote (", "Context, not counted (", "context, not counted", 'href="/#/fundamental-analysis"', "data-witness-context"]) assert.ok(after.includes(t), t);
+  for (const t of ["Signal sources that vote (", "Context, not counted (", "context, not counted", 'href="/#/fundamental-analysis"', "data-witness-context"]) assert.ok(after.includes(t), t);
   assert.ok(!after.includes("Macro 24h"));
   const before = html(u, u.WitnessBoard, { witnesses: fx("conclusion-before-sw1").engine.witnesses });
   assert.ok(before.includes("Macro 24h") && before.includes(">Strategy<"), "the old record's own cards");
   assert.ok(!/·/.test(after.replace(/title="[^"]*"/g, "")), "no middle-dot strings in the board's text");
   const q = html(u, u.QuorumMeter, { q: fx("conclusion-after-sw1").engine.quorum, need: 0.5 });
-  for (const t of ["Quorum", "+24", "▲ 71%", "▼ 29%", "needs &gt; 50% a side", "bg-bull-fill", "bg-neutral-fill", "bg-bear-fill"]) assert.ok(q.includes(t), t);
+  for (const t of ["Weighted vote", "+24", "▲ 71%", "▼ 29%", "needs &gt; 50% a side", "bg-bull-fill", "bg-neutral-fill", "bg-bear-fill"]) assert.ok(q.includes(t), t);
   const panel = html(u, u.MacroWitnessView, { witnesses: fx("conclusion-after-sw1-stale-drivers").engine.witnesses });
-  for (const t of ["Macro witness", "Macro War Room", "Drivers: DXY and US 10Y", "left out, stale", "confidence", 'data-macro-witness="merged"']) assert.ok(panel.includes(t), t);
+  for (const t of ["Macro signal source", "Macro War Room", "Drivers: DXY and US 10Y", "left out, stale", "confidence", 'data-macro-witness="merged"']) assert.ok(panel.includes(t), t);
   assert.ok(html(u, u.MacroWitnessView, { witnesses: fx("conclusion-before-sw1").engine.witnesses }).includes("predates the merge"));
   assert.equal(html(u, u.MacroWitnessView, { witnesses: [] }), "");
 });

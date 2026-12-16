@@ -143,13 +143,13 @@ test("LQ5 the B16-B19 fields filled, no not-yet wording left; filled: the level 
   for (const t of ["No LIQUIDITY card in the latest decision", "None while the switch is off, lens B is off, floored or stale, or the decision came before the card (B15).", "Level moves"]) assert.ok(launch.includes(t), t);
   for (const t of u.PRE_BACKEND) assert.ok(!launch.includes(t), `B17-B19 are live: no "${t}"`);
   assert.ok(!launch.includes("LENS_LEVEL_READINGS"), "the switch on: no off text");
-  assert.ok(!launch.includes("Quorum with liquidity"), "no quorum with liquidity without decision.liquidity");
+  assert.ok(!launch.includes("Weighted vote with liquidity"), "no weighted vote with liquidity without decision.liquidity");
   assert.ok(!launch.includes("Fills after backend B15"), "B15 is live: no not-yet wording for it");
-  assert.ok(launch.includes("Quorum") && launch.includes("WAIT"), "the quorum beside it is unchanged");
+  assert.ok(launch.includes("Weighted vote") && launch.includes("WAIT"), "the weighted vote beside it is unchanged");
   const later = await page(u.merged(LIQ, u.LATER), { lens: u.LENS_AETHER });
   clean(later);
   for (const t of ["No LIQUIDITY card in the latest decision", ...u.PRE_BACKEND]) assert.ok(!later.includes(t), `filled: no "${t}"`);
-  for (const t of ["LIQUIDITY", "Quorum with liquidity", "Level moves"]) assert.ok(later.includes(t), t);
+  for (const t of ["LIQUIDITY", "Weighted vote with liquidity", "Level moves"]) assert.ok(later.includes(t), t);
 });
 
 test("LQ5b a pending maker or block is pending (plain, not yet scored), never a miss; empty kinds read \"none in 7 days\"", { skip: NO_UI_DEPS }, async () => {
@@ -311,9 +311,9 @@ test("LQ8 every price carries its scale (feed or broker)", { skip: NO_UI_DEPS },
 });
 
 /** The text of the LIQUIDITY card (from its name to the quorum beside it). */
-const cardOf = (html) => { const i = html.indexOf(">LIQUIDITY<"); return i < 0 ? "" : html.slice(i, html.indexOf(">Quorum<", i)); };
+const cardOf = (html) => { const i = html.indexOf(">LIQUIDITY<"); return i < 0 ? "" : html.slice(i, html.indexOf(">Weighted vote<", i)); };
 /** The quorum with liquidity block. */
-const qwOf = (html) => { const i = html.indexOf("Quorum with liquidity"); return i < 0 ? "" : html.slice(i, html.indexOf("</section>", i) < 0 ? undefined : html.indexOf("</section>", i)); };
+const qwOf = (html) => { const i = html.indexOf("Weighted vote with liquidity"); return i < 0 ? "" : html.slice(i, html.indexOf("</section>", i) < 0 ? undefined : html.indexOf("</section>", i)); };
 
 test("LQ9 the LIQUIDITY card from B15's contract: its own weight, lean and side, sweep, reason in words with the code, counts in words, times in UTC and local", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
@@ -329,7 +329,7 @@ test("LQ9 the LIQUIDITY card from B15's contract: its own weight, lean and side,
   const card = cardOf(html);
   assert.ok(card.length > 100, "the card renders");
   const text = textOf(card);
-  for (const t of ["Council only: it never counts toward the quorum.", "weight", "0.03", "a tenth of lens B&#x27;s 0.30, at most 0.06", "lean", "sweep", "reason", "fresh sweep, H1 and M15 agree", "sweep_with_agreeing_witness"]) assert.ok(text.includes(t), `the card: ${t}`);
+  for (const t of ["Council only: it never counts in the weighted vote.", "weight", "0.03", "a tenth of lens B&#x27;s 0.30, at most 0.06", "score", "sweep", "reason", "fresh sweep, H1 and M15 agree", "sweep_with_agreeing_witness"]) assert.ok(text.includes(t), `the card: ${t}`);
   assert.match(card, /<span class="text-bull">▲ \+0\.60 bullish<\/span>/, "a bullish lean in green");
   assert.match(card, /<span class="text-bull">▲ sell-side<\/span><\/span><span class="text-balance text-\[11px\] text-muted">3 min ago<\/span>/, "a sell-side sweep reads bullish, its age below");
   assert.match(card, /class="chip [^"]*text-ok">fresh 13m</, "fresh: the ok tone, aged by its own at_ms");
@@ -361,7 +361,7 @@ test("LQ9 the LIQUIDITY card from B15's contract: its own weight, lean and side,
 
 test("LQ9b each lean_reason in short words with its code; a lean of 0 reads neutral amber", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
-  const WORDS = { sweep_with_agreeing_witness: "fresh sweep, H1 and M15 agree", no_agreeing_witness: "fresh sweep, no witness agrees", sweep_stale: "sweep older than 15 min", not_reclaimed: "sweep not reclaimed", no_sweep: "no reclaimed sweep in 15 min" };
+  const WORDS = { sweep_with_agreeing_witness: "fresh sweep, H1 and M15 agree", no_agreeing_witness: "fresh sweep, no signal source agrees", sweep_stale: "sweep older than 15 min", not_reclaimed: "sweep not reclaimed", no_sweep: "no reclaimed sweep in 15 min" };
   assert.deepEqual(Object.keys(u.CARD_REASONS).sort(), Object.keys(WORDS).sort(), "every code liquidityCard writes");
   // The codes are src/decision-engine.mjs liquidityCard's own.
   const engine = read("src/decision-engine.mjs");
@@ -377,7 +377,7 @@ test("LQ9b each lean_reason in short words with its code; a lean of 0 reads neut
       assert.ok(code === "no_agreeing_witness" ? text.includes("▲ sell-side") && text.includes("3 min ago") : text.includes("none") && !text.includes("min ago"), `${code}: the sweep`);
     }
   }
-  assert.equal(u.leanReasonText("sweep_with_agreeing_witness", []), "fresh sweep, a witness agrees");
+  assert.equal(u.leanReasonText("sweep_with_agreeing_witness", []), "fresh sweep, a signal source agrees");
   assert.equal(u.leanReasonText("sweep_with_agreeing_witness", ["H1", "M15", "NEWS"]), "fresh sweep, H1, M15 and NEWS agree");
   assert.equal(u.leanReasonText("some_new_code"), "some new code", "an unknown code in its words");
   assert.equal(u.leanReasonText(null), "—");
@@ -395,7 +395,7 @@ test("LQ9c a stale card: the late tone, no direction colour; the quorum with liq
   assert.match(aged, /text-late">stale 16m</);
   // Met: long (green), not met (no), both sides.
   const met = qwOf(await page(LIQ));
-  const said = "Informational: the quorum with the LIQUIDITY card added at its weight. No gate reads it.";
+  const said = "Informational: the weighted vote with the LIQUIDITY card added at its weight. No gate reads it.";
   assert.ok(met.includes(said), "informational, in plain text");
   assert.doesNotMatch(met, /class="chip/, "no chip");
   assert.match(met, /needs above<\/span><span[^>]*>0\.50</, "needs above: the mode's quorum_min, the check met reads");

@@ -62,7 +62,7 @@ test("GT1 NAV and PAGES: Execution › Risk Gates at /#/gating, key gating, icon
   const shell = src("components/AppShell.tsx");
   const nav = shell.slice(shell.indexOf("export const NAV_GROUPS"), shell.indexOf("export const NAV ="));
   // N1 (owner 2026-12-05): "Risk Gates", the route and key unchanged.
-  assert.deepEqual([...nav.matchAll(/\{ title: "([^"]+)"/g)].map((m) => m[1]), ["Command", "Execution", "Technical", "Fundamental", "Analytics", "Intelligence", "System"]);
+  assert.deepEqual([...nav.matchAll(/\{ title: "([^"]+)"/g)].map((m) => m[1]), ["Command", "Execution", "Technical", "Fundamental", "Analytics", "Intelligence", "System", "Wiki"]); // the Wiki (owner 2026-12-15) last
   const exec = nav.slice(nav.indexOf('{ title: "Execution"'), nav.indexOf('{ title: "Technical"'));
   assert.deepEqual([...exec.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Omega", "Risk Gates"]);
   assert.match(exec, /\{ label: "Risk Gates", href: "\/#\/gating", key: "gating", icon: Network \}/);
@@ -330,7 +330,7 @@ test("GT9 the page as approved: tones (pass cyan, fail red, green only for bulli
   assert.doesNotMatch(html, /text-bull[^"]*" title="pass"|bg-bull-fill\/10[^"]*" title="pass"/);
   assert.doesNotMatch(src("pages/Gating.tsx") + src("lib/gating.ts"), /\b(?:emerald|rose|green|red)-\d|#[0-9a-f]{6}\b/i, "no palette colour or hex");
   // THE quorum threshold is the mode's quorum_min, with the OR path; share_needed_above only in the side panel.
-  assert.match(html, /&gt; 50% or lean ≥ 0\.15/);
+  assert.match(html, /&gt; 50% or score ≥ 0\.15/);
   assert.doesNotMatch(html, /share_needed_above/);
   const panel = await page(MIXED, { initial: { sel: "quorum" } });
   assert.match(panel, /share_needed_above/);
@@ -816,18 +816,18 @@ test("GT21 item 7: the Quorum node's witness weights from GET /api/weighting/eng
   assert.deepEqual([frozen.mode, frozen.modeWord, frozen.arms.length, frozen.reverse], ["default", u.TUNER_MODE_WORD.default, 0, null]);
   // The page: the section on the Quorum node only, for the owner and a viewer alike, with no control of its own.
   const owner = await page(MIXED, { canControl: true, initial: { sel: "quorum" }, weights: seed.auto });
-  assert.match(owner, /Witness weights/);
+  assert.match(owner, /Signal source weights/);
   assert.match(owner, /set by the tuner since 14:00 UTC · 21:00 GMT\+7/);
   // Until the owner opens the editor (GT22) the section has one button, "Set weights manually", and no input.
   // Gating polish (2026-12-10): the table's group rows fold with a disclosure button (aria-expanded), which writes nothing.
-  const section = owner.slice(owner.indexOf(">Witness weights"), owner.lastIndexOf("<button", owner.indexOf(">Set weights manually<")));
+  const section = owner.slice(owner.indexOf(">Signal source weights"), owner.lastIndexOf("<button", owner.indexOf(">Set weights manually<")));
   assert.ok((section.match(/<button[^>]*aria-expanded=/g) || []).length >= 2, "the Rooms and the cards' groups fold");
   assert.doesNotMatch(section.replace(/<button[^>]*aria-expanded="(?:true|false)"[^>]*>/g, ""), /<button|<input/, "no control before the editor opens");
   const viewer = await page(MIXED, { canControl: false, initial: { sel: "quorum" }, weights: seed.auto });
-  assert.match(viewer, /Witness weights/);
+  assert.match(viewer, /Signal source weights/);
   const council = await page(MIXED, { canControl: true, initial: { sel: "council" }, weights: seed.auto });
-  assert.doesNotMatch(council, />Witness weights/);
-  assert.match(await page(MIXED, { initial: { sel: "quorum" } }), /Reading the witness weights…/);
+  assert.doesNotMatch(council, />Signal source weights/);
+  assert.match(await page(MIXED, { initial: { sel: "quorum" } }), /Reading the signal source weights…/);
   assert.match(await page(MIXED, { initial: { sel: "quorum" }, weightsError: "HTTP 500" }), /could not be read \(HTTP 500\)/);
   // The node controls add no route for the weights (CONTROL_ROUTES unchanged; the owner's pin is WEIGHTS_ROUTES, GT22) and the AI Worker's read stays a GET.
   assert.equal(Object.values(u.CONTROL_ROUTES).some((r) => /weight/.test(r.path)), false);
@@ -993,11 +993,11 @@ test("GT23 Gating polish (2026-12-10): the weight strip (the set as the quorum c
   assert.ok(Math.abs(s.groups[0].share - (s.groups[0].stored + active.STRATEGY)) <= 0.0005, "the rooms gain Strategy's weight");
   assert.deepEqual([s.tone, u.weightStripOf(seed.pinned.active.weights, { groups: b.groups, pinned: true }).tone, u.stripTone(true), u.stripTone(false)], ["ok", "shadow", "shadow", "ok"]);
   assert.equal(u.weightStripOf({}), null);
-  assert.match(u.stripText(s), /^Witness weights: Rooms \d+\.\d%, Strategy agents \d+\.\d%, Strategy not counted: redistributed to the TF rooms \(stored \d+\.\d%\), Macro /);
+  assert.match(u.stripText(s), /^Signal source weights: Rooms \d+\.\d%, Strategy agents \d+\.\d%, Strategy not counted: redistributed to the TF rooms \(stored \d+\.\d%\), Macro /);
   assert.match(u.stripLegend(s), /^rooms \d+% · agents \d+% · strategy → rooms · macro \d+% · tech \d+%$/);
   assert.match(u.stripSegTitle(s.groups[0].segs[0], s.groups[0]), /^Daily room \d+\.\d% \(incl\. Strategy \d+\.\d%; stored \d+\.\d%\) · Rooms /);
   // The real bounds in words (no fixed witness since SW2; the stale "Session fixed at 2%" is gone).
-  assert.equal(u.boundsText(b), "each witness 1.0%–28.0% · each part of a group at least 0.5%");
+  assert.equal(u.boundsText(b), "each signal source 1.0%–28.0% · each part of a group at least 0.5%");
   // The canvas: the Quorum card carries the strip; pinned, the badge and a dashed violet outline.
   const card = await page(MIXED, { canControl: true, initial: { view: "graph" }, weights: seed.auto });
   assert.ok(card.includes(`aria-label="${u.stripText(s).replace(/'/g, "&#x27;")}"`), "the card's strip");

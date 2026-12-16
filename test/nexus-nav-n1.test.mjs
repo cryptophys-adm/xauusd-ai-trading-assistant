@@ -1,5 +1,5 @@
 // N1, the Nexus navigation (owner 2026-12-05: "setuju", then "tetap di bawah command"; the doc "Nexus navigation: canonical
-// menu, groups and tabs", sections Menu and Collapse behaviour): seven collapsible groups in the order of a trading day,
+// menu, groups and tabs", sections Menu and Collapse behaviour): seven collapsible groups in the order of a trading day (the Wiki, owner 2026-12-15, is the eighth, last),
 // the canonical menu labels and page titles, every route and key unchanged, and the collapse rules (a header button with
 // aria-expanded; Command and Execution open by default; the current page's group always open; a closed group shows its
 // count; the choice kept in the browser; the mobile menu the same).
@@ -39,17 +39,20 @@ const MENU = [
   ["Fundamental", [["Economic Calendar", "/#/calendar", "calendar"], ["News", "/#/news", "news"], ["Analysis", "/#/fundamental-analysis", "fundamental-analysis"], ["Macro Room", "/#/correlations", "correlations"]]],
   ["Analytics", [["Performance", "/#/performance", "performance"], ["Signal Scorecards", "/#/scorecards", "scorecards"], ["Shadow Testing", "/#/shadow", "shadow"]]],
   ["Intelligence", [["Aether", "/#/aether", "aether"], ["Strategy Agents", "/#/strategy", "strategy"], ["Activity Clock", "/#/tau-clock", "tau-clock"], ["Model Lab", "/#/model", "model"], ["Neuron Budget", "/#/neurons", "neurons"]]],
-  ["System", [["System Health", "/#/status", "status"], ["Master Switch", "/#/switches", "switches"], ["Alerts", "/#/alerts", "alerts"], ["Data Feeds", "/#/feeds", "feeds"]]]
+  ["System", [["System Health", "/#/status", "status"], ["Master Switch", "/#/switches", "switches"], ["Alerts", "/#/alerts", "alerts"], ["Data Feeds", "/#/feeds", "feeds"]]],
+  // The Wiki (owner 2026-12-15: "Grup Wiki sendiri, lengkap"): the eighth group, last; its pages in test/nexus-wiki.test.mjs.
+  ["Wiki", [["Architecture", "/#/wiki-architecture", "wiki-architecture"], ["Agents & Metrics", "/#/wiki-agents", "wiki-agents"], ["Decision Pipeline", "/#/wiki-pipeline", "wiki-pipeline"], ["Execution", "/#/wiki-execution", "wiki-execution"], ["Switches", "/#/wiki-switches", "wiki-switches"], ["Glossary", "/#/wiki-glossary", "wiki-glossary"]]]
 ];
+const WIKI_ROUTES = ["wiki-architecture", "wiki-agents", "wiki-pipeline", "wiki-execution", "wiki-switches", "wiki-glossary"];
 // Every route and key before N1 (the 25 items of the seven flat groups): none may change (bookmarks, Telegram links).
 const OLD_ROUTES = ["", "status", "feeds", "omega", "gating", "councils", "performance", "scorecards", "shadow", "calendar", "correlations", "aether", "model", "strategy", "orb", "patterns", "harmonics", "structure", "liquidity", "zones", "amd", "neurons", "audit", "alerts", "switches"];
 
-test("N1-1 the menu: seven groups in order, the canonical labels, every route and key unchanged, Command and Execution open by default", { skip: NO_UI_DEPS }, async () => {
+test("N1-1 the menu: eight groups in order (the seven of N1, then the Wiki), the canonical labels, every route and key unchanged, Command and Execution open by default", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   assert.deepEqual(u.NAV_GROUPS.map((g) => [g.title, g.items.map((i) => [i.label, i.href, i.key])]), MENU);
   assert.deepEqual(u.NAV_GROUPS.filter((g) => g.defaultOpen === true).map((g) => g.title), ["Command", "Execution"]);
-  assert.equal(u.NAV.length, 30, "N2 adds Fundamental › News; N3 the two Analysis pages; PR-AL1 adds Technical › Algo Labs; Intelligence › Activity Clock (owner 2026-12-12)");
-  assert.deepEqual(u.NAV.map((i) => i.key).sort(), [...OLD_ROUTES, "news", "fundamental-analysis", "technical-analysis", "algo-labs", "tau-clock"].sort(), "the same 25 routes as before N1, plus N2's news, N3's two Analysis pages, PR-AL1's algo-labs and the Activity Clock's tau-clock");
+  assert.equal(u.NAV.length, 36, "N2 adds Fundamental › News; N3 the two Analysis pages; PR-AL1 adds Technical › Algo Labs; Intelligence › Activity Clock (owner 2026-12-12); the Wiki's six pages (owner 2026-12-15)");
+  assert.deepEqual(u.NAV.map((i) => i.key).sort(), [...OLD_ROUTES, "news", "fundamental-analysis", "technical-analysis", "algo-labs", "tau-clock", ...WIKI_ROUTES].sort(), "the same 25 routes as before N1, plus N2's news, N3's two Analysis pages, PR-AL1's algo-labs, the Activity Clock's tau-clock and the Wiki's six");
   for (const i of u.NAV) assert.equal(i.href, i.key ? `/#/${i.key}` : "/#/");
   // PAGES still routes each key (App.tsx is untouched by N1; N2 adds news).
   const app = src("App.tsx");
@@ -90,8 +93,8 @@ test("N1-3 the rendered sidebar: each header a button with aria-expanded, closed
   const war = html("");
   for (const t of MENU.map(([t]) => t)) assert.ok(war.includes(t), t);
   assert.equal((war.match(/aria-expanded="true" aria-controls="nav-d-/g) ?? []).length, 2, "Command and Execution open on the desktop sidebar");
-  assert.equal((war.match(/aria-expanded="false" aria-controls="nav-d-/g) ?? []).length, 5);
-  for (const t of ["Fundamental · 4", "Technical · 9", "Intelligence · 5", "Analytics · 3", "System · 4"]) assert.ok(war.includes(`<span>${t}</span>`), t);
+  assert.equal((war.match(/aria-expanded="false" aria-controls="nav-d-/g) ?? []).length, 6);
+  for (const t of ["Fundamental · 4", "Technical · 9", "Intelligence · 5", "Analytics · 3", "System · 4", "Wiki · 6"]) assert.ok(war.includes(`<span>${t}</span>`), t);
   for (const l of ["War Room", "Councils", "Decision Journal", "Omega", "Risk Gates"]) assert.ok(war.includes(`>${l}</a>`), l);
   assert.ok(!war.includes(">Market Structure</a>"), "a closed group lists no item");
   const zones = html("zones");
@@ -103,12 +106,13 @@ test("N1-3 the rendered sidebar: each header a button with aria-expanded, closed
   assert.ok(chosen.includes('aria-expanded="true" aria-controls="nav-d-analytics"') && chosen.includes(">Signal Scorecards</a>"));
   assert.ok(chosen.includes("<span>Execution · 2</span>"));
   const mobile = html("zones", true);
-  assert.equal((mobile.match(/aria-controls="nav-m-/g) ?? []).length, 7);
+  assert.equal((mobile.match(/aria-controls="nav-m-/g) ?? []).length, 8);
   assert.ok(mobile.includes('aria-expanded="true" aria-controls="nav-m-technical"') && mobile.includes("min-h-[44px]"));
-  // A viewer (and the in-flight check) gets six groups, no Execution, no Omega or Risk Gates link.
+  // A viewer (and the in-flight check) gets seven groups (the Wiki closed, so its own Execution page is not listed), no
+  // Execution group, no Omega or Risk Gates link.
   for (const role of ["viewer", "checking"]) {
     const v = html("", false, {}, role);
-    assert.equal((v.match(/aria-controls="nav-d-/g) ?? []).length, 6, role);
+    assert.equal((v.match(/aria-controls="nav-d-/g) ?? []).length, 7, role);
     assert.ok(!v.includes("Execution") && !v.includes("Risk Gates") && !v.includes("#/omega") && !v.includes("#/gating"), role);
   }
   const shell = src("components/AppShell.tsx");

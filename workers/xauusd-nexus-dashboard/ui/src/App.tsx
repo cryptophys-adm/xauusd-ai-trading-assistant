@@ -36,6 +36,14 @@ const News = lazy(() => import("./pages/News"));
 const FundamentalAnalysis = lazy(() => import("./pages/FundamentalAnalysis"));
 const TechnicalAnalysis = lazy(() => import("./pages/TechnicalAnalysis"));
 const TauClock = lazy(() => import("./pages/TauClock"));
+// The Wiki's six pages share one module (pages/Wiki.tsx), loaded with the first of them opened.
+const wiki = <K extends "WikiArchitecture" | "WikiAgents" | "WikiPipeline" | "WikiExecution" | "WikiSwitches" | "WikiGlossary">(k: K) => lazy(() => import("./pages/Wiki").then((m) => ({ default: m[k] })));
+const WikiArchitecture = wiki("WikiArchitecture");
+const WikiAgents = wiki("WikiAgents");
+const WikiPipeline = wiki("WikiPipeline");
+const WikiExecution = wiki("WikiExecution");
+const WikiSwitches = wiki("WikiSwitches");
+const WikiGlossary = wiki("WikiGlossary");
 
 /** N1-B: the owner-only pages (Execution) and their names on the Owner only page. */
 export const OWNER_PAGES: Record<string, string> = { omega: "Omega", gating: "Risk Gates" };
@@ -56,7 +64,8 @@ export default function App() {
       window.removeEventListener("popstate", on);
     };
   }, []);
-  const PAGES: Record<string, ComponentType | LazyExoticComponent<ComponentType>> = { shadow: Shadow, scorecards: Scorecards, performance: Performance, correlations: Correlations, calendar: Calendar, alerts: Alerts, audit: Audit, status: Status, feeds: Feeds, aether: Aether, "tau-clock": TauClock, omega: Omega, gating: Gating, model: Model, amd: Amd, harmonics: Harmonics, structure: Structure, "algo-labs": AlgoLabs, strategy: Strategy, orb: Orb, patterns: Patterns, liquidity: Liquidity, zones: Zones, neurons: Neurons, councils: Councils, switches: Switches, news: News, "fundamental-analysis": FundamentalAnalysis, "technical-analysis": TechnicalAnalysis };
+  const PAGES: Record<string, ComponentType | LazyExoticComponent<ComponentType>> = { shadow: Shadow, scorecards: Scorecards, performance: Performance, correlations: Correlations, calendar: Calendar, alerts: Alerts, audit: Audit, status: Status, feeds: Feeds, aether: Aether, "tau-clock": TauClock, omega: Omega, gating: Gating, model: Model, amd: Amd, harmonics: Harmonics, structure: Structure, "algo-labs": AlgoLabs, strategy: Strategy, orb: Orb, patterns: Patterns, liquidity: Liquidity, zones: Zones, neurons: Neurons, councils: Councils, switches: Switches, news: News, "fundamental-analysis": FundamentalAnalysis, "technical-analysis": TechnicalAnalysis,
+    "wiki-architecture": WikiArchitecture, "wiki-agents": WikiAgents, "wiki-pipeline": WikiPipeline, "wiki-execution": WikiExecution, "wiki-switches": WikiSwitches, "wiki-glossary": WikiGlossary };
   const current = route in PAGES ? route : "";
   useEffect(() => {
     const item = NAV.find((n) => n.key === current);

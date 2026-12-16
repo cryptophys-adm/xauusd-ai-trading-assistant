@@ -49,8 +49,9 @@ test("FSU1 NAV: System › Master Switch (renamed from Feature Switches, owner 2
   const shell = src("components/AppShell.tsx");
   const nav = shell.slice(shell.indexOf("export const NAV_GROUPS"), shell.indexOf("export const NAV ="));
   // N1 (owner 2026-12-05): seven groups; NO1 (owner 2026-12-10): by importance, Feature Switches second in System.
-  assert.deepEqual([...nav.matchAll(/\{ title: "([^"]+)"/g)].map((m) => m[1]), ["Command", "Execution", "Technical", "Fundamental", "Analytics", "Intelligence", "System"]);
-  const settings = nav.slice(nav.indexOf('{ title: "System"'));
+  // The Wiki (owner 2026-12-15) is the eighth group, last.
+  assert.deepEqual([...nav.matchAll(/\{ title: "([^"]+)"/g)].map((m) => m[1]), ["Command", "Execution", "Technical", "Fundamental", "Analytics", "Intelligence", "System", "Wiki"]);
+  const settings = nav.slice(nav.indexOf('{ title: "System"'), nav.indexOf('{ title: "Wiki"'));
   assert.deepEqual([...settings.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["System Health", "Master Switch", "Alerts", "Data Feeds"]);
   assert.match(settings, /\{ label: "Master Switch", href: "\/#\/switches", key: "switches", icon: ToggleRight \},\n/);
   assert.match(shell, /import \{[^}]*\bToggleRight\b[^}]*\} from "lucide-react";/);
@@ -61,7 +62,7 @@ test("FSU1 NAV: System › Master Switch (renamed from Feature Switches, owner 2
   assert.deepEqual([...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Aether", "Strategy Agents", "Activity Clock", "Model Lab", "Neuron Budget"]);
   const app = src("App.tsx");
   assert.match(app, /const Switches = lazy\(\(\) => import\("\.\/pages\/Switches"\)\);/);
-  assert.match(app, /neurons: Neurons, councils: Councils, switches: Switches, news: News, "fundamental-analysis": FundamentalAnalysis, "technical-analysis": TechnicalAnalysis \};/); // N2: news; N3: the Analysis pages last
+  assert.match(app, /neurons: Neurons, councils: Councils, switches: Switches, news: News, "fundamental-analysis": FundamentalAnalysis, "technical-analysis": TechnicalAnalysis,\n/); // N2: news; N3: the Analysis pages last
   // The Omega page is not touched by FS1's page: it neither imports it nor posts to the feature-switch route. Its own
   // Setup › Switches tab (owner 2026-12-11) holds the shared SwitchCard, whose one write lives in components/SwitchCard.tsx.
   assert.doesNotMatch(src("pages/Omega.tsx"), /feature-switches|featureSwitches|pages\/Switches|from "\.\/Switches"|postSwitch|FS_PATH/);

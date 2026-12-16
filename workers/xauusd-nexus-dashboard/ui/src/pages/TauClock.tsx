@@ -279,12 +279,12 @@ export function RecordLedger({ d }: { d: any }) {
   const limit = obj(d?.ledger)?.limit;
   return (
     <Panel title="Decision stamps" icon={<BookOpen className={ICON} />}
-      hint={`The stamp on each 15m decision, newest first${num(limit) ? ` (the last ${limit})` : ""}: the clock rate at its bar and each witness's age in clock and in tau minutes. Stored for measurement; no decision reads it.`}>
+      hint={`The stamp on each 15m decision, newest first${num(limit) ? ` (the last ${limit})` : ""}: the clock rate at its bar and each signal source's age in clock and in tau minutes. Stored for measurement; no decision reads it.`}>
       {rows.length ? (
         <>
           <div className="overflow-x-auto">
             <table className="tbl" data-tau-table="ledger">
-              <thead><tr><th>Bar close</th><th>Clock rate</th><th>Tau in bar</th><th>Baseline</th><th>Witness ages (clock · tau)</th></tr></thead>
+              <thead><tr><th>Bar close</th><th>Clock rate</th><th>Tau in bar</th><th>Baseline</th><th>Signal source ages (clock · tau)</th></tr></thead>
               <tbody>
                 {rows.slice(0, n).map((r, i) => (
                   <tr key={str(r?.decision_key) ?? String(i)}>

@@ -44,7 +44,7 @@ export default function FundamentalAnalysis() {
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-3 sm:px-6 sm:py-5">
       <div className="flex flex-col gap-1">
         <h1 className="flex items-center gap-2.5 text-[20px] font-semibold text-fg"><Scale className="h-[18px] w-[18px] text-cyan-300" />Fundamental Analysis</h1>
-        <p className="text-[12px] text-fg-2">How the macro side votes in the latest decision: the Macro witness and each of its parts.</p>
+        <p className="text-[12px] text-fg-2">How the macro side votes in the latest decision: the Macro signal source and each of its parts.</p>
       </div>
       <MacroWitness extras={{ calendar: <CalendarReleasesView cal={cal.data} /> }} />
     </div>
