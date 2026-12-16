@@ -74,6 +74,94 @@ export const AL_PM_SHADOW_SCHEMA_SQL = Object.freeze([
 ]);
 export const AL_PM_BAR_CTX_RETENTION_DAYS = 90;
 
+// RFC #943 stage A widening, PR 2: every row carries its source. `live` is Omega's own positions (the stage A arm, the
+// column's default, so every existing row and every live write stays as it was); `paper` (Algo Labs' paper trades) and
+// `ledger` (the Decision Engine's decision ledger) are the added arms, written by later PRs against a plain baseline.
+// The migration is additive: two columns and an index (ensureAlPmShadowSchema); the primary key is unchanged, so an
+// added arm's rows take a ticket in their own negative range (sourceTicket) and never collide with a live ticket.
+// The gate is judged per source; live is never pooled; paper and ledger pool only under AL_PM_POOL_RULE.
+export const AL_PM_SOURCES = Object.freeze(["live", "paper", "ledger"]);
+export const AL_PM_ADDED_SOURCES = Object.freeze(["paper", "ledger"]);
+export const AL_PM_POOL_RULE = Object.freeze({ sources: AL_PM_ADDED_SOURCES, min_acted_each: 10, mann_whitney_p_gt: 0.2 });
+const SOURCE_BASE = Object.freeze({ paper: 0, ledger: 1_000_000_000 });
+
+/** Pure: an added arm's ticket: paper n -> -n (n < 1e9), ledger n -> -(1e9 + n); null for live or a bad n. */
+export function sourceTicket(source, n) {
+  const k = Number(n);
+  if (!(source in SOURCE_BASE) || !Number.isInteger(k) || k < 1 || k >= 1_000_000_000) return null;
+  return -(SOURCE_BASE[source] + k);
+}
+
+/** Pure: the source a ticket belongs to (live tickets are positive; 0 is the run row). */
+export function sourceOfTicket(t) {
+  const x = Number(t);
+  if (!Number.isInteger(x) || x >= 0) return "live";
+  return -x >= SOURCE_BASE.ledger ? "ledger" : "paper";
+}
+
+/** Pure: the standard normal CDF (Abramowitz-Stegun 7.1.26 erf, |error| < 1.5e-7). */
+function normalCdf(z) {
+  const x = Math.abs(z) / Math.SQRT2, t = 1 / (1 + 0.3275911 * x);
+  const erf = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+  return z >= 0 ? (1 + erf) / 2 : (1 - erf) / 2;
+}
+
+/** Pure: the two-sided Mann-Whitney U test p (normal approximation, tie-corrected, continuity 0.5); null below 2 per side. */
+export function mannWhitneyP(a = [], b = []) {
+  const xs = a.filter(finite), ys = b.filter(finite);
+  const n1 = xs.length, n2 = ys.length, n = n1 + n2;
+  if (n1 < 2 || n2 < 2) return null;
+  const all = [...xs.map((v) => ({ v, g: 0 })), ...ys.map((v) => ({ v, g: 1 }))].sort((p, q) => p.v - q.v);
+  let r1 = 0, ties = 0;
+  for (let i = 0; i < n;) {
+    let j = i;
+    while (j + 1 < n && all[j + 1].v === all[i].v) j += 1;
+    const rank = (i + j + 2) / 2, t = j - i + 1;
+    ties += t ** 3 - t;
+    for (let k = i; k <= j; k += 1) if (all[k].g === 0) r1 += rank;
+    i = j + 1;
+  }
+  const u = r1 - (n1 * (n1 + 1)) / 2, mu = (n1 * n2) / 2;
+  const sigma = Math.sqrt(((n1 * n2) / 12) * ((n + 1) - ties / (n * (n - 1))));
+  if (!(sigma > 0)) return 1;
+  const z = (Math.abs(u - mu) - 0.5) / sigma;
+  return r3(Math.min(1, 2 * (1 - normalCdf(Math.max(0, z)))));
+}
+
+/** Pure: an arm's rows that count for its gate (an added arm's rows overlapping a live position are kept but left out). */
+const gateRows = (rows) => rows.filter((o) => !Number(o.overlaps_live));
+
+/**
+ * Pure: paper and ledger pooled per family, only where AL_PM_POOL_RULE holds: at least 10 acted rows in each arm and
+ * the two arms' acted delta R not different (two-sided Mann-Whitney p > 0.2). Live is never pooled.
+ */
+export function pooledGate(bySource = {}) {
+  const out = {};
+  for (const f of AL_PM_GATE_FAMILIES) {
+    const acted = (src) => gateRows(bySource[src] ?? []).filter((o) => o.family === f && o.reason === "acted" && !Number(o.owner_modified) && finite(Number(o.delta_r)));
+    const [pa, le] = AL_PM_POOL_RULE.sources.map(acted);
+    const p = mannWhitneyP(pa.map((o) => Number(o.delta_r)), le.map((o) => Number(o.delta_r)));
+    const enough = pa.length >= AL_PM_POOL_RULE.min_acted_each && le.length >= AL_PM_POOL_RULE.min_acted_each;
+    const eligible = enough && p != null && p > AL_PM_POOL_RULE.mann_whitney_p_gt;
+    out[f] = {
+      n_acted: { paper: pa.length, ledger: le.length }, mann_whitney_p: p, eligible,
+      reason: eligible ? null : !enough ? "fewer_than_10_acted" : "arms_differ",
+      gate: eligible ? shadowGate([...pa, ...le]).families[f] : null,
+    };
+  }
+  return { rule: AL_PM_POOL_RULE, families: out };
+}
+
+/**
+ * Pure: one source's block: the summary fields and the gate over its counted rows (an added arm's rows overlapping a live
+ * position are kept but left out, outcomes and skips alike), and how many of its trades overlap a live position.
+ */
+export function sourceBlock(outcomes = [], skips = []) {
+  const overlapping = new Set([...outcomes, ...skips].filter((o) => Number(o.overlaps_live)).map((o) => Number(o.ticket)));
+  const counted = gateRows(outcomes);
+  return { ...shadowSummary(counted, gateRows(skips)), gate: shadowGate(counted), overlaps_live: overlapping.size };
+}
+
 /** Pure: the per-bar context row from a run's context ({ veto_side, trend5m }): labels and signs only. */
 export function barCtxRow(context) {
   const veto = context?.veto_side === "BUY" || context?.veto_side === "SELL" ? context.veto_side : null;
@@ -88,8 +176,22 @@ const finite = (v) => typeof v === "number" && Number.isFinite(v);
 const r3 = (v) => (finite(v) ? Math.round(v * 1000) / 1000 : null);
 let schemaReady = null;
 export function resetAlPmShadowSchemaForTests() { schemaReady = null; }
+/** The widening's additive columns on al_pm_shadow (PR 2): the row's source (default live) and the overlap flag. */
+export const AL_PM_SOURCE_COLUMNS = Object.freeze([
+  ["source", "ALTER TABLE al_pm_shadow ADD COLUMN source TEXT NOT NULL DEFAULT 'live'"],
+  ["overlaps_live", "ALTER TABLE al_pm_shadow ADD COLUMN overlaps_live INTEGER NOT NULL DEFAULT 0"],
+]);
+async function ensureSourceColumns(db) {
+  for (const [col, sql] of AL_PM_SOURCE_COLUMNS) {
+    try { await db.prepare(sql).run(); } catch (e) {
+      // already there (a second isolate or deploy): the column reads; anything else is a real failure
+      await db.prepare(`SELECT ${col} FROM al_pm_shadow LIMIT 0`).all().catch(() => { throw e; });
+    }
+  }
+  await db.prepare("CREATE INDEX IF NOT EXISTS al_pm_shadow_source ON al_pm_shadow (source, kind, at_ms)").run();
+}
 export async function ensureAlPmShadowSchema(db) {
-  if (!schemaReady) schemaReady = (async () => { for (const sql of AL_PM_SHADOW_SCHEMA_SQL) await db.prepare(sql).run(); })().catch((e) => { schemaReady = null; throw e; });
+  if (!schemaReady) schemaReady = (async () => { for (const sql of AL_PM_SHADOW_SCHEMA_SQL) await db.prepare(sql).run(); await ensureSourceColumns(db); })().catch((e) => { schemaReady = null; throw e; });
   return schemaReady;
 }
 
@@ -340,7 +442,7 @@ async function runAlPmShadowCore(env, { now = Date.now(), context = null, read =
     } catch { /* the shadow's own run stands */ }
     const executor = await readExecutor(db);
     const open = (Array.isArray(executor?.positions) ? executor.positions : []).filter((p) => omegaOwned(p) && Number(p?.ticket) > 0 && (p.side === "BUY" || p.side === "SELL"));
-    const pending = ((await db.prepare("SELECT DISTINCT ticket FROM al_pm_shadow_ctx WHERE ticket NOT IN (SELECT ticket FROM al_pm_shadow WHERE kind IN ('outcome', 'skip') AND family IN ('combined', '*'))").all()).results ?? []).map((x) => Number(x.ticket));
+    const pending = ((await db.prepare("SELECT DISTINCT ticket FROM al_pm_shadow_ctx WHERE ticket NOT IN (SELECT ticket FROM al_pm_shadow WHERE source = 'live' AND kind IN ('outcome', 'skip') AND family IN ('combined', '*'))").all()).results ?? []).map((x) => Number(x.ticket));
     if (!open.length && !pending.length) return { status: "idle", mode };
     const barMs = Math.floor(now / M5) * M5;
     const veto = context?.veto_side === "BUY" || context?.veto_side === "SELL" ? context.veto_side : null;
@@ -530,31 +632,44 @@ export function shadowPositions({ closed = [], skips = [], open = [], decisions 
 export async function readAlPmShadowSummary(env, { now = Date.now() } = {}) {
   const mode = alIntegrationMode(env, "pm_shadow");
   // PR-ALI1b (additive): positions (R only, opaque keys), last_run, window_days and the gate per family.
-  const empty = () => ({ mode, ...shadowSummary([], []), window_days: AL_PM_SHADOW_RETENTION_DAYS, positions: [], last_run: null, gate: shadowGate([]) });
+  const empty = () => ({
+    mode, ...shadowSummary([], []), window_days: AL_PM_SHADOW_RETENTION_DAYS, positions: [], last_run: null, gate: shadowGate([]),
+    by_source: Object.fromEntries(AL_PM_SOURCES.map((src) => [src, sourceBlock([], [])])), pooled: pooledGate({}),
+  });
   if (mode === "off") return empty();
   const db = env?.DB;
   if (!db?.prepare) return empty();
   try {
     const since = now - AL_PM_SHADOW_RETENTION_DAYS * 86_400_000;
-    const outcomes = (await db.prepare("SELECT ticket, side, family, bars_held, actual_r, cf_r, delta_r, added_dd_r, owner_modified, reason, at_ms FROM al_pm_shadow WHERE kind = 'outcome' AND at_ms >= ?").bind(since).all()).results ?? [];
-    const skips = (await db.prepare("SELECT ticket, side, family, reason, owner_modified, at_ms FROM al_pm_shadow WHERE kind = 'skip' AND at_ms >= ?").bind(since).all()).results ?? [];
+    const allOutcomes = (await db.prepare("SELECT source, ticket, side, family, bars_held, actual_r, cf_r, delta_r, added_dd_r, owner_modified, overlaps_live, reason, at_ms FROM al_pm_shadow WHERE kind = 'outcome' AND at_ms >= ?").bind(since).all()).results ?? [];
+    const allSkips = (await db.prepare("SELECT source, ticket, side, family, reason, owner_modified, overlaps_live, at_ms FROM al_pm_shadow WHERE kind = 'skip' AND at_ms >= ?").bind(since).all()).results ?? [];
+    // the live arm's rows, as before the widening (the row's source column dropped, so the live fields stay byte for byte)
+    const liveOnly = (rows) => rows.filter((r) => (r.source ?? "live") === "live").map(({ source, overlaps_live, ...r }) => r);
+    const outcomes = liveOnly(allOutcomes), skips = liveOnly(allSkips);
+    const bySource = {};
+    for (const src of AL_PM_SOURCES) bySource[src] = { outcomes: allOutcomes.filter((r) => (r.source ?? "live") === src), skips: allSkips.filter((r) => (r.source ?? "live") === src) };
     const pending = (await db.prepare("SELECT COUNT(DISTINCT ticket) AS n FROM al_pm_shadow_ctx").first())?.n ?? 0;
     const open = (await db.prepare("SELECT ticket, MAX(side) AS side, MAX(owner_modified) AS owner_modified, COUNT(*) AS bars, MAX(bar_ms) AS last_bar_ms FROM al_pm_shadow_ctx GROUP BY ticket ORDER BY last_bar_ms DESC LIMIT ?").bind(AL_PM_POSITIONS_MAX).all()).results ?? [];
     const decisions = open.length
-      ? (await db.prepare(`SELECT ticket, family, action, would_stop_r, bar_ms FROM al_pm_shadow WHERE kind = 'decision' AND ticket IN (${open.map(() => "?").join(", ")})`).bind(...open.map((o) => o.ticket)).all()).results ?? []
+      ? (await db.prepare(`SELECT ticket, family, action, would_stop_r, bar_ms FROM al_pm_shadow WHERE source = 'live' AND kind = 'decision' AND ticket IN (${open.map(() => "?").join(", ")})`).bind(...open.map((o) => o.ticket)).all()).results ?? []
       : [];
-    const runRow = await db.prepare("SELECT reason, at_ms FROM al_pm_shadow WHERE kind = 'run' AND ticket = 0 AND family = '*'").first();
+    const runRow = await db.prepare("SELECT reason, at_ms FROM al_pm_shadow WHERE source = 'live' AND kind = 'run' AND ticket = 0 AND family = '*'").first();
     let lastRun = null;
     if (runRow) { try { lastRun = { ...JSON.parse(runRow.reason), at: new Date(Number(runRow.at_ms)).toISOString() }; } catch { lastRun = null; } }
     // Each position's key: the row id of its first al_pm_shadow row (its 'pos' row, else its first row), not the ticket.
     const tickets = [...new Set([...outcomes, ...skips, ...open].map((r) => Number(r.ticket)))].slice(0, 500);
     const seqs = {};
     if (tickets.length) {
-      const rows = (await db.prepare(`SELECT ticket, MIN(rowid) AS seq FROM al_pm_shadow WHERE ticket IN (${tickets.map(() => "?").join(", ")}) GROUP BY ticket`).bind(...tickets).all()).results ?? [];
+      const rows = (await db.prepare(`SELECT ticket, MIN(rowid) AS seq FROM al_pm_shadow WHERE source = 'live' AND ticket IN (${tickets.map(() => "?").join(", ")}) GROUP BY ticket`).bind(...tickets).all()).results ?? [];
       for (const r of rows) seqs[Number(r.ticket)] = Number(r.seq);
     }
     const positions = shadowPositions({ closed: outcomes, skips, open, decisions, seqs });
-    return { mode, ...shadowSummary(outcomes, skips), tracking: Number(pending), window_days: AL_PM_SHADOW_RETENTION_DAYS, positions, last_run: lastRun, gate: shadowGate(outcomes) };
+    return {
+      mode, ...shadowSummary(outcomes, skips), tracking: Number(pending), window_days: AL_PM_SHADOW_RETENTION_DAYS, positions, last_run: lastRun, gate: shadowGate(outcomes),
+      // PR 2 (additive): each source's block, judged on its own; paper and ledger pooled per family only under AL_PM_POOL_RULE
+      by_source: Object.fromEntries(AL_PM_SOURCES.map((src) => [src, sourceBlock(bySource[src].outcomes, bySource[src].skips)])),
+      pooled: pooledGate(Object.fromEntries(AL_PM_ADDED_SOURCES.map((src) => [src, bySource[src].outcomes]))),
+    };
   } catch {
     return empty();
   }
