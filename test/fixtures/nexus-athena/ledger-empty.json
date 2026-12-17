@@ -1,0 +1,17 @@
+{
+  "mode": "record",
+  "history_ok": true,
+  "variant": 1,
+  "open": [],
+  "closed": [],
+  "curve": [],
+  "totals": {
+    "trades": 0,
+    "win_rate": null,
+    "e": null,
+    "pf": null,
+    "net_r": 0,
+    "max_dd_r": 0,
+    "longest_losing_run": 0
+  }
+}

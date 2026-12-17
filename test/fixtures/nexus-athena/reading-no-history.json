@@ -1,0 +1,32 @@
+{
+  "mode": "record",
+  "history_ok": false,
+  "bar_close": "2026-12-17T08:00:00Z",
+  "mark": 0.15,
+  "readings": {
+    "d1": {
+      "lean": null,
+      "cloud": 0.3
+    },
+    "h4": {
+      "lean": 0.2,
+      "cloud": 0.25
+    },
+    "h1": {
+      "lean": 0.1,
+      "cloud": 0.1
+    },
+    "m15": {
+      "lean": 0.05,
+      "cloud": 0
+    }
+  },
+  "side": null,
+  "entry_ok": null,
+  "in_hours": true,
+  "hours": {
+    "from": "07:00",
+    "to": "20:00"
+  },
+  "decisions": []
+}

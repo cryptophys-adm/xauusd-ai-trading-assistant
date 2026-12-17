@@ -1,0 +1,44 @@
+{
+  "mode": "record",
+  "history_ok": true,
+  "weeks": [
+    {
+      "week": "2026-W48",
+      "athena_r": 1.2,
+      "omega_r": -0.8,
+      "baseline_r": 0.4
+    },
+    {
+      "week": "2026-W49",
+      "athena_r": -0.6,
+      "omega_r": 1.9,
+      "baseline_r": -1.1
+    },
+    {
+      "week": "2026-W50",
+      "athena_r": 2.1,
+      "omega_r": 0.5,
+      "baseline_r": 0.9
+    },
+    {
+      "week": "2026-W51",
+      "athena_r": 0.59,
+      "omega_r": null,
+      "baseline_r": 0.2
+    }
+  ],
+  "gate": {
+    "weeks": {
+      "have": 4,
+      "need": 8
+    },
+    "resolved": {
+      "have": 46,
+      "need": 100
+    },
+    "e": 0.071,
+    "e_lower": -0.012,
+    "pf": 1.42,
+    "max_dd_r": 3.1
+  }
+}

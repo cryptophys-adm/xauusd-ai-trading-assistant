@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { motion } from "framer-motion";
-import { Activity, BellRing, BookA, BookOpenCheck, Bot, ListOrdered, Send, ToggleLeft, Workflow, Brain, CalendarDays, CandlestickChart, Scale, ChevronDown, ChevronRight, Newspaper, Droplets, ExternalLink, FlaskConical, GitCompareArrows, GraduationCap, Home, Layers, LineChart, Menu, Network, Puzzle, RadioTower, Shapes, Sunrise, Swords, ToggleRight, Triangle, Trophy, Users, Waypoints, X, Zap, Cpu, Timer } from "lucide-react";
+import { Activity, BellRing, BookA, BookOpenCheck, Bot, ListOrdered, Send, ToggleLeft, Workflow, Brain, CalendarDays, CandlestickChart, Scale, ChevronDown, ChevronRight, Newspaper, Droplets, ExternalLink, FlaskConical, GitCompareArrows, GraduationCap, Home, Layers, LineChart, Menu, Network, Puzzle, RadioTower, Shapes, Sunrise, Swords, ToggleRight, Triangle, Trophy, Users, Waypoints, X, Zap, Cpu, Timer, Radar, NotebookPen, GitCompare } from "lucide-react";
 import { StatusRow, StatusStrip } from "./HeaderStatus";
 import { AccountMenu } from "./AccountMenu";
 import { TvQuote } from "./TvQuote";
@@ -41,6 +41,14 @@ export const NAV_GROUPS: { title: string; defaultOpen?: boolean; ownerOnly?: boo
   { title: "Execution", defaultOpen: true, ownerOnly: true, items: [
     { label: "Omega", href: "/#/omega", key: "omega", icon: Zap },
     { label: "Risk Gates", href: "/#/gating", key: "gating", icon: Network }
+  ] },
+  // owner 2026-12-17: menu Athena setelah Execution, owner only, 3 halaman. Athena is the cloud record of Nexus Local
+  // (RFC #1064, NL-1 and NL-2): the four-trend reading, its paper ledger in R and its weeks beside Omega. Record only:
+  // no order is sent and no decision reads it. Shown only to the confirmed owner, like Execution.
+  { title: "Athena", defaultOpen: true, ownerOnly: true, items: [
+    { label: "Live Reading", href: "/#/athena", key: "athena", icon: Radar },
+    { label: "Paper Ledger", href: "/#/athena-ledger", key: "athena-ledger", icon: NotebookPen },
+    { label: "vs Omega", href: "/#/athena-compare", key: "athena-compare", icon: GitCompare }
   ] },
   // Track C (owner 2026-11-22), issue 710, issue 780 PR-SMC3, ZN1 (owner 2026-11-25): the chart readings, each on its own page.
   { title: "Technical", items: [
@@ -192,7 +200,8 @@ export default function AppShell({ current, children }: { current: string; child
   };
 
   const sideNav = (mobile: boolean) => <SideNav current={current} mobile={mobile} choices={choices} onToggle={toggle} navigate={navigate} role={role} />;
-  const flatNav = NAV_GROUPS.flatMap((g) => g.items.filter((i) => !i.soon).map((i) => ({ label: i.label, href: i.href, key: i.key, group: g.title })));
+  // The copilot's page list: an owner-only group (Execution, Athena) only for the confirmed owner.
+  const flatNav = NAV_GROUPS.filter((g) => !g.ownerOnly || owner).flatMap((g) => g.items.filter((i) => !i.soon).map((i) => ({ label: i.label, href: i.href, key: i.key, group: g.title })));
 
   return (
     <div className="min-h-screen text-slate-100" style={{ ["--hdr" as string]: `${hdr}px` }}>

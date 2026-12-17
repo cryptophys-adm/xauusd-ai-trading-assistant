@@ -1,0 +1,113 @@
+{
+  "mode": "record",
+  "history_ok": true,
+  "variant": 5,
+  "open": [
+    {
+      "id": "p7",
+      "side": "long",
+      "opened_at": "2026-12-17T08:00:00Z",
+      "r_now": 0.18,
+      "lock": 1
+    },
+    {
+      "id": "q4",
+      "side": "long",
+      "opened_at": "2026-12-17T08:15:00Z",
+      "r_now": -0.12,
+      "lock": 0
+    }
+  ],
+  "closed": [
+    {
+      "id": "p1",
+      "side": "long",
+      "opened_at": "2026-12-15T09:15:00Z",
+      "closed_at": "2026-12-15T11:30:00Z",
+      "r": 0.02,
+      "lock": 1,
+      "exit": "lock1"
+    },
+    {
+      "id": "p2",
+      "side": "long",
+      "opened_at": "2026-12-15T13:00:00Z",
+      "closed_at": "2026-12-15T16:45:00Z",
+      "r": 0.13,
+      "lock": 2,
+      "exit": "lock2"
+    },
+    {
+      "id": "p3",
+      "side": "short",
+      "opened_at": "2026-12-16T08:30:00Z",
+      "closed_at": "2026-12-16T09:45:00Z",
+      "r": -1.004,
+      "lock": 0,
+      "exit": "stop"
+    },
+    {
+      "id": "p4",
+      "side": "long",
+      "opened_at": "2026-12-16T10:00:00Z",
+      "closed_at": "2026-12-16T15:15:00Z",
+      "r": 0.996,
+      "lock": 3,
+      "exit": "target"
+    },
+    {
+      "id": "p5",
+      "side": "long",
+      "opened_at": "2026-12-16T15:30:00Z",
+      "closed_at": "2026-12-16T18:00:00Z",
+      "r": 0.42,
+      "lock": 3,
+      "exit": "lock3"
+    },
+    {
+      "id": "p6",
+      "side": "short",
+      "opened_at": "2026-12-16T19:00:00Z",
+      "closed_at": "2026-12-17T07:00:00Z",
+      "r": 0.02,
+      "lock": 1,
+      "exit": "opposite"
+    },
+    {
+      "id": "q1",
+      "side": "long",
+      "opened_at": "2026-12-15T09:30:00Z",
+      "closed_at": "2026-12-15T12:00:00Z",
+      "r": 0.02,
+      "lock": 1,
+      "exit": "lock1"
+    },
+    {
+      "id": "q2",
+      "side": "long",
+      "opened_at": "2026-12-16T10:15:00Z",
+      "closed_at": "2026-12-16T15:30:00Z",
+      "r": 0.996,
+      "lock": 3,
+      "exit": "target"
+    },
+    {
+      "id": "q3",
+      "side": "long",
+      "opened_at": "2026-12-16T10:30:00Z",
+      "closed_at": "2026-12-16T12:00:00Z",
+      "r": -1.004,
+      "lock": 0,
+      "exit": "stop"
+    }
+  ],
+  "totals": {
+    "trades": 9,
+    "win_rate": 0.778,
+    "e": 0.065,
+    "pf": 1.29,
+    "net_r": 0.585,
+    "max_dd_r": 2.008,
+    "longest_losing_run": 1
+  }
+}

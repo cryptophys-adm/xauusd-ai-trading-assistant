@@ -1,0 +1,183 @@
+// Athena (owner 2026-12-17: "menu Athena setelah Execution, owner only, 3 halaman"; RFC #1064 NL-1 and NL-2): a top-level
+// menu group directly after Execution, owner only and open by default, with three pages (Live Reading, Paper Ledger,
+// vs Omega) over the three Athena reads only. Record only, R only: no price, level or account figure, no switch, no POST.
+// This file pins the menu, the owner gate, the reads, the empty states (off, no history, nothing yet) and the words.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+
+const UI = fileURLToPath(new URL("../workers/xauusd-nexus-dashboard/ui/", import.meta.url));
+const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const src = (p) => read(`workers/xauusd-nexus-dashboard/ui/src/${p}`);
+const FIX = "test/fixtures/nexus-athena";
+const fx = (n) => JSON.parse(read(`${FIX}/${n}.json`));
+
+const NO_UI_DEPS = ["esbuild", "react", "react-dom"].some((p) => !existsSync(`${UI}node_modules/${p}/package.json`))
+  && "the Nexus UI packages are not installed (npm ci in workers/xauusd-nexus-dashboard/ui)";
+let bundled = null;
+async function ui() {
+  if (bundled) return bundled;
+  const req = createRequire(`${UI}package.json`);
+  const { build } = req("esbuild");
+  const out = await build({
+    absWorkingDir: UI, bundle: true, platform: "node", format: "cjs", target: ["node20"], jsx: "automatic", write: false, logLevel: "silent",
+    stdin: {
+      contents: 'export * as lib from "./src/lib/athena"; export { TERMS } from "./src/lib/wikiContent"; export * from "./src/pages/Athena"; export { OwnerOnly } from "./src/components/OwnerOnly";'
+        + ' export { NAV_GROUPS, NAV, SideNav } from "./src/components/AppShell"; export { OWNER_PAGES, ownerGroupOf } from "./src/App"; export { groupOpen } from "./src/lib/navCollapse";'
+        + ' export { createElement } from "react"; export { renderToStaticMarkup } from "react-dom/server";',
+      resolveDir: UI, loader: "tsx"
+    },
+    alias: { "lightweight-charts": "./scripts/lw-stub.mjs" }, loader: { ".css": "empty", ".json": "json" }, define: { "process.env.NODE_ENV": '"production"' }
+  });
+  const mod = { exports: {} };
+  new Function("module", "exports", "require", out.outputFiles[0].text)(mod, mod.exports, req);
+  bundled = mod.exports;
+  return bundled;
+}
+const html = (u, View, props) => u.renderToStaticMarkup(u.createElement(View, props));
+
+const PAGES = [["Live Reading", "/#/athena", "athena"], ["Paper Ledger", "/#/athena-ledger", "athena-ledger"], ["vs Omega", "/#/athena-compare", "athena-compare"]];
+
+test("ATH1 the menu: Athena directly after Execution, owner only, open by default, three pages with new keys and hrefs", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  assert.deepEqual(u.NAV_GROUPS.map((g) => g.title).slice(0, 4), ["Command", "Execution", "Athena", "Technical"]);
+  const g = u.NAV_GROUPS.find((x) => x.title === "Athena");
+  assert.equal(g.ownerOnly, true);
+  assert.equal(g.defaultOpen, true);
+  assert.deepEqual(g.items.map((i) => [i.label, i.href, i.key]), PAGES);
+  assert.deepEqual(u.NAV_GROUPS.filter((x) => x.ownerOnly).map((x) => x.title), ["Execution", "Athena"]);
+  assert.ok(u.groupOpen(g, "", {}), "open by default");
+  // Every other key and href is as before: the three keys are new and not used by any other item.
+  const others = u.NAV_GROUPS.filter((x) => x.title !== "Athena").flatMap((x) => x.items);
+  for (const [, href, key] of PAGES) assert.ok(!others.some((i) => i.key === key || i.href === href), key);
+  assert.match(src("components/AppShell.tsx"), /\/\/ owner 2026-12-17: menu Athena setelah Execution, owner only, 3 halaman\./);
+});
+
+test("ATH2 owner only: the guard covers the three pages before any renders; a viewer's sidebar and copilot list have no Athena", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  assert.deepEqual(u.OWNER_PAGES, { omega: "Omega", gating: "Risk Gates", athena: "Live Reading", "athena-ledger": "Paper Ledger", "athena-compare": "vs Omega" });
+  assert.deepEqual(PAGES.map(([, , k]) => u.ownerGroupOf(k)), ["Athena", "Athena", "Athena"]);
+  assert.equal(u.ownerGroupOf("gating"), "Execution");
+  const app = src("App.tsx");
+  const guard = app.indexOf("if (current in OWNER_PAGES && !ownerView(role)) return");
+  assert.ok(guard > 0 && guard < app.indexOf("const Page = PAGES[current] ?? WarRoom;"));
+  assert.match(app, /athena: AthenaReading, "athena-ledger": AthenaLedger, "athena-compare": AthenaCompare/);
+  const noop = () => {};
+  for (const role of ["viewer", "checking"]) {
+    const v = html(u, u.SideNav, { current: "", mobile: false, choices: {}, onToggle: noop, navigate: noop, role });
+    assert.ok(!v.includes("Athena") && !v.includes("#/athena") && !v.includes("Live Reading"), role);
+  }
+  const o = html(u, u.SideNav, { current: "", mobile: false, choices: {}, onToggle: noop, navigate: noop, role: "owner" });
+  for (const [label, href] of PAGES) assert.ok(o.includes(`href="${href}"`) && o.includes(label), label);
+  assert.ok(o.indexOf("nav-d-execution") < o.indexOf("nav-d-athena") && o.indexOf("nav-d-athena") < o.indexOf("nav-d-technical"));
+  const denied = html(u, u.OwnerOnly, { role: "viewer", page: "Paper Ledger", group: "Athena" });
+  assert.ok(denied.includes("Athena › Paper Ledger") && denied.includes("Paper Ledger is for the owner"));
+  assert.ok(html(u, u.OwnerOnly, { role: "viewer", page: "Omega" }).includes("Execution › Omega"), "the default trail is unchanged");
+  assert.match(src("components/AppShell.tsx"), /const flatNav = NAV_GROUPS\.filter\(\(g\) => !g\.ownerOnly \|\| owner\)\.flatMap\(/);
+});
+
+test("ATH3 reads: the three Athena endpoints only, GET through intelGet; no other fetch, no POST, no switch", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  assert.deepEqual(Object.values(u.lib.ATHENA_READS).map((r) => r.path), ["/api/athena/reading", "/api/athena/ledger?variant=1", "/api/athena/ledger?variant=5", "/api/athena/compare?weeks=8"]);
+  const page = src("pages/Athena.tsx"), lib = src("lib/athena.ts");
+  for (const s of [page, lib]) {
+    assert.doesNotMatch(s, /\bfetch\(|postSwitch|method:\s*"POST"|SwitchCard|\bget\(|getDated\(/);
+  }
+  assert.deepEqual([...page.matchAll(/intelGet\(ATHENA_READS, ([^)]+)\)/g)].map((m) => m[1]), ['"reading"', "key", '"compare"']);
+  assert.equal(u.lib.variantRead(1), "ledger1");
+  assert.equal(u.lib.variantRead(5), "ledger5");
+});
+
+test("ATH4 empty states: off, no history and nothing yet are clear, on every page", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  assert.equal(u.lib.ATHENA_OFF_TEXT, "Recording starts when ATHENA_MODE is record.");
+  assert.deepEqual([null, "x", {}, { mode: "off" }, { mode: "record", history_ok: false }, { mode: "record", history_ok: true }].map(u.lib.athenaState), ["unread", "unread", "ready", "off", "no_history", "ready"]);
+  for (const [View, f] of [[u.ReadingView, "reading-off"], [u.LedgerView, "ledger-off"], [u.CompareView, "compare-off"]]) {
+    const h = html(u, View, { d: fx(f) });
+    assert.ok(h.includes("Recording starts when ATHENA_MODE is record.") && h.includes('data-athena-state="off"'), f);
+    assert.ok(!h.includes("data-athena-tf") && !h.includes("data-athena-totals") && !h.includes("data-athena-gate"), f);
+  }
+  const short = html(u, u.ReadingView, { d: fx("reading-no-history") });
+  assert.ok(short.includes("Not enough history yet") && short.includes('data-athena-history="short"') && short.includes('data-athena-entry="unknown"'));
+  assert.ok(html(u, u.LedgerView, { d: fx("ledger-empty") }).includes("No paper position yet"));
+  const ce = html(u, u.CompareView, { d: fx("compare-empty") });
+  assert.ok(ce.includes("No week recorded yet") && ce.includes('data-met="unknown"'));
+});
+
+test("ATH5 Live Reading: four bars D1 to 15m with the 0.15 mark and the cloud value, the quorum side, the rule, the hours, the decisions", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const rows = u.lib.trendRows(fx("reading"));
+  assert.deepEqual(rows.map((r) => [r.label, r.lean, r.cloud, r.passes]), [["D1", 0.42, 0.38, true], ["4H", 0.31, 0.35, true], ["1H", 0.22, 0.18, true], ["15m", 0.17, 0.21, true]]);
+  assert.deepEqual(u.lib.trendRows(fx("reading-not-holding")).map((r) => r.passes), [false, false, false, false], "a short side needs −0.15 or less");
+  assert.equal(u.lib.markOf({}), 0.15);
+  assert.equal(u.lib.trendRows({ readings: { d1: { lean: 3 } }, side: "long" })[0].lean, 1, "clamped to −1..+1");
+  assert.deepEqual(u.lib.hoursOf({}), { from: "07:00", to: "20:00", gmt7: "14:00–03:00", open: null });
+  const h = html(u, u.ReadingView, { d: fx("reading") });
+  for (const s of ["Record only: no order is sent and no decision reads Athena.", "mark ±0.15", "cloud +0.38", 'data-athena-entry="holds"', "▲ Buy", "07:00–20:00 UTC · 14:00–03:00 GMT+7", 'data-athena-decisions="4"']) assert.ok(h.includes(s), s);
+  assert.equal((h.match(/stroke-dasharray="2 2"/g) ?? []).length, 8, "the mark on both sides of each of the four bars");
+  const d = u.lib.decisionRows(fx("reading"));
+  assert.equal(d[0].at, "17 Dec 08:00 UTC · 15:00 GMT+7", "newest first, UTC · GMT+7");
+});
+
+test("ATH6 Paper Ledger: the 1 / up-to-5 toggle (1 by default), positions in R with lock and exit, the R curve and the seven totals", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const h1 = html(u, u.LedgerView, { d: fx("ledger-1") });
+  assert.ok(h1.includes('data-athena-variant="1"') && h1.includes("1 position · of record"));
+  assert.ok(html(u, u.LedgerView, { d: fx("ledger-1") }).includes('aria-selected="true"'));
+  assert.match(src("pages/Athena.tsx"), /useState<Variant>\(1\)/, "1 position is the default");
+  assert.deepEqual(u.lib.totalTiles(fx("ledger-1")).map((t) => [t.label, t.value]), [["Trades", "6"], ["Win", "83%"], ["E per trade", "+0.098R"], ["PF", "1.58"], ["Net", "+0.6R"], ["Max DD", "1.0R"], ["Longest losing run", "1"]]);
+  assert.deepEqual(u.lib.closedRows(fx("ledger-1")).map((r) => [u.lib.rText(r.r), u.lib.lockWord(r.lock), u.lib.exitWord(r.exit)]).slice(0, 3), [["+0.02R", "Lock 1", "Opposite plan"], ["+0.42R", "Lock 3", "Lock 3"], ["+1.00R", "Lock 3", "Target"]]);
+  assert.equal(u.lib.curveOf(fx("ledger-1")).length, 6);
+  assert.equal(u.lib.curveOf(fx("ledger-5")).length, 9, "no curve in the body: the closed trades' running sum");
+  assert.deepEqual(["lock1", 2, "3", 0, null, "x"].map(u.lib.lockWord), ["Lock 1", "Lock 2", "Lock 3", "No lock", "No lock", "No lock"]);
+  assert.equal(u.lib.rText(-1.004), "−1.00R");
+  assert.equal(u.lib.rText(0.001), "0.00R");
+});
+
+test("ATH7 vs Omega: weekly R beside Omega's realised R and the 1H-only baseline; the stage-1 gate card", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const w = u.lib.weekRows(fx("compare"));
+  assert.deepEqual(w.map((x) => x.week), ["2026-W48", "2026-W49", "2026-W50", "2026-W51"]);
+  const t = u.lib.weekTotals(w);
+  assert.deepEqual([t.athena, t.omega, t.baseline].map((x) => Number(x.toFixed(2))), [3.29, 1.6, 0.4]);
+  assert.deepEqual(u.lib.gateRows(fx("compare")).map((r) => [r.key, r.value, r.need, r.met]), [
+    ["weeks", "4", "of 8", false], ["resolved", "46", "of 100", false], ["e", "+0.071R (low −0.012R)", "lower bound > 0", false], ["pf", "1.42", "≥ 1.3", true], ["max_dd", "3.1R", "≤ 8R", true]
+  ]);
+  assert.deepEqual(u.lib.gateRows({}).map((r) => r.met), [null, null, null, null, null]);
+  const h = html(u, u.CompareView, { d: fx("compare") });
+  for (const s of ["Omega realised", "1H-only baseline", "Stage 1 gate", 'data-athena-weeks="4"', "+3.3R"]) assert.ok(h.includes(s), s);
+});
+
+test("ATH8 R only: no price, level or account figure in the fixtures, the words or the markup, even when a body carries one", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  for (const f of readdirSync(new URL(`../${FIX}/`, import.meta.url))) {
+    assert.doesNotMatch(read(`${FIX}/${f}`), /price|level|balance|equity|lots?\b|account|login|broker/i, f);
+  }
+  // A body that also carries prices and account fields (a future field, a mistake): none of it reaches the page.
+  const leak = { ...fx("ledger-1"), balance: 98765.43, open: [{ ...fx("ledger-1").open[0], entry_price: 4321.55, stop_price: 4311.2, lots: 0.37 }] };
+  const hl = html(u, u.LedgerView, { d: leak });
+  for (const s of ["98765", "4321", "4311", "0.37"]) assert.ok(!hl.includes(s), s);
+  const rl = html(u, u.ReadingView, { d: { ...fx("reading"), close: 4321.55, level: 4300.1 } });
+  for (const s of ["4321", "4300"]) assert.ok(!rl.includes(s), s);
+  for (const s of [src("pages/Athena.tsx"), src("lib/athena.ts")]) {
+    assert.doesNotMatch(s, /\bprice\(|priceRange\(|entry_price|stop_price|balance|equity/);
+  }
+  for (const v of [html(u, u.ReadingView, { d: fx("reading") }), html(u, u.LedgerView, { d: fx("ledger-5") }), html(u, u.CompareView, { d: fx("compare") })]) {
+    assert.ok(v.includes("Record only: no order is sent and no decision reads Athena."));
+    assert.doesNotMatch(v, /NaN|undefined|\[object Object\]/);
+  }
+});
+
+test("ATH9 the Glossary explains Athena: what it is, the four-trend rule, the lock ladder and the record stage", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const t = (k) => u.TERMS.find((x) => x.term === k)?.text ?? "";
+  assert.match(t("Athena"), /Record only: no order is sent and no decision reads it/);
+  assert.equal(u.TERMS.find((x) => x.term === "Athena").code, "ATHENA_MODE");
+  assert.match(t("Four-trend rule"), /D1, 4H, 1H and 15m/);
+  assert.match(t("Four-trend rule"), /at least 0\.15/);
+  assert.match(t("Lock ladder"), /\+0\.13R the stop moves to \+0\.02R, at \+0\.33R to \+0\.13R, at \+0\.67R to \+0\.42R/);
+  assert.match(t("Record stage"), /8 trading weeks and 100 resolved paper trades/);
+  assert.equal(u.lib.LOCK_HINT.includes("+0.67R to +0.42R"), true, "the page's ⓘ and the Glossary say the same ladder");
+});

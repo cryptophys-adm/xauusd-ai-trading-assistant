@@ -1,0 +1,19 @@
+{
+  "mode": "record",
+  "history_ok": true,
+  "weeks": [],
+  "gate": {
+    "weeks": {
+      "have": 0,
+      "need": 8
+    },
+    "resolved": {
+      "have": 0,
+      "need": 100
+    },
+    "e": null,
+    "e_lower": null,
+    "pf": null,
+    "max_dd_r": null
+  }
+}

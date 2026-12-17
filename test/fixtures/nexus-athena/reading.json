@@ -1,0 +1,62 @@
+{
+  "mode": "record",
+  "history_ok": true,
+  "bar_close": "2026-12-17T08:00:00Z",
+  "mark": 0.15,
+  "readings": {
+    "d1": {
+      "lean": 0.42,
+      "cloud": 0.38
+    },
+    "h4": {
+      "lean": 0.31,
+      "cloud": 0.35
+    },
+    "h1": {
+      "lean": 0.22,
+      "cloud": 0.18
+    },
+    "m15": {
+      "lean": 0.17,
+      "cloud": 0.21
+    }
+  },
+  "side": "long",
+  "entry_ok": true,
+  "in_hours": true,
+  "hours": {
+    "from": "07:00",
+    "to": "20:00"
+  },
+  "decisions": [
+    {
+      "at": "2026-12-17T08:00:00Z",
+      "side": "long",
+      "entry_ok": true,
+      "in_hours": true,
+      "opened": true
+    },
+    {
+      "at": "2026-12-17T07:45:00Z",
+      "side": "long",
+      "entry_ok": false,
+      "in_hours": true,
+      "opened": false,
+      "note": "15m at +0.11"
+    },
+    {
+      "at": "2026-12-17T07:30:00Z",
+      "side": "long",
+      "entry_ok": false,
+      "in_hours": true,
+      "opened": false
+    },
+    {
+      "at": "2026-12-17T06:45:00Z",
+      "side": "short",
+      "entry_ok": false,
+      "in_hours": false,
+      "opened": false
+    }
+  ]
+}
