@@ -12,8 +12,10 @@
 //     Arms: 1 and 5 positions at 1.5 times the backtest spread, the same at 1x, and the 1H-trend baseline.
 // D1 tables athena_decisions and athena_positions are price-free (R, sides, times, reasons). The open positions' levels
 // are the simulator's own state and stay in KV (ATHENA_STATE_KEY).
-import { athenaDecision, athenaInputsAt, ATHENA_RULES } from "./athena-engine.mjs";
+import { athenaDecision, athenaInputsAt, quorumOf, ATHENA_RULES } from "./athena-engine.mjs";
+import { goldPausedMsBetween } from "./market-hours.mjs";
 import { ATHENA_ARMS, ATHENA_BASE_SPREAD, athenaPaperState, athenaPaperStep, athenaSignalOf, baselineSignalOf, openR } from "./athena-paper.mjs";
+import { trend5mReading, causalAtr14 } from "./athena-manage.mjs";
 
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 const r4 = (v) => (isNum(v) ? Math.round(v * 10000) / 10000 : null);
@@ -96,6 +98,49 @@ export function athenaFillBars(m1 = [], m5 = [], { afterMs = 0, nowMs = Infinity
   return [...ones, ...fives].sort((a, b) => a.close_ms - b.close_ms || a.open_ms - b.open_ms).slice(0, max);
 }
 
+/**
+ * Holes in the bars (the owner on #1064, 2026-12-17, item 3; the live version reloads its bars when a batch does not join
+ * them, private PR #36). The bars a decision reads: the last 30 15m bars (the 15m reading's window), all 520 1H bars (the
+ * daily bars, the zones, the readings) and all 140 4H bars. A gap between two of them that holds trading time (not only the
+ * weekend or the daily break, src/market-hours.mjs) is a candidate; it is a hole when the feed's 1m bars have minutes
+ * inside it (the 15m and 1H series are built from those minutes, which fall back to the broker's own), and a market-wide
+ * stop (a holiday's early close, which the live version's broker bars share) when they have none. A decision whose
+ * bars hold a hole is recorded as incomplete (`bar_gap`): no reading, no paper entry, as `not_enough_history`. A missing
+ * 1H bar matters most: dailyBars reads any gap of more than 1.5 hours as a daily break, so it makes a false day.
+ */
+export const ATHENA_GAP_READ = Object.freeze({ m15: 30, h1: Infinity, h4: Infinity });
+
+/** Pure: the gaps that hold trading time in the bars a decision reads ({ tf, from_ms, to_ms, trading_ms }). */
+export function athenaBufferGaps(inputs, { read = ATHENA_GAP_READ } = {}) {
+  const out = [];
+  for (const tf of ["m15", "h1", "h4"]) {
+    const bars = inputs?.[tf] ?? [];
+    const list = Number.isFinite(read[tf]) ? bars.slice(-read[tf]) : bars;
+    for (let i = 1; i < list.length; i++) {
+      const from = list[i - 1].close_ms, to = list[i].open_ms;
+      if (!(to > from)) continue;
+      const trading = to - from - goldPausedMsBetween(from, to);
+      if (trading > 0) out.push({ tf, from_ms: from, to_ms: to, trading_ms: trading });
+    }
+  }
+  return out;
+}
+
+/** Pure: the incomplete decision of a bar whose buffers hold a hole (the shape of `not_enough_history`). */
+export function athenaGapDecision(inputs, gaps, rules = ATHENA_RULES) {
+  const last = inputs.m15.at(-1);
+  const hour = new Date(last.close_ms).getUTCHours();
+  return {
+    key: `ATHENA:XAUUSD:15:${last.open_ms}`, at_ms: last.close_ms, price: last.close, stance: "WAIT", trade: null,
+    in_hours: hour >= rules.burst_from_hour && hour < rules.burst_to_hour, side: null, entry_rule_holds: false,
+    reason: "bar_gap", history: { m15: inputs.m15.length, h1: inputs.h1.length, h4: inputs.h4.length, d1: null }, history_ok: false,
+    cards: [], quorum: quorumOf([]), atr_h1: null, zones: null, gaps: gaps.map((g) => ({ tf: g.tf, trading_min: Math.round(g.trading_ms / 60_000) })),
+  };
+}
+
+/** Pure: a gap's key, to match the holes found against a decision's gaps. */
+const gapKey = (g) => `${g.tf}:${g.from_ms}:${g.to_ms}`;
+
 /** Pure: the D1 row of a decision (price-free). */
 export function athenaDecisionRow(d, atMs) {
   const lean = (k) => d.cards?.find((c) => c.key === k)?.lean ?? null;
@@ -142,21 +187,85 @@ async function cloudLeans(db, closes) {
   return out;
 }
 
+/**
+ * The holes in the series held: the gaps that hold trading time (every bar of the 15m, 1H and 4H series) with minutes of the
+ * feed's 1m bars inside them (ledger_bars_1m, kept 120 days, and the live KV 1m series). At most ATHENA_MAX_GAPS gaps are
+ * looked up, newest first (a hole older than the buffers no longer matters).
+ */
+export const ATHENA_MAX_GAPS = 40;
+async function athenaHoles(env, series) {
+  const all = athenaBufferGaps(series, { read: { m15: Infinity, h1: Infinity, h4: Infinity } }).sort((a, b) => b.to_ms - a.to_ms).slice(0, ATHENA_MAX_GAPS);
+  if (!all.length) return [];
+  const live = athenaBarsOf(await kvJson(env.SIGNAL_CACHE, SERIES("1m")), M1, Infinity);
+  let counts = [];
+  try {
+    const sql = all.map(() => "SELECT COUNT(*) AS n FROM ledger_bars_1m WHERE minute_ms >= ? AND minute_ms < ?").join(" UNION ALL ");
+    counts = ((await env.DB.prepare(sql).bind(...all.flatMap((g) => [g.from_ms, g.to_ms])).all()).results ?? []).map((r) => Number(r.n) || 0);
+  } catch { counts = all.map(() => 0); }
+  return all.filter((g, i) => (counts[i] ?? 0) > 0 || live.some((b) => b.open_ms >= g.from_ms && b.open_ms < g.to_ms));
+}
+
+/** The cloud's Algo Labs veto per 5m bar (al_pm_bar_ctx, record-only context), for the momentum arms; none on failure. */
+async function algoLabsVetoes(env, fromMs, toMs) {
+  try {
+    const rows = (await env.DB.prepare("SELECT bar_ms, veto_side FROM al_pm_bar_ctx WHERE bar_ms >= ? AND bar_ms <= ? ORDER BY bar_ms").bind(fromMs, toMs).all()).results ?? [];
+    return rows.map((r) => [Number(r.bar_ms), r.veto_side === "BUY" || r.veto_side === "SELL" ? r.veto_side : null]);
+  } catch { return []; }
+}
+
 /** A flat state for every arm. */
 export function athenaRecordState(cursorMs, nowMs) {
   const arms = {};
-  for (const a of ATHENA_ARMS) arms[a.arm] = athenaPaperState({ maxPositions: a.max_positions, spread: ATHENA_BASE_SPREAD * a.cost_multiple });
+  for (const a of ATHENA_ARMS) arms[a.arm] = armState(a);
   return { v: 1, started_ms: nowMs, cursor_ms: cursorMs, last_decision_ms: cursorMs, arms };
+}
+const armState = (a) => athenaPaperState({ maxPositions: a.max_positions, spread: ATHENA_BASE_SPREAD * a.cost_multiple, manage: a.manage ?? null });
+
+/** The index of the last bar closed by `ms` (binary search), or -1. */
+function lastClosedIdx(bars, ms) {
+  let lo = 0, hi = bars.length - 1, out = -1;
+  while (lo <= hi) { const mid = (lo + hi) >> 1; if (bars[mid].close_ms <= ms) { out = mid; lo = mid + 1; } else hi = mid - 1; }
+  return out;
+}
+
+/**
+ * Pure: the 5m context of the experimental arms (src/athena-manage.mjs) from closed 5m bars and the Algo Labs veto per
+ * 5m bar ([[bar_close_ms, "BUY" | "SELL" | null], ...], oldest first): at `clockMs`, the 5m trend reading of the latest
+ * closed 5m bar (memoized per bar), the 5m ATR there (the trade's atr_5m at the entry), the 5m bars since the entry and
+ * the veto of the latest bar.
+ */
+export function athenaManageContext(m5 = [], vetoes = []) {
+  const memo = new Map();
+  return (clockMs, pos) => {
+    const j = lastClosedIdx(m5, clockMs);
+    if (j < 0) return { trend5m: null, atr5: null, m5Since: [], vetoSide: null };
+    const key = m5[j].close_ms;
+    if (!memo.has(key)) memo.set(key, { trend: trend5mReading(m5.slice(Math.max(0, j - 299), j + 1), clockMs), atr: causalAtr14(m5.slice(Math.max(0, j - 15), j + 1)) });
+    const { trend, atr } = memo.get(key);
+    let from = j + 1;
+    if (pos && Number.isFinite(pos.fill_ms)) { let lo = 0, hi = j; from = j + 1; while (lo <= hi) { const mid = (lo + hi) >> 1; if (m5[mid].close_ms >= pos.fill_ms) { from = mid; hi = mid - 1; } else lo = mid + 1; } }
+    let v = -1, lo = 0, hi = vetoes.length - 1;
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (vetoes[mid][0] <= clockMs) { v = mid; lo = mid + 1; } else hi = mid - 1; }
+    return { trend5m: trend, atr5: Number.isFinite(atr) ? Math.round(atr * 100) / 100 : null, m5Since: m5.slice(from, j + 1), vetoSide: v >= 0 ? vetoes[v][1] ?? null : null };
+  };
 }
 
 /**
  * Pure core of a run: steps every arm over `fills` with decisions from `series`, and lists the decisions of the in-hours
  * 15m closes after state.last_decision_ms. Returns { state, decisions, events } (events carry their arm).
  */
-export function athenaRecordCore(state, { series, fills, nowMs, rules = ATHENA_RULES }) {
+export function athenaRecordCore(state, { series, fills, nowMs, rules = ATHENA_RULES, holes = [], m5 = [], vetoes = [] }) {
+  // an arm the state does not hold yet (an arm added after the state was saved) starts flat
+  for (const a of ATHENA_ARMS) state.arms[a.arm] ??= armState(a);
+  const manageCtx = athenaManageContext(m5, vetoes);
   const memo = new Map();
+  const holeKeys = new Set(holes.map(gapKey));
   const at = (close) => {
-    if (!memo.has(close)) memo.set(close, athenaDecision({ ...athenaInputsAt(series, close, rules), rules }));
+    if (!memo.has(close)) {
+      const inputs = athenaInputsAt(series, close, rules);
+      const gaps = holeKeys.size && inputs.m15.length ? athenaBufferGaps(inputs).filter((g) => holeKeys.has(gapKey(g))) : [];
+      memo.set(close, gaps.length ? athenaGapDecision(inputs, gaps, rules) : athenaDecision({ ...inputs, rules }));
+    }
     return memo.get(close);
   };
   const lastClose = (clock) => { let j = series.m15.length; while (j > 0 && series.m15[j - 1].close_ms > clock) j--; return j ? series.m15[j - 1].close_ms : null; };
@@ -174,7 +283,7 @@ export function athenaRecordCore(state, { series, fills, nowMs, rules = ATHENA_R
       const s = state.arms[a.arm];
       const signalOf = a.plan === "baseline" ? baselineSignalOf : athenaSignalOf;
       const decide = (clock) => { const c = lastClose(clock); return c == null ? null : { close_ms: c, signal: signalOf(at(c)) }; };
-      const { events: ev } = athenaPaperStep(s, b, decide);
+      const { events: ev } = athenaPaperStep(s, b, decide, a.manage ? manageCtx : null);
       for (const e of ev) events.push({ ...e, arm: a.arm });
     }
     state.cursor_ms = b.close_ms;
@@ -204,7 +313,9 @@ export async function runAthenaRecord(env, { now = Date.now() } = {}) {
   const m1 = await minuteBars(env, state.cursor_ms, now);
   const m5 = athenaBarsOf(await kvJson(kv, SERIES("5m")), M5, now);
   const fills = athenaFillBars(m1, m5, { afterMs: state.cursor_ms, nowMs: now });
-  const { decisions, events, last_price: lastPrice } = athenaRecordCore(state, { series, fills, nowMs: now });
+  const holes = await athenaHoles(env, series);
+  const vetoes = await algoLabsVetoes(env, state.cursor_ms - 2 * 86_400_000, now);
+  const { decisions, events, last_price: lastPrice } = athenaRecordCore(state, { series, fills, nowMs: now, holes, m5, vetoes });
 
   const stmts = [];
   for (const d of decisions) {
@@ -243,6 +354,7 @@ export async function runAthenaRecord(env, { now = Date.now() } = {}) {
   await kv.put(ATHENA_STATE_KEY, JSON.stringify(state));
   return {
     status: "recorded", fills: fills.length, fills_5m: fills.filter((b) => b.close_ms - b.open_ms === M5).length, decisions: decisions.length,
+    bar_gap: decisions.filter((d) => d.reason === "bar_gap").length, holes: holes.length,
     opened: events.filter((e) => e.kind === "open").length, closed: events.filter((e) => e.kind === "close").length, cloud_leans: cloud,
     open: Object.fromEntries(ATHENA_ARMS.map((a) => [a.arm, state.arms[a.arm].open.length])),
   };

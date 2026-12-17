@@ -77,7 +77,7 @@ test("ATR-2 runs every 5 minutes record the in-hours 15m decisions and the paper
   for (const d of decisions) {
     const h = new Date(d.bar_close_ms).getUTCHours();
     assert.ok(h >= 7 && h < 20, "in hours only");
-    assert.ok(["ok", "no_quorum", "trend_not_aligned", "not_enough_history"].includes(d.reason), d.reason);
+    assert.ok(["ok", "no_quorum", "trend_not_aligned", "not_enough_history", "bar_gap"].includes(d.reason), d.reason);
   }
   // every in-hours 15m close of the window, once
   const want = S.m15.filter((b) => b.close_ms > times[0] && b.close_ms <= times.at(-1) && new Date(b.close_ms).getUTCHours() >= 7 && new Date(b.close_ms).getUTCHours() < 20).length;
@@ -88,9 +88,12 @@ test("ATR-2 runs every 5 minutes record the in-hours 15m decisions and the paper
   const positions = db.prepare("SELECT * FROM athena_positions").all();
   const arms = new Set(positions.map((p) => p.arm));
   for (const a of ["p1", "p5", "p1_c1", "p5_c1", "base"]) assert.ok(arms.has(a), a);
+  const EXPERIMENTAL = new Set(["mom", "atr", "mom_atr"]);
   for (const p of positions) {
-    assert.ok(p.r === null || (p.r > -1.2 && p.r < 1.2), `R ${p.r}`);
-    if (p.status === "closed") assert.ok(["lock1", "lock2", "lock3", "target", "stop", "time", "opposite"].includes(p.exit_reason));
+    // an extended target can pass 1R on an experimental arm; never on the others
+    assert.ok(p.r === null || (p.r > -1.2 && p.r < (EXPERIMENTAL.has(p.arm) ? 12 : 1.2)), `R ${p.r}`);
+    const names = ["lock1", "lock2", "lock3", "target", "stop", "time", "opposite"];
+    if (p.status === "closed") assert.ok((EXPERIMENTAL.has(p.arm) ? [...names, "target_ext", "ext_lock", "atr_trail"] : names).includes(p.exit_reason), p.exit_reason);
   }
   // the 5-position arm opens at least as many as the 1-position arm; the variants say so
   assert.ok(positions.filter((p) => p.arm === "p5").length >= positions.filter((p) => p.arm === "p1").length);
@@ -103,7 +106,7 @@ test("ATR-2 runs every 5 minutes record the in-hours 15m decisions and the paper
   // the KV state holds the open positions' levels (the price-free tables do not)
   const state = JSON.parse(e.SIGNAL_CACHE.m.get(ATHENA_STATE_KEY));
   assert.equal(state.v, 1);
-  assert.deepEqual(Object.keys(state.arms).sort(), ["base", "p1", "p1_c1", "p5", "p5_c1"]);
+  assert.deepEqual(Object.keys(state.arms).sort(), ["atr", "base", "mom", "mom_atr", "p1", "p1_c1", "p5", "p5_c1"]);
   assert.ok(summaries.every((s) => s.status === "recorded"));
   // a run again at the same time adds nothing
   const before = db.prepare("SELECT COUNT(*) AS n FROM athena_positions").get().n;
@@ -157,7 +160,23 @@ test("ATR-4 the report: reading, ledger and compare answer in R only (no price, 
   assert.equal(compare.gate.resolved_needed, 100);
   assert.equal(compare.gate.variant_of_record, 1);
   assert.equal(compare.gate.ready, false);
-  for (const body of [reading, ledger, compare]) for (const k of keysOf(body)) assert.doesNotMatch(k, PRICE_KEYS, k);
+  // additive: the experimental arms, labelled; the variant ledgers say they are not one
+  assert.deepEqual([ledger.arm, ledger.experimental, ledger.label], [null, false, null]);
+  const exp = {};
+  for (const arm of ["momentum", "atr_stop", "momentum_atr"]) {
+    const l = (exp[arm] = await readAthenaLedger(e, { arm, now }));
+    assert.deepEqual([l.arm, l.experimental, l.label, l.variant, l.live_version], [arm, true, "experimental, not the live version", 1, null]);
+    assert.deepEqual(Object.keys(l.exits), ["lock1", "lock2", "lock3", "target", "stop", "time", "opposite", "day_limit", "target_ext", "ext_lock", "atr_trail"]);
+    assert.equal(l.totals_cost_1x.trades, 0, "no 1x arm beside an experimental one");
+    assert.ok(l.closed.every((p) => p.variant === 1));
+    for (const w of compare.weeks) assert.ok(typeof w[arm] === "number" && typeof w[`trades_${arm}`] === "number", arm);
+    const c = compare.experimental.arms.find((x) => x.arm === arm);
+    assert.equal(c.trades, l.totals.trades);
+  }
+  assert.ok(Object.values(exp).some((l) => l.closed.length + l.open.length > 0), "the experimental arms trade");
+  assert.equal(compare.experimental.label, "experimental, not the live version");
+  assert.deepEqual((await readAthenaLedger(e, { arm: "p1", now })).arm, null, "an unknown arm is the variant ledger");
+  for (const body of [reading, ledger, compare, ...Object.values(exp)]) for (const k of keysOf(body)) assert.doesNotMatch(k, PRICE_KEYS, k);
   // the totals and the bootstrap
   assert.deepEqual(athenaTotals([0.02, 0.02, -1, -1, 1, 0.13]), { trades: 6, win_pct: 67, e: -0.138, pf: 0.59, net_r: -0.83, max_dd_r: 2, longest_losing_run: 2 });
   assert.equal(athenaBootstrapLower([{ r: 1, day: 1 }]), null, "one day is not enough");
@@ -167,7 +186,7 @@ test("ATR-4 the report: reading, ledger and compare answer in R only (no price, 
 
 test("ATR-5 nothing reads Athena: only the cron, the retention line and the owner's routes in src/index.ts; no decision, guardrail, council, Omega, EA, mode-selector or AL_INTEGRATION module", () => {
   const files = readdirSync(new URL("../src/", import.meta.url)).filter((f) => /\.(mjs|ts)$/.test(f));
-  const users = files.filter((f) => !f.startsWith("athena-") && /athena-(engine|paper|record|report)|athena_(decisions|positions)|ATHENA_STATE_KEY|athena:state/.test(read(`src/${f}`)));
+  const users = files.filter((f) => !f.startsWith("athena-") && /athena-(engine|paper|record|report|manage)|athena_(decisions|positions)|ATHENA_STATE_KEY|athena:state/.test(read(`src/${f}`)));
   assert.deepEqual(users, ["access-jwt.mjs", "index.ts"].filter((f) => users.includes(f)));
   assert.doesNotMatch(read("src/access-jwt.mjs"), /from "\.\/athena/);
   const idx = read("src/index.ts");
@@ -176,8 +195,11 @@ test("ATR-5 nothing reads Athena: only the cron, the retention line and the owne
   // the Athena modules import nothing of a decision path
   for (const f of files.filter((x) => x.startsWith("athena-"))) {
     const imports = [...read(`src/${f}`).matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]);
-    assert.ok(imports.every((m) => m.startsWith("athena-")), `${f}: ${imports}`);
+    // the Athena modules, the pure gold calendar (the gap rule's trading time; src/market-hours.mjs reads nothing) and the
+    // pure trend reading of the experimental arms (src/trend-signals.mjs, byte-identical to the local engine's; it imports nothing)
+    assert.ok(imports.every((m) => m.startsWith("athena-") || m === "market-hours.mjs" || (f === "athena-manage.mjs" && m === "trend-signals.mjs")), `${f}: ${imports}`);
   }
+  assert.doesNotMatch(read("src/trend-signals.mjs"), /^\s*import\b|\bfrom "/m, "the trend reading imports nothing");
   // the owner-only routes
   assert.match(read("src/access-jwt.mjs"), /"\/api\/athena\/reading", "\/api\/athena\/ledger", "\/api\/athena\/compare"/);
 });

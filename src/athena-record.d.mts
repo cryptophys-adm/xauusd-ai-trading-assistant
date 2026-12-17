@@ -8,3 +8,6 @@ export function athenaMode(env: unknown): "off" | "record";
 export function ensureAthenaTables(db: unknown): Promise<void>;
 export function runAthenaRecord(env: unknown, options?: { now?: number }): Promise<Record<string, unknown>>;
 export function pruneAthena(env: unknown, options?: { now?: number; days?: number; max?: number }): Promise<Record<string, unknown>>;
+export const ATHENA_GAP_READ: Readonly<{ m15: number; h1: number; h4: number }>;
+export const ATHENA_MAX_GAPS: number;
+export function athenaBufferGaps(inputs: unknown, options?: { read?: Record<string, number> }): { tf: string; from_ms: number; to_ms: number; trading_ms: number }[];

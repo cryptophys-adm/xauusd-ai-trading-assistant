@@ -20,7 +20,9 @@ function run(bars, signals, opts = {}) {
 test("PAP-1 the default cost is 1.5 times the backtest spread, paid at the ask or bid and once more on the result; 1x is kept beside it", () => {
   assert.equal(ATHENA_COST_MULTIPLE, 1.5);
   assert.equal(ATHENA_BASE_SPREAD, 0.22);
-  assert.deepEqual(ATHENA_ARMS.map((a) => [a.arm, a.max_positions, a.cost_multiple, a.plan]), [["p1", 1, 1.5, "athena"], ["p5", 5, 1.5, "athena"], ["p1_c1", 1, 1, "athena"], ["p5_c1", 5, 1, "athena"], ["base", 1, 1.5, "baseline"]]);
+  assert.deepEqual(ATHENA_ARMS.filter((a) => !a.experimental).map((a) => [a.arm, a.max_positions, a.cost_multiple, a.plan]), [["p1", 1, 1.5, "athena"], ["p5", 5, 1.5, "athena"], ["p1_c1", 1, 1, "athena"], ["p5_c1", 5, 1, "athena"], ["base", 1, 1.5, "baseline"]]);
+  // the experimental arms: Athena's 1-position plan at the default cost, each with its management (src/athena-manage.mjs)
+  assert.deepEqual(ATHENA_ARMS.filter((a) => a.experimental).map((a) => [a.arm, a.max_positions, a.cost_multiple, a.plan, a.manage]), [["mom", 1, 1.5, "momentum", "momentum"], ["atr", 1, 1.5, "atr_stop", "atr_stop"], ["mom_atr", 1, 1.5, "momentum_atr", "momentum_atr"]]);
   const spread = 0.33;
   // the plan enters at bar 0's close (the ask), and bar 1 reaches the target
   const { closes, events } = run([bar(0, 1000, 1000, 1000, 1000), bar(1, 1000, 1070, 1000, 1065)], { [T0 + M1]: sig("BUY", 1000) }, { spread });

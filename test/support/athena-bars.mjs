@@ -17,8 +17,9 @@ export function marketOpen(t) {
   return true;
 }
 
-/** Pure: the 1m bars { open_ms, close_ms, open, high, low, close } of the synthetic market. */
-export function athenaMinuteBars({ seed = ATHENA_FIXTURE_GEN.seed, days = ATHENA_FIXTURE_GEN.days, start = ATHENA_FIXTURE_GEN.start, base = ATHENA_FIXTURE_GEN.base } = {}) {
+/** Pure: the 1m bars { open_ms, close_ms, open, high, low, close } of the synthetic market. `open`: the calendar (the
+ * fixture's fixed 21:00 UTC break by default; the gap tests pass gold's own, src/market-hours.mjs). */
+export function athenaMinuteBars({ seed = ATHENA_FIXTURE_GEN.seed, days = ATHENA_FIXTURE_GEN.days, start = ATHENA_FIXTURE_GEN.start, base = ATHENA_FIXTURE_GEN.base, open = marketOpen } = {}) {
   let s = seed >>> 0;
   const rnd = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296; // [0, 1)
   const c2 = (v) => Math.round(v * 100) / 100;
@@ -26,7 +27,7 @@ export function athenaMinuteBars({ seed = ATHENA_FIXTURE_GEN.seed, days = ATHENA
   let px = base, drift = 0, regimeLeft = 0;
   const end = start + days * 24 * H;
   for (let t = start; t < end; t += MIN) {
-    if (!marketOpen(t)) continue;
+    if (!open(t)) continue;
     if (regimeLeft <= 0) {
       // a new regime: up, down or flat, for half a day to 4 trading days of minutes
       const k = rnd();

@@ -3072,7 +3072,7 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
       const body = url.pathname === "/api/athena/reading"
         ? await readAthenaReading(env, { limit: Number(url.searchParams.get("limit") || "50") })
         : url.pathname === "/api/athena/ledger"
-          ? await readAthenaLedger(env, { variant: Number(url.searchParams.get("variant") || "1"), limit: Number(url.searchParams.get("limit") || "100") })
+          ? await readAthenaLedger(env, { variant: Number(url.searchParams.get("variant") || "1"), arm: url.searchParams.get("arm"), limit: Number(url.searchParams.get("limit") || "100") })
           : await readAthenaCompare(env, { weeks: Number(url.searchParams.get("weeks") || "8") });
       return dashboardJson({ status: "ok", ...body });
     } catch (error) { console.error("athena_report_failed", error instanceof Error ? error.message : String(error)); return dashboardJson({ status: "error", error: "athena_unavailable" }, 500); }
