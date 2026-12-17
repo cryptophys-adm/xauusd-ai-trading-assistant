@@ -42,6 +42,7 @@ export const STRONG_QUORUM_PROMPT: string;
 export const STRONG_QUORUM_SHARE: number;
 export const STRONG_QUORUM_LEAN: number;
 export function strongQuorumSide(evidence: unknown): "BUY" | "SELL" | null;
+export function thinOrNoSession(session: unknown): boolean;
 // Z2b: a side's agent plans as execution copies aimed by zone type (src/zone-types.mjs zoneAimHeld), or the plans themselves while inert.
 export function aimedAgentPlans(plans: Record<string, { status: string; plan: Record<string, any> | null }> | null | undefined, dir: number, options?: { strategy?: any; aim?: { tp: string | null; stop: boolean; factor: boolean } | null; keyZone?: boolean; passes?: (plan: Record<string, any>) => boolean }): Record<string, { status: string; plan: Record<string, any> | null }> | null | undefined;
 export function zoneBlockedOf(guards: any, decision?: any): { side: "long" | "short"; agent: string; plan: Record<string, any>; opposing_ahead: Record<string, any> | null } | null;

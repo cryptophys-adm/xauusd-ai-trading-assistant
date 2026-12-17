@@ -95,3 +95,28 @@ test("SQ-6 the session block is a named reason to wait, on both sides: the sente
     assert.ok(de.councilMessages(ev)[0].content.includes("thin liquidity or no active session (context.market.session)"));
   }
 });
+
+test("SQ-7 thin liquidity or no active session in the session block: no strong quorum, so the sentence is absent, BUY and SELL alike", () => {
+  const withSession = (ev, session) => ({ ...ev, context: { ...ev.context, market: { ...ev.context.market, session } } });
+  const sell = evidenceOf({ bear: 0.9, lean: -0.5, short: true });
+  const buy = evidenceOf({ bull: 0.9, lean: 0.5, long: true });
+  for (const ev of [sell, buy]) {
+    const side = ev === sell ? "SELL" : "BUY";
+    // Normal liquidity with an active session: the strong quorum stands and the sentence is there.
+    const open = withSession(ev, { market_open: true, active: ["New York"], liquidity: "normal" });
+    assert.equal(de.strongQuorumSide(open), side);
+    assert.equal(has(open), true);
+    // Thin liquidity, no active session, or both: no strong quorum, no sentence; the council answers as before.
+    for (const session of [{ active: ["New York"], liquidity: "thin" }, { active: [], liquidity: "normal" }, { active: [], liquidity: "thin" }]) {
+      const ev2 = withSession(ev, { market_open: true, ...session });
+      assert.equal(de.thinOrNoSession(ev2.context.market.session), true, JSON.stringify(session));
+      assert.equal(de.strongQuorumSide(ev2), null, `${side} ${JSON.stringify(session)}`);
+      assert.equal(has(ev2), false, `${side} ${JSON.stringify(session)}`);
+      assert.equal(de.councilMessages(ev2)[0].content, de.councilMessages(withSession({ ...ev, quorum: { ...ev.quorum, weighted_lean: 0 } }, { market_open: true, ...session }))[0].content, "the system message is the one without a strong quorum");
+    }
+  }
+  // No session block (or not an object): the gate does not apply.
+  assert.equal(de.thinOrNoSession(undefined), false);
+  assert.equal(de.thinOrNoSession("thin"), false);
+  assert.equal(de.thinOrNoSession({ liquidity: "normal" }), false, "no active list given: not 'no active session'");
+});

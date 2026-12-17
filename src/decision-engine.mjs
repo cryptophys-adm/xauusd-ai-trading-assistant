@@ -1123,15 +1123,25 @@ export const SESSION_RANGE_PROMPT = "session_range is the opening range of the L
 export const STRONG_QUORUM_SHARE = 0.75;
 export const STRONG_QUORUM_LEAN = 0.2;
 
+/** Pure: the evidence's session block shows thin liquidity or no active session (context.market.session). */
+export function thinOrNoSession(session) {
+  if (!session || typeof session !== "object") return false;
+  return session.liquidity === "thin" || (Array.isArray(session.active) && session.active.length === 0);
+}
+
 /**
  * Pure: the side a strong quorum names in the council's evidence ("BUY" or "SELL"), or null. Strong: that side's share
  * of the witnesses' weight is at least STRONG_QUORUM_SHARE, the weighted lean at least STRONG_QUORUM_LEAN toward it, and
- * the side's guardrails allow it. It reads the evidence only; it decides nothing.
+ * the side's guardrails allow it, and the session block shows neither thin liquidity nor no active session. It reads the
+ * evidence only; it decides nothing.
  */
 export function strongQuorumSide(evidence) {
   const q = evidence?.quorum;
   const lean = Number(q?.weighted_lean);
   if (!q || !Number.isFinite(lean)) return null;
+  // Owner 2026-12-17 (#1074 review): thin liquidity or no active session is a reason to wait. Named in the sentence, gemma
+  // still returned the side on such bars (replay v2), so on them the sentence is not added and the council answers as before.
+  if (thinOrNoSession(evidence?.context?.market?.session)) return null;
   if (Number(q.bullish_share) >= STRONG_QUORUM_SHARE && lean >= STRONG_QUORUM_LEAN && evidence?.long?.allowed === true) return "BUY";
   if (Number(q.bearish_share) >= STRONG_QUORUM_SHARE && lean <= -STRONG_QUORUM_LEAN && evidence?.short?.allowed === true) return "SELL";
   return null;
