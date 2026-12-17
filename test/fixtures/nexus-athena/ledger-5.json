@@ -2,6 +2,7 @@
   "schema": "cryptophys.athena.ledger.v1",
   "mode": "record",
   "variant": 5,
+  "live_version": null,
   "cost_multiple": 1.5,
   "open": [
     {

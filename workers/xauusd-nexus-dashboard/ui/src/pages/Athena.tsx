@@ -6,10 +6,10 @@ import { intelGet } from "../lib/intel";
 import { T, TEXT, type Tone } from "../lib/tokens";
 import { usePoll, type Poll } from "../lib/usePoll";
 import {
-  ATHENA_BANNER, ATHENA_HINT, ATHENA_OFF_TEXT, ATHENA_READS, ATHENA_SWITCH, BASELINE_HINT, CLOUD_HINT, GATE_HINT, HISTORY_HINT, LOCK_HINT,
-  RULE_HINT, VARIANTS, VARIANT_HINT, WEEK_SERIES, athenaState, barCloseText, closedRows, costNote, curveOf, decisionRows, entryOk, exitCounts, exitTone, exitWord,
-  gateReady, gateRows, gateTone, gateWord, hoursOf, leanText, ledgerEmpty, lockWord, markOf, modeWord, openRows, quorumText, rText, rTone, reasonTone, reasonWord, sideOf, sideTone, sideWord,
-  totalTiles, trendRows, variantRead, weekRows, weekTotals, type AthenaState, type Variant
+  ATHENA_BANNER, ATHENA_HINT, ATHENA_OFF_TEXT, ATHENA_READS, ATHENA_SWITCH, BASELINE_HINT, CLOUD_HINT, GAP_HINT, GATE_HINT, HISTORY_HINT, LOCK_HINT,
+  NOT_LIVE_HINT, NOT_LIVE_WORD, RULE_HINT, VARIANTS, VARIANT_HINT, WEEK_SERIES, athenaState, barCloseText, closedRows, costNote, curveOf, decisionRows, entryOk, exitCounts, exitTone, exitWord,
+  gateReady, gateRows, gateTone, gateWord, hoursOf, incompleteKind, liveHint, liveText, liveVersionOf, leanText, ledgerEmpty, lockWord, markOf, modeWord, openRows, quorumText, rText, rTone, reasonTone, reasonWord, sideOf, sideTone, sideWord,
+  totalTiles, trendRows, variantRead, weekRows, weekTotals, type AthenaState, type LiveVersion, type Variant
 } from "../lib/athena";
 
 // Athena (owner 2026-12-17: "menu Athena setelah Execution, owner only, 3 halaman"; RFC #1064 NL-1 and NL-2): Live
@@ -47,7 +47,11 @@ export function AthenaHeading({ title, icon, d }: { title: string; icon: ReactNo
 export function AthenaStateNote({ d }: { d: unknown }) {
   const s = athenaState(d);
   if (s === "off") return <Empty when={`${ATHENA_SWITCH} is off on the AI Worker, so nothing is recorded yet.`}>{ATHENA_OFF_TEXT}</Empty>;
-  if (s === "no_history") return <div data-athena-history="short"><Empty when={HISTORY_HINT}>Not enough history yet</Empty></div>;
+  if (s === "no_history") {
+    return incompleteKind(d) === "gap"
+      ? <div data-athena-history="gap"><Empty when={GAP_HINT}>Incomplete bars</Empty></div>
+      : <div data-athena-history="short"><Empty when={HISTORY_HINT}>Not enough history yet</Empty></div>;
+  }
   return null;
 }
 
@@ -186,18 +190,28 @@ export function AthenaReading() {
 
 // ---------------------------------------------------------------- Paper Ledger
 
-export function VariantToggle({ variant, onPick }: { variant: Variant; onPick?: (v: Variant) => void }) {
+/** The live version's badge on the 1-position arm (cyan), or "Not traded live" on up to 5 (grey); ⓘ on hover or focus. */
+export function LiveBadge({ live, variant }: { live: LiveVersion | null; variant: Variant }) {
+  if (variant === 5) {
+    return <span tabIndex={0} className="cursor-help" title={NOT_LIVE_HINT} aria-label={`${NOT_LIVE_WORD}. ${NOT_LIVE_HINT}`} data-athena-live="no"><Badge tone="off">{NOT_LIVE_WORD}</Badge></span>;
+  }
+  if (!live) return null;
+  return <span tabIndex={0} className="cursor-help" title={liveHint(live)} aria-label={liveHint(live)} data-athena-live={live.tag}><Badge tone="ok">{liveText(live)}</Badge></span>;
+}
+
+export function VariantToggle({ variant, onPick, live = null }: { variant: Variant; onPick?: (v: Variant) => void; live?: LiveVersion | null }) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <div role="tablist" aria-label="Positions" className="inline-flex w-fit gap-0.5 rounded-lg border border-white/10 bg-black/30 p-0.5" data-athena-variant={variant}>
         {VARIANTS.map(([v, label]) => (
           <button key={v} type="button" role="tab" aria-selected={v === variant} onClick={() => onPick?.(v)}
-            className={clsx("h-11 rounded-md px-3.5 text-[12.5px] font-semibold sm:h-8", v === variant ? "bg-white/10 text-fg ring-1 ring-white/20" : "text-fg-2 hover:text-fg")}>
-            {v === 1 ? `${label} · of record` : label}
+            className={clsx("h-11 rounded-md px-3.5 text-[12.5px] sm:h-8", v === 1 ? "font-semibold" : "font-medium", v === variant ? "bg-white/10 text-fg ring-1 ring-white/20" : v === 1 ? "text-fg-2 hover:text-fg" : "text-muted hover:text-fg-2")}>
+            {v === 1 ? `${label} · of record` : <>{label}<span className="ml-1 text-[11px] font-normal text-muted">· not traded live</span></>}
           </button>
         ))}
       </div>
       <Hint text={VARIANT_HINT} />
+      <LiveBadge live={live} variant={variant} />
     </div>
   );
 }
@@ -230,7 +244,7 @@ export function LedgerView({ d, variant = 1, onVariant, poll }: { d: unknown; va
   return (
     <Frame page="ledger" state={s}>
       <AthenaHeading title="Paper Ledger" icon={<NotebookPen className={ICON} />} d={d} />
-      <VariantToggle variant={variant} onPick={onVariant} />
+      <VariantToggle variant={variant} onPick={onVariant} live={liveVersionOf(d)} />
       {s === "off" ? <AthenaStateNote d={d} /> : (
         <>
           {s === "no_history" ? <AthenaStateNote d={d} /> : null}
@@ -351,6 +365,7 @@ export function CompareView({ d, poll }: { d: unknown; poll?: Poll }) {
   const s = athenaState(d);
   const weeks = weekRows(d);
   const tot = weekTotals(weeks);
+  const live = liveVersionOf(d);
   return (
     <Frame page="compare" state={s}>
       <AthenaHeading title="vs Omega" icon={<GitCompare className={ICON} />} d={d} />
@@ -362,23 +377,23 @@ export function CompareView({ d, poll }: { d: unknown; poll?: Poll }) {
               {weeks.length === 0 ? <Empty when="The first week shows once a trading week of records has closed.">No week recorded yet</Empty> : (
                 <>
                   <div className="mb-2 flex flex-wrap gap-3 text-[11.5px]">
-                    {WEEK_SERIES.map((x) => <span key={x.key} className="inline-flex items-center gap-1.5 text-fg-2"><span className="inline-block h-2 w-2 rounded-sm" style={{ background: x.color }} />{x.label}</span>)}
+                    {WEEK_SERIES.map((x) => <span key={x.key} className="inline-flex items-center gap-1.5 text-fg-2"><span className="inline-block h-2 w-2 rounded-sm" style={{ background: x.color }} />{x.label}{x.key === "athena" && live ? <LiveBadge live={live} variant={1} /> : null}</span>)}
                   </div>
                   <WeekBars weeks={weeks} />
                   <div className="mt-3 overflow-x-auto"><table className="w-full text-[12px]" data-athena-week-table={weeks.length}>
-                    <thead><tr className="text-left text-[11px] text-muted"><th className="py-1.5 pr-3 font-medium">Week of</th>{WEEK_SERIES.map((x) => <th key={x.key} className="pr-3 text-right font-medium">{x.label}</th>)}<th className="pr-3 text-right font-medium">Athena, up to 5</th></tr></thead>
+                    <thead><tr className="text-left text-[11px] text-muted"><th className="py-1.5 pr-3 font-medium">Week of</th>{WEEK_SERIES.map((x) => <th key={x.key} className="pr-3 text-right font-medium">{x.label}</th>)}<th className="pr-3 text-right font-normal text-muted" data-athena-up5="secondary">Athena, up to 5<span className="block text-[10.5px]">{NOT_LIVE_WORD.toLowerCase()}</span></th></tr></thead>
                     <tbody>
                       {weeks.map((w) => (
                         <tr key={w.week} className="border-t border-white/5">
                           <td className="mono py-1.5 pr-3 text-fg-2">{w.label}</td>
                           {WEEK_SERIES.map((x) => <td key={x.key} className={clsx("mono pr-3 text-right", TEXT[rTone(w[x.key])])}>{rText(w[x.key], 1)}</td>)}
-                          <td className="mono pr-3 text-right text-fg-2">{rText(w.athena5, 1)}</td>
+                          <td className="mono pr-3 text-right text-muted">{rText(w.athena5, 1)}</td>
                         </tr>
                       ))}
                       <tr className="border-t border-white/10 font-semibold">
                         <td className="py-1.5 pr-3 text-fg">Total</td>
                         {WEEK_SERIES.map((x) => <td key={x.key} className={clsx("mono pr-3 text-right", TEXT[rTone(tot[x.key])])}>{rText(tot[x.key], 1)}</td>)}
-                        <td className="mono pr-3 text-right text-fg-2">{rText(tot.athena5, 1)}</td>
+                        <td className="mono pr-3 text-right font-normal text-muted">{rText(tot.athena5, 1)}</td>
                       </tr>
                     </tbody>
                   </table></div>

@@ -1,6 +1,11 @@
 {
   "schema": "cryptophys.athena.compare.v1",
   "mode": "record",
+  "live_version": {
+    "variant": 1,
+    "tag": "nexus-local-live-2026-12-17",
+    "commit": "f8c341a"
+  },
   "weeks": [
     {
       "week": "2026-11-23",

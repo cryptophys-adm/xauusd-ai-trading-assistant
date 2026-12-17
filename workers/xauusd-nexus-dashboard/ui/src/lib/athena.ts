@@ -31,6 +31,7 @@ export const ATHENA_HINT = "Athena is the cloud record of Nexus Local: a four-tr
 export const RULE_HINT = "Each trend reading is (close − mean of the last 20 closes) / (2 × 14-bar ATR), clamped to −1..+1. The entry rule holds when all four readings are at least the mark on the quorum's side, at a 15m close inside the hours.";
 export const CLOUD_HINT = "The cloud TF room's own value for the same timeframe, logged beside the reading so a difference is seen, not assumed away.";
 export const HISTORY_HINT = "Not enough closed bars for the engine's buffers yet. The reading is recorded as missing, never guessed.";
+export const GAP_HINT = "Incomplete bars: a 15m, 1H or 4H bar is missing. The decision is recorded as incomplete, never guessed.";
 export const LOCK_HINT = "The lock ladder: at +0.13R the stop moves to +0.02R (lock 1), at +0.33R to +0.13R (lock 2), at +0.67R to +0.42R (lock 3). A stop is never widened.";
 export const VARIANT_HINT = "1 position is the variant of record (owner decision NL-D4). Up to 5 positions on one side is logged beside it.";
 export const GATE_HINT = "Stage 1 gate (RFC #1064, owner NL-D2): 8 trading weeks and 100 resolved paper trades on the up-to-5 variant, whichever is later. Then, for 1 position: E with its bootstrap 95% lower bound above 0, PF at least 1.3, and max drawdown within 8R. The verdict is the owner's.";
@@ -44,10 +45,14 @@ export const DEFAULT_HOURS = { from: "07:00", to: "20:00" } as const;
 /** Why a 15m close opened no paper position (the body's `reason`), in words. */
 export const REASON_WORDS: Record<string, string> = {
   ok: "Entry", no_quorum: "No quorum side", trend_not_aligned: "Trends not aligned", outside_burst_hours: "Outside the hours",
-  not_enough_history: "Not enough history"
+  not_enough_history: "Not enough history", bar_gap: "Incomplete bars"
 };
 export const reasonWord = (x: unknown): string => { const s = str(x); return s ? REASON_WORDS[s] ?? s.replace(/_/g, " ") : "—"; };
-export const reasonTone = (x: unknown): Tone => (str(x) === "ok" ? "ok" : str(x) === "not_enough_history" ? "late" : "plain");
+/** The reasons that leave a decision incomplete (history_ok false): shown amber, never as a reading. */
+export const INCOMPLETE_REASONS: readonly string[] = ["not_enough_history", "bar_gap"];
+export const reasonTone = (x: unknown): Tone => (str(x) === "ok" ? "ok" : INCOMPLETE_REASONS.includes(str(x) ?? "") ? "late" : "plain");
+/** Why an incomplete reading is incomplete: a gap in the bars, or not enough history (the default). */
+export const incompleteKind = (d: unknown): "gap" | "short" => (str(obj(d)?.reason) === "bar_gap" ? "gap" : "short");
 
 // ---------------------------------------------------------------- state
 
@@ -164,6 +169,30 @@ export const barCloseText = (d: unknown): string => whenPair(obj(d)?.bar_close);
 export type Variant = 1 | 5;
 export const VARIANTS: [Variant, string][] = [[1, "1 position"], [5, "Up to 5"]];
 export const variantRead = (v: Variant): AthenaRead => (v === 5 ? "ledger5" : "ledger1");
+
+// ---------------------------------------------------------------- the live version (#1064 follow-up)
+
+/** The 1-position arm is the version Nexus Local runs live; up to 5 is logged beside it and never traded live. */
+export const LIVE_WORD = "Live version";
+export const NOT_LIVE_WORD = "Not traded live";
+export type LiveVersion = { tag: string; commit: string | null };
+/**
+ * The body's `live_version` ({ tag, commit }; on compare also variant 1), or null. The tag is shown only when it is a
+ * plain name (letters, digits, dot, dash, underscore); the commit only as 7 to 40 hex characters. A compare body whose
+ * live variant is not 1 names no live arm on these pages.
+ */
+export function liveVersionOf(d: unknown): LiveVersion | null {
+  const lv = obj(obj(d)?.live_version);
+  const tag = str(lv?.tag);
+  if (!lv || !tag || !/^[A-Za-z0-9._-]{1,64}$/.test(tag)) return null;
+  if (lv.variant != null && lv.variant !== 1) return null;
+  const commit = str(lv.commit);
+  return { tag, commit: commit && /^[0-9a-f]{7,40}$/i.test(commit) ? commit.slice(0, 7) : null };
+}
+export const liveText = (lv: LiveVersion): string => `${LIVE_WORD} · ${lv.tag}`;
+export const liveHint = (lv: LiveVersion): string =>
+  `The 1-position arm is the version Nexus Local runs live: tag ${lv.tag}${lv.commit ? `, engine commit ${lv.commit}` : ""}. Up to 5 is logged beside it and is not traded live.`;
+export const NOT_LIVE_HINT = "Up to 5 positions on one side is logged beside the live version for comparison. It is not traded live.";
 
 /** The lock stage's word: 0 none, 1..3 "Lock 1".."Lock 3". */
 export function lockWord(x: unknown): string {

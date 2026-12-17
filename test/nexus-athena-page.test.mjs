@@ -200,3 +200,49 @@ test("ATH9 the Glossary explains Athena: what it is, the four-trend rule, the lo
   assert.match(t("Record stage"), /8 trading weeks and 100 resolved paper trades/);
   assert.equal(u.lib.LOCK_HINT.includes("+0.67R to +0.42R"), true, "the page's ⓘ and the Glossary say the same ladder");
 });
+
+// #1064 follow-up (the Orchestrator 2026-12-17, owner comment 7802601288; m2s8 #1075): the 1-position arm is the version
+// Nexus Local runs live (tag nexus-local-live-2026-12-17), read from the additive `live_version` on /api/athena/ledger
+// and /api/athena/compare; the up-to-5 arm reads as secondary, "not traded live". A new reason, `bar_gap`, marks a
+// decision whose bars had a hole: incomplete, shaped as not_enough_history, with its own words.
+test("ATH10 the live version: a cyan badge with the tag on the 1-position arm, the up-to-5 arm secondary and not traded live", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const LV = { tag: "nexus-local-live-2026-12-17", commit: "f8c341a" };
+  assert.deepEqual(u.lib.liveVersionOf(fx("ledger-1")), LV);
+  assert.equal(u.lib.liveVersionOf(fx("ledger-5")), null);
+  assert.deepEqual(u.lib.liveVersionOf(fx("compare")), LV);
+  // Tolerant: no field, a tag that is not a plain name, a live variant other than 1; a commit that is not hex is left out.
+  for (const d of [null, {}, { live_version: null }, { live_version: { tag: "<b>x</b>" } }, { live_version: { variant: 5, tag: "t" } }, { live_version: { tag: "" } }]) assert.equal(u.lib.liveVersionOf(d), null);
+  assert.deepEqual(u.lib.liveVersionOf({ live_version: { tag: "t-1", commit: "not hex" } }), { tag: "t-1", commit: null });
+  assert.deepEqual(u.lib.liveVersionOf({ live_version: { tag: "t-1", commit: "f8c341a0123456789abcdef0123456789abcdef0" } }), { tag: "t-1", commit: "f8c341a" });
+
+  const l1 = html(u, u.LedgerView, { d: fx("ledger-1"), variant: 1 });
+  assert.ok(l1.includes("Live version · nexus-local-live-2026-12-17") && l1.includes('data-athena-live="nexus-local-live-2026-12-17"') && l1.includes("engine commit f8c341a"));
+  assert.ok(l1.includes("· not traded live"), "the up-to-5 tab says it is not traded live");
+  const l5 = html(u, u.LedgerView, { d: fx("ledger-5"), variant: 5 });
+  assert.ok(l5.includes('data-athena-live="no"') && l5.includes(">Not traded live<") && !l5.includes("Live version ·"));
+  // A ledger without the field (before #1075 is deployed) shows no live badge on 1 position, and nothing breaks.
+  const { live_version: _, ...bare } = fx("ledger-1");
+  assert.ok(!html(u, u.LedgerView, { d: bare, variant: 1 }).includes("data-athena-live"));
+
+  const c = html(u, u.CompareView, { d: fx("compare") });
+  assert.ok(c.includes("Live version · nexus-local-live-2026-12-17") && c.includes('data-athena-up5="secondary"') && c.includes("not traded live"));
+  const { live_version: __, ...cBare } = fx("compare");
+  const cb = html(u, u.CompareView, { d: cBare });
+  assert.ok(!cb.includes("data-athena-live") && cb.includes("Weekly R"));
+});
+
+test("ATH11 bar_gap: an incomplete decision has its own words and empty state, amber, never a reading", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  assert.equal(u.lib.reasonWord("bar_gap"), "Incomplete bars");
+  assert.equal(u.lib.reasonTone("bar_gap"), "late");
+  assert.equal(u.lib.reasonTone("not_enough_history"), "late");
+  assert.equal(u.lib.GAP_HINT, "Incomplete bars: a 15m, 1H or 4H bar is missing. The decision is recorded as incomplete, never guessed.");
+  const d = fx("reading-bar-gap");
+  assert.equal(u.lib.athenaState(d), "no_history");
+  assert.equal(u.lib.incompleteKind(d), "gap");
+  assert.equal(u.lib.incompleteKind(fx("reading-no-history")), "short");
+  const h = html(u, u.ReadingView, { d });
+  assert.ok(h.includes('data-athena-history="gap"') && h.includes("Incomplete bars") && h.includes("a 15m, 1H or 4H bar is missing"));
+  assert.ok(!h.includes("Not enough history yet") && !h.includes("data-athena-quorum") && h.includes('data-athena-entry="unknown"'));
+});
