@@ -10,12 +10,16 @@ import { T, type Tone } from "./tokens";
 
 /**
  * The contracts are cryptophys.athena.reading.v1, .ledger.v1 and .compare.v1 (the AI Worker's NL-1 and NL-2). The pages' reads, GET only, through the Nexus /api/* proxy to the AI Worker. The ledger has two variants: 1 position
- * (the variant of record, owner NL-D4) and up to 5. Nothing else is read on these pages.
+ * (the variant of record, owner NL-D4) and up to 5, and three experimental management arms (#1076, ?arm=; experimental,
+ * not the live version). Nothing else is read on these pages.
  */
 export const ATHENA_READS = {
   reading: { path: "/api/athena/reading?limit=50", everyMs: 60_000, chart: false },
   ledger1: { path: "/api/athena/ledger?variant=1&limit=100", everyMs: 120_000, chart: false },
   ledger5: { path: "/api/athena/ledger?variant=5&limit=100", everyMs: 120_000, chart: false },
+  armMomentum: { path: "/api/athena/ledger?arm=momentum&limit=100", everyMs: 120_000, chart: false },
+  armAtrStop: { path: "/api/athena/ledger?arm=atr_stop&limit=100", everyMs: 120_000, chart: false },
+  armMomentumAtr: { path: "/api/athena/ledger?arm=momentum_atr&limit=100", everyMs: 120_000, chart: false },
   compare: { path: "/api/athena/compare?weeks=8", everyMs: 300_000, chart: false }
 } as const;
 export type AthenaRead = keyof typeof ATHENA_READS;
@@ -166,9 +170,26 @@ export const barCloseText = (d: unknown): string => whenPair(obj(d)?.bar_close);
 
 // ---------------------------------------------------------------- Paper Ledger
 
-export type Variant = 1 | 5;
-export const VARIANTS: [Variant, string][] = [[1, "1 position"], [5, "Up to 5"]];
-export const variantRead = (v: Variant): AthenaRead => (v === 5 ? "ledger5" : "ledger1");
+/** The ledger's arms: the two variants (1 position, the live version; up to 5) and the three experimental arms. */
+export type ExpArm = "momentum" | "atr_stop" | "momentum_atr";
+export type Variant = 1 | 5 | ExpArm;
+export const VARIANTS: [1 | 5, string][] = [[1, "1 position"], [5, "Up to 5"]];
+/** The experimental management arms (#1076): same entries as the live arm (1 position), only the management differs. */
+export const EXP_ARMS: { arm: ExpArm; label: string; read: AthenaRead; hint: string }[] = [
+  { arm: "momentum", label: "Momentum", read: "armMomentum", hint: "Momentum: near the target, while the 5m trend still runs the trade's way, the target moves out by 2R (up to 4 times) and the stop locks most of the way to the old target." },
+  { arm: "atr_stop", label: "ATR stop", read: "armAtrStop", hint: "ATR stop: once the first lock has fired, the stop trails 1.5 × the trade's 5m ATR behind the best price and only ever tightens." },
+  { arm: "momentum_atr", label: "Momentum + ATR", read: "armMomentumAtr", hint: "Momentum + ATR: the target extension first; where it does not apply, the ATR trail." }
+];
+export const isExpArm = (v: unknown): v is ExpArm => EXP_ARMS.some((a) => a.arm === v);
+export const armLabel = (v: unknown): string => EXP_ARMS.find((a) => a.arm === v)?.label ?? String(v ?? "—");
+export const variantRead = (v: Variant): AthenaRead => (v === 5 ? "ledger5" : isExpArm(v) ? EXP_ARMS.find((a) => a.arm === v)!.read : "ledger1");
+/** The tag every experimental arm carries (the body's `label`, in sentence case; this wording when it has none). */
+export const EXP_WORD = "Experimental, not the live version";
+export function expLabel(d?: unknown): string {
+  const l = str(obj(d)?.label) ?? str(obj(obj(d)?.experimental)?.label);
+  return l && /^[A-Za-z ,.-]{1,60}$/.test(l) ? l.charAt(0).toUpperCase() + l.slice(1) : EXP_WORD;
+}
+export const EXP_HINT = "The experimental arms take the same entries as the live arm (1 position); only the way a trade is managed differs. They are recorded for comparison, are not the live version and are not part of the stage-1 gate.";
 
 // ---------------------------------------------------------------- the live version (#1064 follow-up)
 
@@ -207,10 +228,12 @@ export const lockStage = (x: unknown): number => {
 /** The exit reasons in words; anything else is shown as it comes, underscores as spaces. */
 export const EXIT_WORDS: Record<string, string> = {
   target: "Target", stop: "Stop", lock1: "Lock 1", lock2: "Lock 2", lock3: "Lock 3", time: "72 h in trade",
-  opposite: "Opposite plan", day_limit: "Day limit"
+  opposite: "Opposite plan", day_limit: "Day limit",
+  // the experimental arms' exits (#1076)
+  target_ext: "Target, extended", ext_lock: "Extension lock", atr_trail: "ATR trail"
 };
 export const exitWord = (x: unknown): string => { const s = str(x); return s ? EXIT_WORDS[s] ?? s.replace(/_/g, " ") : "—"; };
-export const exitTone = (x: unknown): Tone => { const s = str(x); return s === "target" ? "bull" : s === "stop" ? "bear" : s?.startsWith("lock") ? "ok" : "plain"; };
+export const exitTone = (x: unknown): Tone => { const s = str(x); return s === "target" || s === "target_ext" ? "bull" : s === "stop" ? "bear" : s?.startsWith("lock") || s === "ext_lock" || s === "atr_trail" ? "ok" : "plain"; };
 
 export type OpenRow = { id: string; side: Side | null; opened: string; rNow: number | null; lock: number; held: string };
 export type ClosedRow = { id: string; side: Side | null; opened: string; closed: string; r: number | null; lock: number; exit: string | null; held: string };
@@ -266,7 +289,8 @@ export const ledgerEmpty = (d: unknown): boolean => openRows(d).length === 0 && 
 export function costNote(d: unknown): string {
   const o = obj(d);
   const m = num(o?.cost_multiple) ? `${o!.cost_multiple}×` : "the modelled";
-  const one = obj(o?.totals_cost_1x)?.net_r;
+  // an experimental arm has no 1x arm beside it (its totals_cost_1x stays blank)
+  const one = o?.experimental === true ? null : obj(o?.totals_cost_1x)?.net_r;
   return `At ${m} spread cost${num(one) ? ` · net at 1×: ${rText(one, 1)}` : ""}`;
 }
 /** How the closed positions ended, in the order of EXIT_WORDS, with their counts (zeros left out). */
@@ -286,7 +310,7 @@ export function weekLabel(x: unknown): string {
   const m = s ? /^(\d{4})-(\d{2})-(\d{2})/.exec(s) : null;
   return m && Number(m[2]) >= 1 && Number(m[2]) <= 12 ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]}` : s ?? "—";
 }
-export type WeekRow = { week: string; label: string; athena: number | null; athena5: number | null; omega: number | null; baseline: number | null; trades: number | null };
+export type WeekRow = { week: string; label: string; athena: number | null; athena5: number | null; omega: number | null; baseline: number | null; trades: number | null } & Record<ExpArm, number | null>;
 /** The weeks, oldest first. Athena is the variant of record (1 position); up to 5 is shown in the table only. */
 export function weekRows(d: unknown): WeekRow[] {
   return rows(obj(d)?.weeks).map((w, i) => ({
@@ -296,7 +320,10 @@ export function weekRows(d: unknown): WeekRow[] {
     athena5: num(w.athena_5) ? w.athena_5 : null,
     omega: num(w.omega) ? w.omega : null,
     baseline: num(w.baseline) ? w.baseline : null,
-    trades: num(w.trades_1) ? w.trades_1 : null
+    trades: num(w.trades_1) ? w.trades_1 : null,
+    momentum: num(w.momentum) ? w.momentum : null,
+    atr_stop: num(w.atr_stop) ? w.atr_stop : null,
+    momentum_atr: num(w.momentum_atr) ? w.momentum_atr : null
   })).sort((a, b) => a.week.localeCompare(b.week));
 }
 export const WEEK_SERIES = [
@@ -304,6 +331,23 @@ export const WEEK_SERIES = [
   { key: "omega", label: "Omega realised", color: T.fg },
   { key: "baseline", label: "1H-only baseline", color: T.offFill }
 ] as const;
+/** The experimental arms' weekly R sums over the weeks shown (null when no week has a value). */
+export function expWeekTotals(w: WeekRow[]): Record<ExpArm, number | null> {
+  const sum = (k: ExpArm) => { const v = w.map((x) => x[k]).filter(num); return v.length ? v.reduce((a, b) => a + b, 0) : null; };
+  return { momentum: sum("momentum"), atr_stop: sum("atr_stop"), momentum_atr: sum("momentum_atr") };
+}
+export type ExpArmRow = { arm: ExpArm; label: string; tiles: TotalTile[] };
+/** The compare body's experimental arms with their totals, in EXP_ARMS order; [] when the body has none. */
+export function expArmRows(d: unknown): ExpArmRow[] {
+  const arms = Array.isArray(obj(obj(d)?.experimental)?.arms) ? (obj(obj(d)!.experimental)!.arms as unknown[]) : [];
+  return EXP_ARMS.flatMap((a) => {
+    const t = arms.map(obj).find((x) => x && x.arm === a.arm);
+    return t ? [{ arm: a.arm, label: a.label, tiles: totalTiles({ totals: t }) }] : [];
+  });
+}
+/** Whether the compare body carries the experimental arms (block or weekly values). */
+export const hasExperimental = (d: unknown, w: WeekRow[]): boolean => expArmRows(d).length > 0 || w.some((x) => EXP_ARMS.some((a) => x[a.arm] != null));
+
 /** The series' totals over the weeks shown. */
 export function weekTotals(w: WeekRow[]): Record<"athena" | "athena5" | "omega" | "baseline", number | null> {
   const sum = (k: "athena" | "athena5" | "omega" | "baseline") => { const v = w.map((x) => x[k]).filter(num); return v.length ? v.reduce((a, b) => a + b, 0) : null; };

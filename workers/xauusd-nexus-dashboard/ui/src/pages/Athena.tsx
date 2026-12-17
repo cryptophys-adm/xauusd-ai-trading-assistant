@@ -7,8 +7,8 @@ import { T, TEXT, type Tone } from "../lib/tokens";
 import { usePoll, type Poll } from "../lib/usePoll";
 import {
   ATHENA_BANNER, ATHENA_HINT, ATHENA_OFF_TEXT, ATHENA_READS, ATHENA_SWITCH, BASELINE_HINT, CLOUD_HINT, GAP_HINT, GATE_HINT, HISTORY_HINT, LOCK_HINT,
-  NOT_LIVE_HINT, NOT_LIVE_WORD, RULE_HINT, VARIANTS, VARIANT_HINT, WEEK_SERIES, athenaState, barCloseText, closedRows, costNote, curveOf, decisionRows, entryOk, exitCounts, exitTone, exitWord,
-  gateReady, gateRows, gateTone, gateWord, hoursOf, incompleteKind, liveHint, liveText, liveVersionOf, leanText, ledgerEmpty, lockWord, markOf, modeWord, openRows, quorumText, rText, rTone, reasonTone, reasonWord, sideOf, sideTone, sideWord,
+  EXP_ARMS, EXP_HINT, NOT_LIVE_HINT, NOT_LIVE_WORD, RULE_HINT, VARIANTS, VARIANT_HINT, WEEK_SERIES, athenaState, barCloseText, closedRows, costNote, curveOf, decisionRows, entryOk, exitCounts, exitTone, exitWord,
+  expArmRows, expLabel, expWeekTotals, gateReady, gateRows, gateTone, gateWord, hasExperimental, hoursOf, incompleteKind, isExpArm, liveHint, liveText, liveVersionOf, leanText, ledgerEmpty, lockWord, markOf, modeWord, openRows, quorumText, rText, rTone, reasonTone, reasonWord, sideOf, sideTone, sideWord,
   totalTiles, trendRows, variantRead, weekRows, weekTotals, type AthenaState, type LiveVersion, type Variant
 } from "../lib/athena";
 
@@ -190,8 +190,17 @@ export function AthenaReading() {
 
 // ---------------------------------------------------------------- Paper Ledger
 
-/** The live version's badge on the 1-position arm (cyan), or "Not traded live" on up to 5 (grey); ⓘ on hover or focus. */
-export function LiveBadge({ live, variant }: { live: LiveVersion | null; variant: Variant }) {
+/** An experimental arm's tag (violet): "Experimental, not the live version"; ⓘ on hover or focus. */
+export function ExpBadge({ label }: { label: string }) {
+  return <span tabIndex={0} className="cursor-help" title={EXP_HINT} aria-label={`${label}. ${EXP_HINT}`} data-athena-live="experimental"><Badge tone="shadow">{label}</Badge></span>;
+}
+
+/**
+ * The live version's badge on the 1-position arm (cyan), "Not traded live" on up to 5 (grey), or the experimental tag
+ * (violet) on an experimental arm; ⓘ on hover or focus.
+ */
+export function LiveBadge({ live, variant, exp }: { live: LiveVersion | null; variant: Variant; exp?: string }) {
+  if (isExpArm(variant)) return <ExpBadge label={exp ?? expLabel()} />;
   if (variant === 5) {
     return <span tabIndex={0} className="cursor-help" title={NOT_LIVE_HINT} aria-label={`${NOT_LIVE_WORD}. ${NOT_LIVE_HINT}`} data-athena-live="no"><Badge tone="off">{NOT_LIVE_WORD}</Badge></span>;
   }
@@ -199,10 +208,10 @@ export function LiveBadge({ live, variant }: { live: LiveVersion | null; variant
   return <span tabIndex={0} className="cursor-help" title={liveHint(live)} aria-label={liveHint(live)} data-athena-live={live.tag}><Badge tone="ok">{liveText(live)}</Badge></span>;
 }
 
-export function VariantToggle({ variant, onPick, live = null }: { variant: Variant; onPick?: (v: Variant) => void; live?: LiveVersion | null }) {
+export function VariantToggle({ variant, onPick, live = null, exp }: { variant: Variant; onPick?: (v: Variant) => void; live?: LiveVersion | null; exp?: string }) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div role="tablist" aria-label="Positions" className="inline-flex w-fit gap-0.5 rounded-lg border border-white/10 bg-black/30 p-0.5" data-athena-variant={variant}>
+    <div className="flex flex-wrap items-center gap-2" data-athena-variant={variant}>
+      <div role="tablist" aria-label="Positions" className="inline-flex w-fit gap-0.5 rounded-lg border border-white/10 bg-black/30 p-0.5">
         {VARIANTS.map(([v, label]) => (
           <button key={v} type="button" role="tab" aria-selected={v === variant} onClick={() => onPick?.(v)}
             className={clsx("h-11 rounded-md px-3.5 text-[12.5px] sm:h-8", v === 1 ? "font-semibold" : "font-medium", v === variant ? "bg-white/10 text-fg ring-1 ring-white/20" : v === 1 ? "text-fg-2 hover:text-fg" : "text-muted hover:text-fg-2")}>
@@ -211,7 +220,16 @@ export function VariantToggle({ variant, onPick, live = null }: { variant: Varia
         ))}
       </div>
       <Hint text={VARIANT_HINT} />
-      <LiveBadge live={live} variant={variant} />
+      <div role="tablist" aria-label="Experimental arms" className="inline-flex w-fit items-center gap-0.5 rounded-lg border border-dashed border-ghost-fill/30 bg-black/20 p-0.5" data-athena-arms={EXP_ARMS.length}>
+        <span className="px-2 text-[11px] text-ghost">Experimental</span>
+        {EXP_ARMS.map((a) => (
+          <button key={a.arm} type="button" role="tab" aria-selected={a.arm === variant} title={a.hint} onClick={() => onPick?.(a.arm)} data-athena-arm={a.arm}
+            className={clsx("h-11 rounded-md px-3 text-[12px] font-medium sm:h-8", a.arm === variant ? "bg-ghost-fill/15 text-fg ring-1 ring-ghost-fill/40" : "text-muted hover:text-fg-2")}>
+            {a.label}
+          </button>
+        ))}
+      </div>
+      <LiveBadge live={live} variant={variant} exp={exp} />
     </div>
   );
 }
@@ -244,7 +262,8 @@ export function LedgerView({ d, variant = 1, onVariant, poll }: { d: unknown; va
   return (
     <Frame page="ledger" state={s}>
       <AthenaHeading title="Paper Ledger" icon={<NotebookPen className={ICON} />} d={d} />
-      <VariantToggle variant={variant} onPick={onVariant} live={liveVersionOf(d)} />
+      <VariantToggle variant={variant} onPick={onVariant} live={isExpArm(variant) ? null : liveVersionOf(d)} exp={expLabel(d)} />
+      {isExpArm(variant) ? <div className="text-[11.5px] text-ghost" data-athena-exp-note>{EXP_ARMS.find((a) => a.arm === variant)!.hint}</div> : null}
       {s === "off" ? <AthenaStateNote d={d} /> : (
         <>
           {s === "no_history" ? <AthenaStateNote d={d} /> : null}
@@ -361,6 +380,50 @@ export function GateCard({ d }: { d: unknown }) {
   );
 }
 
+/** The experimental arms beside the live arm: their totals and weekly R. Separate from the stage-1 gate, which they never feed. */
+export function ExperimentalPanel({ d, weeks }: { d: unknown; weeks: ReturnType<typeof weekRows> }) {
+  const arms = expArmRows(d);
+  const tot = expWeekTotals(weeks), live = weekTotals(weeks).athena;
+  const label = expLabel(d);
+  return (
+    <Panel title="Experimental arms" hint={`${EXP_HINT} Same entries as Athena, 1 position, which is shown first for reference.`}>
+      <div className="flex flex-col gap-3" data-athena-experimental={arms.length}>
+        <div className="flex flex-wrap items-center gap-2"><ExpBadge label={label} /><span className="text-[11.5px] text-muted">Not part of the stage-1 gate.</span></div>
+        {arms.length ? (
+          <div className="overflow-x-auto"><table className="w-full text-[12px]" data-athena-exp-totals={arms.length}>
+            <thead><tr className="text-left text-[11px] text-muted"><th className="py-1.5 pr-3 font-medium">Arm</th>{arms[0].tiles.map((t) => <th key={t.key} className="pr-3 text-right font-medium">{t.label}</th>)}</tr></thead>
+            <tbody>{arms.map((a) => (
+              <tr key={a.arm} className="border-t border-white/5" data-athena-exp-arm={a.arm}>
+                <td className="py-1.5 pr-3 text-fg-2" title={EXP_ARMS.find((x) => x.arm === a.arm)?.hint}>{a.label}</td>
+                {a.tiles.map((t) => <td key={t.key} className={clsx("mono pr-3 text-right", TEXT[t.tone])}>{t.value}</td>)}
+              </tr>
+            ))}</tbody>
+          </table></div>
+        ) : null}
+        {weeks.length ? (
+          <div className="overflow-x-auto"><table className="w-full text-[12px]" data-athena-exp-weeks={weeks.length}>
+            <thead><tr className="text-left text-[11px] text-muted"><th className="py-1.5 pr-3 font-medium">Week of</th><th className="pr-3 text-right font-medium">Athena, 1 position</th>{EXP_ARMS.map((a) => <th key={a.arm} className="pr-3 text-right font-medium">{a.label}</th>)}</tr></thead>
+            <tbody>
+              {weeks.map((w) => (
+                <tr key={w.week} className="border-t border-white/5">
+                  <td className="mono py-1.5 pr-3 text-fg-2">{w.label}</td>
+                  <td className="mono pr-3 text-right text-fg-2">{rText(w.athena, 1)}</td>
+                  {EXP_ARMS.map((a) => <td key={a.arm} className={clsx("mono pr-3 text-right", TEXT[rTone(w[a.arm])])}>{rText(w[a.arm], 1)}</td>)}
+                </tr>
+              ))}
+              <tr className="border-t border-white/10 font-semibold">
+                <td className="py-1.5 pr-3 text-fg">Total</td>
+                <td className="mono pr-3 text-right text-fg-2">{rText(live, 1)}</td>
+                {EXP_ARMS.map((a) => <td key={a.arm} className={clsx("mono pr-3 text-right", TEXT[rTone(tot[a.arm])])}>{rText(tot[a.arm], 1)}</td>)}
+              </tr>
+            </tbody>
+          </table></div>
+        ) : null}
+      </div>
+    </Panel>
+  );
+}
+
 export function CompareView({ d, poll }: { d: unknown; poll?: Poll }) {
   const s = athenaState(d);
   const weeks = weekRows(d);
@@ -402,6 +465,7 @@ export function CompareView({ d, poll }: { d: unknown; poll?: Poll }) {
             </Panel>
             <GateCard d={d} />
           </div>
+          {hasExperimental(d, weeks) ? <ExperimentalPanel d={d} weeks={weeks} /> : null}
         </>
       )}
     </Frame>

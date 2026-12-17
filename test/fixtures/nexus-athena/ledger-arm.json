@@ -1,0 +1,143 @@
+{
+  "schema": "cryptophys.athena.ledger.v1",
+  "mode": "record",
+  "variant": 1,
+  "arm": "momentum_atr",
+  "experimental": true,
+  "label": "experimental, not the live version",
+  "live_version": null,
+  "cost_multiple": 1.5,
+  "open": [
+    {
+      "id": "m7",
+      "variant": 1,
+      "arm": "momentum_atr",
+      "side": "BUY",
+      "opened_at": "2026-12-17T08:00:00Z",
+      "closed_at": null,
+      "status": "open",
+      "r": 0.4,
+      "r_cost_1x": null,
+      "lock_stage": 1,
+      "exit_reason": null,
+      "hold_minutes": 40
+    }
+  ],
+  "closed": [
+    {
+      "id": "m6",
+      "variant": 1,
+      "arm": "momentum_atr",
+      "side": "BUY",
+      "opened_at": "2026-12-16T19:15:00Z",
+      "closed_at": "2026-12-17T07:15:00Z",
+      "status": "closed",
+      "r": 3,
+      "r_cost_1x": null,
+      "lock_stage": 1,
+      "exit_reason": "target_ext",
+      "hold_minutes": 540
+    },
+    {
+      "id": "m5",
+      "variant": 1,
+      "arm": "momentum_atr",
+      "side": "SELL",
+      "opened_at": "2026-12-16T07:15:00Z",
+      "closed_at": "2026-12-16T19:15:00Z",
+      "status": "closed",
+      "r": -1,
+      "r_cost_1x": null,
+      "lock_stage": 0,
+      "exit_reason": "stop",
+      "hold_minutes": 95
+    },
+    {
+      "id": "m4",
+      "variant": 1,
+      "arm": "momentum_atr",
+      "side": "BUY",
+      "opened_at": "2026-12-15T19:15:00Z",
+      "closed_at": "2026-12-16T07:15:00Z",
+      "status": "closed",
+      "r": 0.5,
+      "r_cost_1x": null,
+      "lock_stage": 1,
+      "exit_reason": "ext_lock",
+      "hold_minutes": 310
+    },
+    {
+      "id": "m3",
+      "variant": 1,
+      "arm": "momentum_atr",
+      "side": "SELL",
+      "opened_at": "2026-12-15T07:15:00Z",
+      "closed_at": "2026-12-15T19:15:00Z",
+      "status": "closed",
+      "r": 1.2,
+      "r_cost_1x": null,
+      "lock_stage": 1,
+      "exit_reason": "atr_trail",
+      "hold_minutes": 260
+    },
+    {
+      "id": "m2",
+      "variant": 1,
+      "arm": "momentum_atr",
+      "side": "BUY",
+      "opened_at": "2026-12-14T19:15:00Z",
+      "closed_at": "2026-12-15T07:15:00Z",
+      "status": "closed",
+      "r": -1,
+      "r_cost_1x": null,
+      "lock_stage": 0,
+      "exit_reason": "stop",
+      "hold_minutes": 40
+    },
+    {
+      "id": "m1",
+      "variant": 1,
+      "arm": "momentum_atr",
+      "side": "SELL",
+      "opened_at": "2026-12-14T07:15:00Z",
+      "closed_at": "2026-12-14T19:15:00Z",
+      "status": "closed",
+      "r": 2.1,
+      "r_cost_1x": null,
+      "lock_stage": 1,
+      "exit_reason": "target_ext",
+      "hold_minutes": 1500
+    }
+  ],
+  "totals": {
+    "trades": 6,
+    "win_pct": 67,
+    "e": 0.8,
+    "pf": 3.4,
+    "net_r": 4.8,
+    "max_dd_r": 1,
+    "longest_losing_run": 1
+  },
+  "totals_cost_1x": {
+    "trades": 0,
+    "win_pct": null,
+    "e": null,
+    "pf": null,
+    "net_r": 0,
+    "max_dd_r": 0,
+    "longest_losing_run": 0
+  },
+  "exits": {
+    "lock1": 0,
+    "lock2": 0,
+    "lock3": 0,
+    "target": 0,
+    "stop": 2,
+    "time": 0,
+    "opposite": 0,
+    "day_limit": 0,
+    "target_ext": 2,
+    "ext_lock": 1,
+    "atr_trail": 1
+  }
+}

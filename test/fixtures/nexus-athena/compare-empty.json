@@ -22,5 +22,40 @@
     "pf_5": null,
     "max_dd_5": 0,
     "ready": false
+  },
+  "experimental": {
+    "label": "experimental, not the live version",
+    "arms": [
+      {
+        "arm": "momentum",
+        "trades": 0,
+        "win_pct": null,
+        "e": null,
+        "pf": null,
+        "net_r": 0,
+        "max_dd_r": 0,
+        "longest_losing_run": 0
+      },
+      {
+        "arm": "atr_stop",
+        "trades": 0,
+        "win_pct": null,
+        "e": null,
+        "pf": null,
+        "net_r": 0,
+        "max_dd_r": 0,
+        "longest_losing_run": 0
+      },
+      {
+        "arm": "momentum_atr",
+        "trades": 0,
+        "win_pct": null,
+        "e": null,
+        "pf": null,
+        "net_r": 0,
+        "max_dd_r": 0,
+        "longest_losing_run": 0
+      }
+    ]
   }
 }
