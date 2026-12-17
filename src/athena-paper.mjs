@@ -31,7 +31,8 @@ export const ATHENA_PAPER_RULES = Object.freeze({
 });
 /** The runs kept: the two position counts at the default cost and at 1x, and the 1H-trend baseline (1 position). */
 export const ATHENA_ARMS = Object.freeze([
-  Object.freeze({ arm: "p1", variant: 1, max_positions: 1, cost_multiple: ATHENA_COST_MULTIPLE, plan: "athena" }),
+  // the live version (ATHENA_SOURCE.live_tag): 1 position (NEXUS_BURST_MAX_POSITIONS=1), test/athena-live-settings.test.mjs
+  Object.freeze({ arm: "p1", variant: 1, max_positions: 1, cost_multiple: ATHENA_COST_MULTIPLE, plan: "athena", live: true }),
   Object.freeze({ arm: "p5", variant: 5, max_positions: 5, cost_multiple: ATHENA_COST_MULTIPLE, plan: "athena" }),
   Object.freeze({ arm: "p1_c1", variant: 1, max_positions: 1, cost_multiple: 1, plan: "athena" }),
   Object.freeze({ arm: "p5_c1", variant: 5, max_positions: 5, cost_multiple: 1, plan: "athena" }),
