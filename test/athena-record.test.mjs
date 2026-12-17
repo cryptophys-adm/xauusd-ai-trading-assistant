@@ -77,7 +77,7 @@ test("ATR-2 runs every 5 minutes record the in-hours 15m decisions and the paper
   for (const d of decisions) {
     const h = new Date(d.bar_close_ms).getUTCHours();
     assert.ok(h >= 7 && h < 20, "in hours only");
-    assert.ok(["ok", "no_quorum", "trend_not_aligned", "not_enough_history"].includes(d.reason), d.reason);
+    assert.ok(["ok", "no_quorum", "trend_not_aligned", "not_enough_history", "bar_gap"].includes(d.reason), d.reason);
   }
   // every in-hours 15m close of the window, once
   const want = S.m15.filter((b) => b.close_ms > times[0] && b.close_ms <= times.at(-1) && new Date(b.close_ms).getUTCHours() >= 7 && new Date(b.close_ms).getUTCHours() < 20).length;
@@ -176,7 +176,8 @@ test("ATR-5 nothing reads Athena: only the cron, the retention line and the owne
   // the Athena modules import nothing of a decision path
   for (const f of files.filter((x) => x.startsWith("athena-"))) {
     const imports = [...read(`src/${f}`).matchAll(/from "\.\/([^"]+)"/g)].map((m) => m[1]);
-    assert.ok(imports.every((m) => m.startsWith("athena-")), `${f}: ${imports}`);
+    // the Athena modules and the pure gold calendar (the gap rule's trading time; src/market-hours.mjs reads nothing)
+    assert.ok(imports.every((m) => m.startsWith("athena-") || m === "market-hours.mjs"), `${f}: ${imports}`);
   }
   // the owner-only routes
   assert.match(read("src/access-jwt.mjs"), /"\/api\/athena\/reading", "\/api\/athena\/ledger", "\/api\/athena\/compare"/);

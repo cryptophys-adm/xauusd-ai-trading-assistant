@@ -1,6 +1,7 @@
 // Athena (Nexus Local, RFC #1064): the four-trend burst plan, ported from the local engine of the private repository
-// cryptophys-adm/cryptophys-algo-labs-local (src/nexus-local-engine.mjs at bc8d439), the setting the RFC's evidence ran
-// with (scripts/neutral-mark-study.mjs at 8362eb1, BASE: the burst plan, no candle confirmation, the daily trend asked).
+// cryptophys-adm/cryptophys-algo-labs-local: the live version, tag nexus-local-live-2026-12-17 (f8c341a), whose engine is
+// byte for byte bc8d439's; the live settings (deploy/nexus-local.live.env): the burst plan, no candle confirmation, the
+// daily trend asked, 1 position (test/athena-live-settings.test.mjs).
 // Pure: no I/O, no clock. Record only: nothing in a decision, guardrail, council, Omega, EA, mode-selector or
 // AL_INTEGRATION path reads it (src/athena-record.mjs is its only caller, besides its tests and the report).
 //
@@ -19,7 +20,14 @@ const r2 = (v) => (isNum(v) ? Math.round(v * 100) / 100 : null);
 const clamp1 = (v) => Math.max(-1, Math.min(1, v));
 
 export const ATHENA_ENGINE_VERSION = "cryptophys.athena-engine.v1";
-export const ATHENA_SOURCE = Object.freeze({ repo: "cryptophys-adm/cryptophys-algo-labs-local", engine_commit: "bc8d439", study_commit: "8362eb1", rfc: 1064 });
+/**
+ * The version copied (the owner on #1064, 2026-12-17: "an exact copy of the Nexus Local version that runs live"): the tag
+ * nexus-local-live-2026-12-17 at f8c341a. Its engine, entry step, settings loader and executor are byte for byte those of
+ * bc8d439, where the parity fixtures were exported (re-exported at the tag: identical but for the commit label). The
+ * study harness of the RFC's evidence (8362eb1, branch research/neutral-mark-study) is not in the tag; it only adds the
+ * backtest's `spread` option, so the fixtures' 1.5x runs come from it.
+ */
+export const ATHENA_SOURCE = Object.freeze({ repo: "cryptophys-adm/cryptophys-algo-labs-local", live_tag: "nexus-local-live-2026-12-17", engine_commit: "f8c341a", fixture_commit: "bc8d439", study_commit: "8362eb1", rfc: 1064 });
 /** The cloud engine's B-11 weights of the seven witnesses the plan has (src/decision-engine.mjs B11_SW1B_WEIGHTS). */
 export const ATHENA_WEIGHTS = Object.freeze({ D1: 0.1263, H4: 0.1263, H1: 0.1263, M15: 0.0947, KEY_LEVELS: 0.0395, REGIME: 0.0395, TREND_TF: 0.0395 });
 export const ATHENA_TFS = Object.freeze(["D1", "H4", "H1", "M15"]);
