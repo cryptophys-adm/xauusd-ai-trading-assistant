@@ -1,0 +1,10 @@
+export const ATHENA_STATE_KEY: string;
+export const ATHENA_KEEP_DAYS: number;
+export const ATHENA_PRUNE_MAX: number;
+export const ATHENA_MAX_FILL_BARS: number;
+export const ATHENA_M1_SILENT_MS: number;
+export const ATHENA_TABLES: readonly string[];
+export function athenaMode(env: unknown): "off" | "record";
+export function ensureAthenaTables(db: unknown): Promise<void>;
+export function runAthenaRecord(env: unknown, options?: { now?: number }): Promise<Record<string, unknown>>;
+export function pruneAthena(env: unknown, options?: { now?: number; days?: number; max?: number }): Promise<Record<string, unknown>>;

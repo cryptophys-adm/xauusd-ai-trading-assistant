@@ -1,0 +1,5 @@
+export const ATHENA_GATE: Readonly<Record<string, unknown>>;
+export const ATHENA_EXITS: readonly string[];
+export function readAthenaReading(env: unknown, options?: { limit?: number }): Promise<Record<string, unknown>>;
+export function readAthenaLedger(env: unknown, options?: { variant?: number; limit?: number; now?: number }): Promise<Record<string, unknown>>;
+export function readAthenaCompare(env: unknown, options?: { weeks?: number; now?: number }): Promise<Record<string, unknown>>;

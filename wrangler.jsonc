@@ -338,6 +338,11 @@
     // RFC #943 (src/al-integration.mjs): the Algo Labs integration surfaces in one list var, surface=mode (off | record |
     // on; code default off for every surface): pm_shadow (stage A, the Omega PM shadow), signal_stamp, witness (stage C, the Algo Labs witness card; record), guard (stage G, the decision-time guardrail; record), levels (Algo Labs levels as a key-level source; record), public (education fields on PublicProjection.analysis(); record), filter (the owner's all-agree checklist; record), zone_ladder (record-only paper ladder arm, no orders).
     "AL_INTEGRATION": "pm_shadow=record,witness=record,guard=record,levels=record,public=record,filter=record,zone_ladder=record",
+    // Athena (Nexus Local, RFC #1064; src/athena-record.mjs, src/athena-report.mjs): the four-trend burst plan's reading
+    // and paper positions, record only. "off" (code default) | "record". No "on" path is built; nothing in a decision,
+    // guardrail, council, Omega, EA, mode-selector or AL_INTEGRATION path reads it. Parity with the local engine at bc8d439:
+    // test/athena-parity.test.mjs.
+    "ATHENA_MODE": "record",
     // The pattern calibration v2 fields (src/pattern-calibration.mjs, Track A PR 4): "on" | "off"; "off" strips
     // by_tf and open from the stored calibration on read (the pooled block and the factors are unchanged).
     // PATTERN_HORIZON_MODE: not set (was "on"; the code default is the same value; text-binding cleanup 2026-12-12).
