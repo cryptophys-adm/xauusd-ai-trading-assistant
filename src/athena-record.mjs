@@ -12,7 +12,7 @@
 //     Arms: 1 and 5 positions at 1.5 times the backtest spread, the same at 1x, and the 1H-trend baseline.
 // D1 tables athena_decisions and athena_positions are price-free (R, sides, times, reasons). The open positions' levels
 // are the simulator's own state and stay in KV (ATHENA_STATE_KEY).
-import { athenaDecision, athenaInputsAt, quorumOf, ATHENA_RULES } from "./athena-engine.mjs";
+import { athenaDecision, athenaInputsAt, quorumOf, ATHENA_RULES, ATHENA_SOURCE } from "./athena-engine.mjs";
 import { goldPausedMsBetween } from "./market-hours.mjs";
 import { ATHENA_ARMS, ATHENA_BASE_SPREAD, athenaPaperState, athenaPaperStep, athenaSignalOf, baselineSignalOf, openR } from "./athena-paper.mjs";
 import { trend5mReading, causalAtr14 } from "./athena-manage.mjs";
@@ -63,8 +63,32 @@ export const ATHENA_TABLES = Object.freeze([
   "CREATE INDEX IF NOT EXISTS idx_athena_positions_arm_closed ON athena_positions(arm, closed_ms)",
 ]);
 
+/**
+ * The live tag a row was recorded under (the orchestrator 2026-12-17: a future live tag splits the record and the gate
+ * counts per tag). Additive and nullable: rows from before it carry null. migrations/0036_athena_source_tag.sql records
+ * the same columns; production gets them here, once per database.
+ */
+export const ATHENA_SOURCE_TAG = ATHENA_SOURCE.live_tag;
+export const ATHENA_SOURCE_TAG_COLUMNS = Object.freeze([
+  ["athena_decisions", "ALTER TABLE athena_decisions ADD COLUMN source_tag TEXT"],
+  ["athena_positions", "ALTER TABLE athena_positions ADD COLUMN source_tag TEXT"],
+]);
+const schemaReady = new WeakMap();
 export async function ensureAthenaTables(db) {
-  for (const sql of ATHENA_TABLES) await db.prepare(sql).run();
+  if (!schemaReady.has(db)) {
+    const p = (async () => {
+      for (const sql of ATHENA_TABLES) await db.prepare(sql).run();
+      for (const [t, sql] of ATHENA_SOURCE_TAG_COLUMNS) {
+        try { await db.prepare(sql).run(); } catch (e) {
+          // already there (the migration, a second isolate or deploy): the column reads; anything else is a real failure
+          await db.prepare(`SELECT source_tag FROM ${t} LIMIT 0`).all().catch(() => { throw e; });
+        }
+      }
+    })();
+    schemaReady.set(db, p);
+    p.catch(() => schemaReady.delete(db));
+  }
+  return schemaReady.get(db);
 }
 
 /** Pure: KV series candles ({ open_time, close_time, open, high, low, close }) as closed bars, oldest first. */
@@ -150,9 +174,10 @@ export function athenaDecisionRow(d, atMs) {
     d1: lean("D1"), h4: lean("H4"), h1: lean("H1"), m15: lean("M15"), key_levels: lean("KEY_LEVELS"), regime: lean("REGIME"), trend_tf: lean("TREND_TF"),
     score: d.quorum?.score ?? null, long_share: d.quorum?.long_share ?? null, short_share: d.quorum?.short_share ?? null,
     side: d.side ?? null, entry_rule_holds: d.entry_rule_holds ? 1 : 0, stance: d.stance, reason: d.reason, at_ms: atMs,
+    source_tag: ATHENA_SOURCE_TAG,
   };
 }
-const DECISION_COLS = ["bar_close_ms", "history_ok", "hist_m15", "hist_h1", "hist_h4", "hist_d1", "d1", "h4", "h1", "m15", "key_levels", "regime", "trend_tf", "score", "long_share", "short_share", "side", "entry_rule_holds", "stance", "reason", "at_ms"];
+const DECISION_COLS = ["bar_close_ms", "history_ok", "hist_m15", "hist_h1", "hist_h4", "hist_d1", "d1", "h4", "h1", "m15", "key_levels", "regime", "trend_tf", "score", "long_share", "short_share", "side", "entry_rule_holds", "stance", "reason", "at_ms", "source_tag"];
 
 async function kvJson(kv, key) {
   try { const v = await kv?.get?.(key); return v ? JSON.parse(v) : null; } catch { return null; }
@@ -326,12 +351,13 @@ export async function runAthenaRecord(env, { now = Date.now() } = {}) {
   for (const e of events) {
     const a = armOf[e.arm];
     if (e.kind === "open") {
-      stmts.push(db.prepare("INSERT OR IGNORE INTO athena_positions (arm, id, variant, cost_multiple, plan, side, opened_ms, status, r, lock_stage, updated_ms) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', NULL, 0, ?)")
-        .bind(e.arm, e.pos.id, a.variant, a.cost_multiple, a.plan, e.pos.side, e.pos.fill_ms, now));
+      stmts.push(db.prepare("INSERT OR IGNORE INTO athena_positions (arm, id, variant, cost_multiple, plan, side, opened_ms, status, r, lock_stage, updated_ms, source_tag) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', NULL, 0, ?, ?)")
+        .bind(e.arm, e.pos.id, a.variant, a.cost_multiple, a.plan, e.pos.side, e.pos.fill_ms, now, ATHENA_SOURCE_TAG));
     } else {
-      stmts.push(db.prepare(`INSERT INTO athena_positions (arm, id, variant, cost_multiple, plan, side, opened_ms, closed_ms, status, r, lock_stage, exit_reason, updated_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'closed', ?, ?, ?, ?)
+      // a position keeps the tag it opened under (null if it opened before the column)
+      stmts.push(db.prepare(`INSERT INTO athena_positions (arm, id, variant, cost_multiple, plan, side, opened_ms, closed_ms, status, r, lock_stage, exit_reason, updated_ms, source_tag) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'closed', ?, ?, ?, ?, ?)
         ON CONFLICT(arm, id) DO UPDATE SET closed_ms = excluded.closed_ms, status = 'closed', r = excluded.r, lock_stage = excluded.lock_stage, exit_reason = excluded.exit_reason, updated_ms = excluded.updated_ms`)
-        .bind(e.arm, e.pos.id, a.variant, a.cost_multiple, a.plan, e.pos.side, e.pos.fill_ms, e.close_ms, r4(e.r), e.pos.stage ?? 0, e.exit_reason, now));
+        .bind(e.arm, e.pos.id, a.variant, a.cost_multiple, a.plan, e.pos.side, e.pos.fill_ms, e.close_ms, r4(e.r), e.pos.stage ?? 0, e.exit_reason, now, ATHENA_SOURCE_TAG));
     }
   }
   // the open positions' R at the last resolved bar, and the lock reached
