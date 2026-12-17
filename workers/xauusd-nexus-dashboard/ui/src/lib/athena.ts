@@ -217,8 +217,8 @@ export function curveOf(d: unknown): number[] {
 
 export type TotalTile = { key: string; label: string; value: string; tone: Tone };
 /** The seven totals: trades, win%, E, PF, net R, max DD, longest losing run. */
-/** A win share from the body: 0..1 as it is, 1..100 as a percentage. */
-export const winShare = (x: unknown): number | null => (!num(x) || x < 0 ? null : x > 1 ? Math.min(1, x / 100) : x);
+/** The body's `win_pct`, a whole percentage 0..100 (null with no trades), as a share 0..1. */
+export const winShare = (x: unknown): number | null => (!num(x) || x < 0 || x > 100 ? null : x / 100);
 export function totalTiles(d: unknown, key: "totals" | "totals_cost_1x" = "totals"): TotalTile[] {
   const t = obj(obj(d)?.[key]);
   const n = (k: string) => (num(t?.[k]) ? (t![k] as number) : null);

@@ -152,7 +152,7 @@
   ],
   "totals": {
     "trades": 9,
-    "win_pct": 77.8,
+    "win_pct": 78,
     "e": 0.065,
     "pf": 1.29,
     "net_r": 0.585,
@@ -161,7 +161,7 @@
   },
   "totals_cost_1x": {
     "trades": 9,
-    "win_pct": 77.8,
+    "win_pct": 78,
     "e": 0.067,
     "pf": 1.3,
     "net_r": 0.603,

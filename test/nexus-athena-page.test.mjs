@@ -136,7 +136,7 @@ test("ATH6 Paper Ledger: the 1 / up-to-5 toggle (1 by default), positions in R w
   assert.match(src("pages/Athena.tsx"), /useState<Variant>\(1\)/, "1 position is the default");
   for (const f of ["ledger-1", "ledger-5", "ledger-empty", "ledger-off"]) assert.equal(fx(f).schema, "cryptophys.athena.ledger.v1", f);
   assert.deepEqual(u.lib.totalTiles(fx("ledger-1")).map((t) => [t.label, t.value]), [["Trades", "6"], ["Win", "83%"], ["E per trade", "+0.098R"], ["PF", "1.58"], ["Net", "+0.6R"], ["Max DD", "1.0R"], ["Longest losing run", "1"]]);
-  assert.deepEqual([0.833, 83.3, 100, 0, null, -1].map(u.lib.winShare), [0.833, 0.833, 1, 0, null, null], "win_pct as a share or a percentage");
+  assert.deepEqual([83, 1, 100, 0, null, -1, 101].map(u.lib.winShare), [0.83, 0.01, 1, 0, null, null, null], "win_pct is a whole percentage 0..100 (m2s8): 1 is 1%, never 100%");
   assert.deepEqual(u.lib.closedRows(fx("ledger-1")).map((r) => [u.lib.rText(r.r), u.lib.lockWord(r.lock), u.lib.exitWord(r.exit), r.held]).slice(0, 3), [["+0.02R", "Lock 1", "Opposite plan", "12 h"], ["+0.42R", "Lock 3", "Lock 3", "2 h 30 min"], ["+1.00R", "Lock 3", "Target", "5 h 15 min"]]);
   assert.deepEqual(u.lib.openRows(fx("ledger-1")).map((r) => [u.lib.rText(r.rNow), r.lock, r.held]), [["+0.18R", 1, "25 min"]]);
   assert.deepEqual(u.lib.curveOf(fx("ledger-1")).map((x) => Number(x.toFixed(3))), [0.02, 0.15, -0.854, 0.142, 0.562, 0.582], "the closed positions' running sum, oldest first");
