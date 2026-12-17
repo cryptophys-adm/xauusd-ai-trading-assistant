@@ -177,7 +177,7 @@ export const VARIANTS: [1 | 5, string][] = [[1, "1 position"], [5, "Up to 5"]];
 /** The experimental management arms (#1076): same entries as the live arm (1 position), only the management differs. */
 export const EXP_ARMS: { arm: ExpArm; label: string; read: AthenaRead; hint: string }[] = [
   { arm: "momentum", label: "Momentum", read: "armMomentum", hint: "Momentum: near the target, while the 5m trend still runs the trade's way, the target moves out by 2R (up to 4 times) and the stop locks most of the way to the old target." },
-  { arm: "atr_stop", label: "ATR stop", read: "armAtrStop", hint: "ATR stop: once the first lock has fired, the stop trails 1.5 × the trade's 5m ATR behind the best price and only ever tightens." },
+  { arm: "atr_stop", label: "ATR stop", read: "armAtrStop", hint: "ATR stop: once the first lock has fired, the stop trails 1.5 × the trade's 5m ATR behind its furthest point and only ever tightens." },
   { arm: "momentum_atr", label: "Momentum + ATR", read: "armMomentumAtr", hint: "Momentum + ATR: the target extension first; where it does not apply, the ATR trail." }
 ];
 export const isExpArm = (v: unknown): v is ExpArm => EXP_ARMS.some((a) => a.arm === v);
