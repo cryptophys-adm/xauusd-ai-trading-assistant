@@ -35,6 +35,8 @@ async function ui() {
 const MENU = [
   ["Command", [["War Room", "/#/", ""], ["Councils", "/#/councils", "councils"], ["Decision Journal", "/#/audit", "audit"]]],
   ["Execution", [["Omega", "/#/omega", "omega"], ["Risk Gates", "/#/gating", "gating"]]],
+  // Athena (owner 2026-12-17: "menu Athena setelah Execution, owner only, 3 halaman"); test/nexus-athena-page.test.mjs.
+  ["Athena", [["Live Reading", "/#/athena", "athena"], ["Paper Ledger", "/#/athena-ledger", "athena-ledger"], ["vs Omega", "/#/athena-compare", "athena-compare"]]],
   ["Technical", [["Analysis", "/#/technical-analysis", "technical-analysis"], ["Algo Labs", "/#/algo-labs", "algo-labs"], ["Market Structure", "/#/structure", "structure"], ["Supply & Demand", "/#/zones", "zones"], ["Liquidity", "/#/liquidity", "liquidity"], ["AMD Cycle", "/#/amd", "amd"], ["Chart Patterns", "/#/patterns", "patterns"], ["Harmonics", "/#/harmonics", "harmonics"], ["Opening Range (ORB)", "/#/orb", "orb"]]],
   ["Fundamental", [["Economic Calendar", "/#/calendar", "calendar"], ["News", "/#/news", "news"], ["Analysis", "/#/fundamental-analysis", "fundamental-analysis"], ["Macro Room", "/#/correlations", "correlations"]]],
   ["Analytics", [["Performance", "/#/performance", "performance"], ["Signal Scorecards", "/#/scorecards", "scorecards"], ["Shadow Testing", "/#/shadow", "shadow"]]],
@@ -47,12 +49,12 @@ const WIKI_ROUTES = ["wiki-architecture", "wiki-agents", "wiki-pipeline", "wiki-
 // Every route and key before N1 (the 25 items of the seven flat groups): none may change (bookmarks, Telegram links).
 const OLD_ROUTES = ["", "status", "feeds", "omega", "gating", "councils", "performance", "scorecards", "shadow", "calendar", "correlations", "aether", "model", "strategy", "orb", "patterns", "harmonics", "structure", "liquidity", "zones", "amd", "neurons", "audit", "alerts", "switches"];
 
-test("N1-1 the menu: eight groups in order (the seven of N1, then the Wiki), the canonical labels, every route and key unchanged, Command and Execution open by default", { skip: NO_UI_DEPS }, async () => {
+test("N1-1 the menu: nine groups in order (the seven of N1, Athena after Execution, then the Wiki), the canonical labels, every route and key unchanged, Command, Execution and Athena open by default", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   assert.deepEqual(u.NAV_GROUPS.map((g) => [g.title, g.items.map((i) => [i.label, i.href, i.key])]), MENU);
-  assert.deepEqual(u.NAV_GROUPS.filter((g) => g.defaultOpen === true).map((g) => g.title), ["Command", "Execution"]);
-  assert.equal(u.NAV.length, 36, "N2 adds Fundamental › News; N3 the two Analysis pages; PR-AL1 adds Technical › Algo Labs; Intelligence › Activity Clock (owner 2026-12-12); the Wiki's six pages (owner 2026-12-15)");
-  assert.deepEqual(u.NAV.map((i) => i.key).sort(), [...OLD_ROUTES, "news", "fundamental-analysis", "technical-analysis", "algo-labs", "tau-clock", ...WIKI_ROUTES].sort(), "the same 25 routes as before N1, plus N2's news, N3's two Analysis pages, PR-AL1's algo-labs, the Activity Clock's tau-clock and the Wiki's six");
+  assert.deepEqual(u.NAV_GROUPS.filter((g) => g.defaultOpen === true).map((g) => g.title), ["Command", "Execution", "Athena"]);
+  assert.equal(u.NAV.length, 39, "N2 adds Fundamental › News; N3 the two Analysis pages; PR-AL1 adds Technical › Algo Labs; Intelligence › Activity Clock (owner 2026-12-12); the Wiki's six pages (owner 2026-12-15); Athena's three (owner 2026-12-17)");
+  assert.deepEqual(u.NAV.map((i) => i.key).sort(), [...OLD_ROUTES, "news", "fundamental-analysis", "technical-analysis", "algo-labs", "tau-clock", ...WIKI_ROUTES, "athena", "athena-ledger", "athena-compare"].sort(), "the same 25 routes as before N1, plus N2's news, N3's two Analysis pages, PR-AL1's algo-labs, the Activity Clock's tau-clock, the Wiki's six and Athena's three");
   for (const i of u.NAV) assert.equal(i.href, i.key ? `/#/${i.key}` : "/#/");
   // PAGES still routes each key (App.tsx is untouched by N1; N2 adds news).
   const app = src("App.tsx");
@@ -63,10 +65,10 @@ test("N1-2 collapse rules: the current page's group always open, the viewer's ch
   const u = await ui();
   const g = (t) => u.NAV_GROUPS.find((x) => x.title === t);
   const open = (current, choices = {}) => u.NAV_GROUPS.filter((x) => u.groupOpen(x, current, choices)).map((x) => x.title);
-  assert.deepEqual(open(""), ["Command", "Execution"]);
-  assert.deepEqual(open("zones"), ["Command", "Execution", "Technical"], "the group holding the page opens");
-  assert.deepEqual(open("zones", { Technical: false, Command: false }), ["Execution", "Technical"], "a closed choice never hides the current page");
-  assert.deepEqual(open("", { Analytics: true, Execution: false }), ["Command", "Analytics"]);
+  assert.deepEqual(open(""), ["Command", "Execution", "Athena"]);
+  assert.deepEqual(open("zones"), ["Command", "Execution", "Athena", "Technical"], "the group holding the page opens");
+  assert.deepEqual(open("zones", { Technical: false, Command: false }), ["Execution", "Athena", "Technical"], "a closed choice never hides the current page");
+  assert.deepEqual(open("", { Analytics: true, Execution: false, Athena: false }), ["Command", "Analytics"]);
   // A header click flips what is shown; the current page's group stays as it is.
   assert.deepEqual(u.toggleGroup(g("Technical"), "", {}), { Technical: true });
   assert.deepEqual(u.toggleGroup(g("Command"), "zones", {}), { Command: false });
@@ -92,10 +94,10 @@ test("N1-3 the rendered sidebar: each header a button with aria-expanded, closed
   const html = (current, mobile = false, choices = {}, role = "owner") => u.renderToStaticMarkup(u.createElement(u.SideNav, { current, mobile, choices, onToggle: () => {}, navigate: () => {}, role }));
   const war = html("");
   for (const t of MENU.map(([t]) => t)) assert.ok(war.includes(t), t);
-  assert.equal((war.match(/aria-expanded="true" aria-controls="nav-d-/g) ?? []).length, 2, "Command and Execution open on the desktop sidebar");
+  assert.equal((war.match(/aria-expanded="true" aria-controls="nav-d-/g) ?? []).length, 3, "Command, Execution and Athena open on the desktop sidebar");
   assert.equal((war.match(/aria-expanded="false" aria-controls="nav-d-/g) ?? []).length, 6);
   for (const t of ["Fundamental · 4", "Technical · 9", "Intelligence · 5", "Analytics · 3", "System · 4", "Wiki · 6"]) assert.ok(war.includes(`<span>${t}</span>`), t);
-  for (const l of ["War Room", "Councils", "Decision Journal", "Omega", "Risk Gates"]) assert.ok(war.includes(`>${l}</a>`), l);
+  for (const l of ["War Room", "Councils", "Decision Journal", "Omega", "Risk Gates", "Live Reading", "Paper Ledger", "vs Omega"]) assert.ok(war.includes(`>${l}</a>`), l);
   assert.ok(!war.includes(">Market Structure</a>"), "a closed group lists no item");
   const zones = html("zones");
   assert.ok(zones.includes('aria-expanded="true" aria-controls="nav-d-technical"'));
@@ -106,7 +108,7 @@ test("N1-3 the rendered sidebar: each header a button with aria-expanded, closed
   assert.ok(chosen.includes('aria-expanded="true" aria-controls="nav-d-analytics"') && chosen.includes(">Signal Scorecards</a>"));
   assert.ok(chosen.includes("<span>Execution · 2</span>"));
   const mobile = html("zones", true);
-  assert.equal((mobile.match(/aria-controls="nav-m-/g) ?? []).length, 8);
+  assert.equal((mobile.match(/aria-controls="nav-m-/g) ?? []).length, 9);
   assert.ok(mobile.includes('aria-expanded="true" aria-controls="nav-m-technical"') && mobile.includes("min-h-[44px]"));
   // A viewer (and the in-flight check) gets seven groups (the Wiki closed, so its own Execution page is not listed), no
   // Execution group, no Omega or Risk Gates link.
@@ -114,6 +116,7 @@ test("N1-3 the rendered sidebar: each header a button with aria-expanded, closed
     const v = html("", false, {}, role);
     assert.equal((v.match(/aria-controls="nav-d-/g) ?? []).length, 7, role);
     assert.ok(!v.includes("Execution") && !v.includes("Risk Gates") && !v.includes("#/omega") && !v.includes("#/gating"), role);
+    assert.ok(!v.includes("Athena") && !v.includes("#/athena"), `${role}: no Athena (owner only)`);
   }
   const shell = src("components/AppShell.tsx");
   assert.match(shell, /\{sideNav\(true\)\}/);
@@ -165,8 +168,8 @@ test("N1-5 the owner gate fails closed: owner only on is_owner === true from /om
   assert.deepEqual(["owner", "viewer", "checking"].map(u.ownerView), [true, false, false], "checking hides like a viewer");
   assert.deepEqual(["owner", "viewer", "checking"].map(u.roleWord), ["Owner", "Viewer", "Checking"]);
   assert.equal(u.SIGN_OUT_PATH, "/cdn-cgi/access/logout");
-  assert.deepEqual(u.OWNER_PAGES, { omega: "Omega", gating: "Risk Gates" });
-  assert.deepEqual(u.NAV_GROUPS.filter((g) => g.ownerOnly).map((g) => g.title), ["Execution"]);
+  assert.deepEqual(u.OWNER_PAGES, { omega: "Omega", gating: "Risk Gates", athena: "Live Reading", "athena-ledger": "Paper Ledger", "athena-compare": "vs Omega" });
+  assert.deepEqual(u.NAV_GROUPS.filter((g) => g.ownerOnly).map((g) => g.title), ["Execution", "Athena"]);
 });
 
 test("N1-6 the Execution pages and Omega reads are owner-only in the UI: the guard renders before the page, the header's Omega read is gated, no email anywhere", () => {

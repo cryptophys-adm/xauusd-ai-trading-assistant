@@ -298,6 +298,11 @@ export const SWITCH_RULES: WikiFact[] = [
 // ---------------------------------------------------------------- Glossary (the fixed terms)
 
 export const TERMS: WikiFact[] = [
+  // Athena (owner 2026-12-17; RFC #1064): the cloud record of Nexus Local, its rule, its locks and its record stage.
+  { term: "Athena", text: "The cloud record of Nexus Local: a four-trend reading taken at each closed 15m bar from 07:00 to 20:00 UTC, with a paper plan resolved in R beside Omega. Record only: no order is sent and no decision reads it. Its three pages are owner only.", code: "ATHENA_MODE" },
+  { term: "Four-trend rule", text: "Athena's entry rule. Each of the D1, 4H, 1H and 15m trend readings is (close minus the mean of the last 20 closes) divided by twice the 14-bar ATR, clamped to -1..+1. The rule holds when all four are at least 0.15 on the side its seven fixed cards vote for." },
+  { term: "Lock ladder", text: "How a paper position's stop follows it: at +0.13R the stop moves to +0.02R, at +0.33R to +0.13R, at +0.67R to +0.42R. A stop is never widened. The stop is 1R and the target 1R; a position also ends after 72 hours or on an opposite plan." },
+  { term: "Record stage", text: "Athena's first stage: it records for at least 8 trading weeks and 100 resolved paper trades. Then E with its lower bound above 0, a profit factor of at least 1.3 and a drawdown within 8R for 1 position are read before the owner decides anything else." },
   { term: "ATR", text: "Average True Range: the average size of a bar over a lookback, used as the unit for distances." },
   { term: "Bias", text: "The direction a room or the council favours: bullish, bearish or neutral. A bias alone is not an entry." },
   { term: "Blackout", text: "The window around a high-impact release in which no entry is made." },

@@ -49,14 +49,14 @@ test("FSU1 NAV: System › Master Switch (renamed from Feature Switches, owner 2
   const shell = src("components/AppShell.tsx");
   const nav = shell.slice(shell.indexOf("export const NAV_GROUPS"), shell.indexOf("export const NAV ="));
   // N1 (owner 2026-12-05): seven groups; NO1 (owner 2026-12-10): by importance, Feature Switches second in System.
-  // The Wiki (owner 2026-12-15) is the eighth group, last.
-  assert.deepEqual([...nav.matchAll(/\{ title: "([^"]+)"/g)].map((m) => m[1]), ["Command", "Execution", "Technical", "Fundamental", "Analytics", "Intelligence", "System", "Wiki"]);
+  // The Wiki (owner 2026-12-15) is the last group; Athena (owner 2026-12-17) sits after Execution.
+  assert.deepEqual([...nav.matchAll(/\{ title: "([^"]+)"/g)].map((m) => m[1]), ["Command", "Execution", "Athena", "Technical", "Fundamental", "Analytics", "Intelligence", "System", "Wiki"]);
   const settings = nav.slice(nav.indexOf('{ title: "System"'), nav.indexOf('{ title: "Wiki"'));
   assert.deepEqual([...settings.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["System Health", "Master Switch", "Alerts", "Data Feeds"]);
   assert.match(settings, /\{ label: "Master Switch", href: "\/#\/switches", key: "switches", icon: ToggleRight \},\n/);
   assert.match(shell, /import \{[^}]*\bToggleRight\b[^}]*\} from "lucide-react";/);
-  // Execution: Omega, then Risk Gates (owner 2026-12-02; N1's name).
-  const exec = nav.slice(nav.indexOf('{ title: "Execution"'), nav.indexOf('{ title: "Technical"'));
+  // Execution: Omega, then Risk Gates (owner 2026-12-02; N1's name). Athena (owner 2026-12-17) follows it.
+  const exec = nav.slice(nav.indexOf('{ title: "Execution"'), nav.indexOf('{ title: "Athena"'));
   assert.deepEqual([...exec.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Omega", "Risk Gates"]);
   const intel = nav.slice(nav.indexOf('{ title: "Intelligence"'), nav.indexOf('{ title: "System"'));
   assert.deepEqual([...intel.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Aether", "Strategy Agents", "Activity Clock", "Model Lab", "Neuron Budget"]);

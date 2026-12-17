@@ -62,8 +62,8 @@ test("GT1 NAV and PAGES: Execution › Risk Gates at /#/gating, key gating, icon
   const shell = src("components/AppShell.tsx");
   const nav = shell.slice(shell.indexOf("export const NAV_GROUPS"), shell.indexOf("export const NAV ="));
   // N1 (owner 2026-12-05): "Risk Gates", the route and key unchanged.
-  assert.deepEqual([...nav.matchAll(/\{ title: "([^"]+)"/g)].map((m) => m[1]), ["Command", "Execution", "Technical", "Fundamental", "Analytics", "Intelligence", "System", "Wiki"]); // the Wiki (owner 2026-12-15) last
-  const exec = nav.slice(nav.indexOf('{ title: "Execution"'), nav.indexOf('{ title: "Technical"'));
+  assert.deepEqual([...nav.matchAll(/\{ title: "([^"]+)"/g)].map((m) => m[1]), ["Command", "Execution", "Athena", "Technical", "Fundamental", "Analytics", "Intelligence", "System", "Wiki"]); // Athena (owner 2026-12-17) after Execution; the Wiki (owner 2026-12-15) last
+  const exec = nav.slice(nav.indexOf('{ title: "Execution"'), nav.indexOf('{ title: "Athena"')); // Athena (owner 2026-12-17) next
   assert.deepEqual([...exec.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Omega", "Risk Gates"]);
   assert.match(exec, /\{ label: "Risk Gates", href: "\/#\/gating", key: "gating", icon: Network \}/);
   assert.match(shell, /import \{[^}]*\bNetwork\b[^}]*\} from "lucide-react";/);
