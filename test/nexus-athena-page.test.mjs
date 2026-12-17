@@ -1,7 +1,8 @@
 // Athena (owner 2026-12-17: "menu Athena setelah Execution, owner only, 3 halaman"; RFC #1064 NL-1 and NL-2): a top-level
 // menu group directly after Execution, owner only and open by default, with three pages (Live Reading, Paper Ledger,
 // vs Omega) over the three Athena reads only. Record only, R only: no price, level or account figure, no switch, no POST.
-// This file pins the menu, the owner gate, the reads, the empty states (off, no history, nothing yet) and the words.
+// This file pins the menu, the owner gate, the reads, the empty states (off, no history, nothing yet) and the words. The
+// fixtures follow m2s8's draft contracts cryptophys.athena.reading.v1, .ledger.v1 and .compare.v1.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -80,7 +81,7 @@ test("ATH2 owner only: the guard covers the three pages before any renders; a vi
 
 test("ATH3 reads: the three Athena endpoints only, GET through intelGet; no other fetch, no POST, no switch", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
-  assert.deepEqual(Object.values(u.lib.ATHENA_READS).map((r) => r.path), ["/api/athena/reading", "/api/athena/ledger?variant=1", "/api/athena/ledger?variant=5", "/api/athena/compare?weeks=8"]);
+  assert.deepEqual(Object.values(u.lib.ATHENA_READS).map((r) => r.path), ["/api/athena/reading?limit=50", "/api/athena/ledger?variant=1&limit=100", "/api/athena/ledger?variant=5&limit=100", "/api/athena/compare?weeks=8"]);
   const page = src("pages/Athena.tsx"), lib = src("lib/athena.ts");
   for (const s of [page, lib]) {
     assert.doesNotMatch(s, /\bfetch\(|postSwitch|method:\s*"POST"|SwitchCard|\bget\(|getDated\(/);
@@ -109,16 +110,22 @@ test("ATH4 empty states: off, no history and nothing yet are clear, on every pag
 test("ATH5 Live Reading: four bars D1 to 15m with the 0.15 mark and the cloud value, the quorum side, the rule, the hours, the decisions", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   const rows = u.lib.trendRows(fx("reading"));
-  assert.deepEqual(rows.map((r) => [r.label, r.lean, r.cloud, r.passes]), [["D1", 0.42, 0.38, true], ["4H", 0.31, 0.35, true], ["1H", 0.22, 0.18, true], ["15m", 0.17, 0.21, true]]);
+  for (const f of ["reading", "reading-not-holding", "reading-off", "reading-no-history"]) assert.equal(fx(f).schema, "cryptophys.athena.reading.v1", f);
+  assert.deepEqual(rows.map((r) => [r.tf, r.label, r.lean, r.cloud, r.passes]), [["D1", "D1", 0.42, 0.38, true], ["H4", "4H", 0.31, 0.35, true], ["H1", "1H", 0.22, 0.18, true], ["M15", "15m", 0.17, 0.21, true]]);
   assert.deepEqual(u.lib.trendRows(fx("reading-not-holding")).map((r) => r.passes), [false, false, false, false], "a short side needs −0.15 or less");
   assert.equal(u.lib.markOf({}), 0.15);
-  assert.equal(u.lib.trendRows({ readings: { d1: { lean: 3 } }, side: "long" })[0].lean, 1, "clamped to −1..+1");
+  assert.equal(u.lib.trendRows({ readings: { D1: 3 }, side: "BUY" })[0].lean, 1, "clamped to −1..+1");
+  assert.deepEqual(["BUY", "SELL", "WAIT", null].map(u.lib.sideOf), ["long", "short", null, null]);
+  assert.equal(u.lib.entryOk(fx("reading")), true);
+  assert.equal(u.lib.quorumText(fx("reading")), "long 71% · short 29%");
+  assert.deepEqual(["ok", "no_quorum", "trend_not_aligned", "outside_burst_hours", "not_enough_history"].map(u.lib.reasonWord), ["Entry", "No quorum side", "Trends not aligned", "Outside the hours", "Not enough history"]);
   assert.deepEqual(u.lib.hoursOf({}), { from: "07:00", to: "20:00", gmt7: "14:00–03:00", open: null });
   const h = html(u, u.ReadingView, { d: fx("reading") });
   for (const s of ["Record only: no order is sent and no decision reads Athena.", "mark ±0.15", "cloud +0.38", 'data-athena-entry="holds"', "▲ Buy", "07:00–20:00 UTC · 14:00–03:00 GMT+7", 'data-athena-decisions="4"']) assert.ok(h.includes(s), s);
   assert.equal((h.match(/stroke-dasharray="2 2"/g) ?? []).length, 8, "the mark on both sides of each of the four bars");
   const d = u.lib.decisionRows(fx("reading"));
   assert.equal(d[0].at, "17 Dec 08:00 UTC · 15:00 GMT+7", "newest first, UTC · GMT+7");
+  assert.deepEqual(d.map((x) => [x.held, x.stance, x.reason]), [[true, "BUY", "ok"], [false, "WAIT", "trend_not_aligned"], [false, "WAIT", "no_quorum"], [true, "WAIT", "outside_burst_hours"]]);
 });
 
 test("ATH6 Paper Ledger: the 1 / up-to-5 toggle (1 by default), positions in R with lock and exit, the R curve and the seven totals", { skip: NO_UI_DEPS }, async () => {
@@ -127,10 +134,16 @@ test("ATH6 Paper Ledger: the 1 / up-to-5 toggle (1 by default), positions in R w
   assert.ok(h1.includes('data-athena-variant="1"') && h1.includes("1 position · of record"));
   assert.ok(html(u, u.LedgerView, { d: fx("ledger-1") }).includes('aria-selected="true"'));
   assert.match(src("pages/Athena.tsx"), /useState<Variant>\(1\)/, "1 position is the default");
+  for (const f of ["ledger-1", "ledger-5", "ledger-empty", "ledger-off"]) assert.equal(fx(f).schema, "cryptophys.athena.ledger.v1", f);
   assert.deepEqual(u.lib.totalTiles(fx("ledger-1")).map((t) => [t.label, t.value]), [["Trades", "6"], ["Win", "83%"], ["E per trade", "+0.098R"], ["PF", "1.58"], ["Net", "+0.6R"], ["Max DD", "1.0R"], ["Longest losing run", "1"]]);
-  assert.deepEqual(u.lib.closedRows(fx("ledger-1")).map((r) => [u.lib.rText(r.r), u.lib.lockWord(r.lock), u.lib.exitWord(r.exit)]).slice(0, 3), [["+0.02R", "Lock 1", "Opposite plan"], ["+0.42R", "Lock 3", "Lock 3"], ["+1.00R", "Lock 3", "Target"]]);
-  assert.equal(u.lib.curveOf(fx("ledger-1")).length, 6);
-  assert.equal(u.lib.curveOf(fx("ledger-5")).length, 9, "no curve in the body: the closed trades' running sum");
+  assert.deepEqual([0.833, 83.3, 100, 0, null, -1].map(u.lib.winShare), [0.833, 0.833, 1, 0, null, null], "win_pct as a share or a percentage");
+  assert.deepEqual(u.lib.closedRows(fx("ledger-1")).map((r) => [u.lib.rText(r.r), u.lib.lockWord(r.lock), u.lib.exitWord(r.exit), r.held]).slice(0, 3), [["+0.02R", "Lock 1", "Opposite plan", "12 h"], ["+0.42R", "Lock 3", "Lock 3", "2 h 30 min"], ["+1.00R", "Lock 3", "Target", "5 h 15 min"]]);
+  assert.deepEqual(u.lib.openRows(fx("ledger-1")).map((r) => [u.lib.rText(r.rNow), r.lock, r.held]), [["+0.18R", 1, "25 min"]]);
+  assert.deepEqual(u.lib.curveOf(fx("ledger-1")).map((x) => Number(x.toFixed(3))), [0.02, 0.15, -0.854, 0.142, 0.562, 0.582], "the closed positions' running sum, oldest first");
+  assert.equal(u.lib.curveOf(fx("ledger-5")).length, 9);
+  assert.equal(u.lib.costNote(fx("ledger-1")), "At 1.5× spread cost · net at 1×: +0.6R");
+  assert.deepEqual(u.lib.exitCounts(fx("ledger-5")).map((x) => `${x.word} · ${x.n}`), ["Target · 2", "Stop · 2", "Lock 1 · 2", "Lock 2 · 1", "Lock 3 · 1", "Opposite plan · 1"]);
+  assert.deepEqual(["1500", 45, 195, 3000].map(u.lib.holdText), ["—", "45 min", "3 h 15 min", "2 d 2 h"]);
   assert.deepEqual(["lock1", 2, "3", 0, null, "x"].map(u.lib.lockWord), ["Lock 1", "Lock 2", "Lock 3", "No lock", "No lock", "No lock"]);
   assert.equal(u.lib.rText(-1.004), "−1.00R");
   assert.equal(u.lib.rText(0.001), "0.00R");
@@ -138,25 +151,31 @@ test("ATH6 Paper Ledger: the 1 / up-to-5 toggle (1 by default), positions in R w
 
 test("ATH7 vs Omega: weekly R beside Omega's realised R and the 1H-only baseline; the stage-1 gate card", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
+  for (const f of ["compare", "compare-ready", "compare-empty", "compare-off"]) assert.equal(fx(f).schema, "cryptophys.athena.compare.v1", f);
   const w = u.lib.weekRows(fx("compare"));
-  assert.deepEqual(w.map((x) => x.week), ["2026-W48", "2026-W49", "2026-W50", "2026-W51"]);
+  assert.deepEqual(w.map((x) => [x.week, x.label]), [["2026-11-23", "23 Nov"], ["2026-11-30", "30 Nov"], ["2026-12-07", "7 Dec"], ["2026-12-14", "14 Dec"]]);
   const t = u.lib.weekTotals(w);
-  assert.deepEqual([t.athena, t.omega, t.baseline].map((x) => Number(x.toFixed(2))), [3.29, 1.6, 0.4]);
+  assert.deepEqual([t.athena, t.omega, t.baseline, t.athena5].map((x) => Number(x.toFixed(2))), [3.29, 1.6, 0.4, 8.6]);
   assert.deepEqual(u.lib.gateRows(fx("compare")).map((r) => [r.key, r.value, r.need, r.met]), [
-    ["weeks", "4", "of 8", false], ["resolved", "46", "of 100", false], ["e", "+0.071R (low −0.012R)", "lower bound > 0", false], ["pf", "1.42", "≥ 1.3", true], ["max_dd", "3.1R", "≤ 8R", true]
+    ["weeks", "4", "of 8", false], ["resolved", "46", "of 100", false], ["e", "+0.071R (95% low −0.012R)", "lower bound > 0", false], ["pf", "1.42", "≥ 1.3", true], ["max_dd", "3.1R", "≤ 8R", true]
   ]);
+  assert.equal(u.lib.gateReady(fx("compare")), false);
+  assert.equal(u.lib.gateReady(fx("compare-ready")), true);
+  assert.ok(html(u, u.CompareView, { d: fx("compare-ready") }).includes("Both counts reached: the verdict is the owner"));
   assert.deepEqual(u.lib.gateRows({}).map((r) => r.met), [null, null, null, null, null]);
   const h = html(u, u.CompareView, { d: fx("compare") });
-  for (const s of ["Omega realised", "1H-only baseline", "Stage 1 gate", 'data-athena-weeks="4"', "+3.3R"]) assert.ok(h.includes(s), s);
+  for (const s of ["Omega realised", "1H-only baseline", "Athena, up to 5", "Stage 1 gate", 'data-athena-weeks="4"', "+3.3R"]) assert.ok(h.includes(s), s);
 });
 
 test("ATH8 R only: no price, level or account figure in the fixtures, the words or the markup, even when a body carries one", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
   for (const f of readdirSync(new URL(`../${FIX}/`, import.meta.url))) {
-    assert.doesNotMatch(read(`${FIX}/${f}`), /price|level|balance|equity|lots?\b|account|login|broker/i, f);
+    // No field named for a price, a level or an account (the card key KEY_LEVELS is a value, not a field).
+    assert.doesNotMatch(read(`${FIX}/${f}`), /"\w*(price|level|balance|equity|lots?|account|login|broker)\w*"\s*:/i, f);
   }
   // A body that also carries prices and account fields (a future field, a mistake): none of it reaches the page.
   const leak = { ...fx("ledger-1"), balance: 98765.43, open: [{ ...fx("ledger-1").open[0], entry_price: 4321.55, stop_price: 4311.2, lots: 0.37 }] };
+  assert.ok(!html(u, u.ReadingView, { d: fx("reading") }).includes("KEY_LEVELS"), "the quorum cards are not listed");
   const hl = html(u, u.LedgerView, { d: leak });
   for (const s of ["98765", "4321", "4311", "0.37"]) assert.ok(!hl.includes(s), s);
   const rl = html(u, u.ReadingView, { d: { ...fx("reading"), close: 4321.55, level: 4300.1 } });

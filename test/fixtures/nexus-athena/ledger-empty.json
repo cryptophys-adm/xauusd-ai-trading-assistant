@@ -1,17 +1,36 @@
 {
+  "schema": "cryptophys.athena.ledger.v1",
   "mode": "record",
-  "history_ok": true,
   "variant": 1,
+  "cost_multiple": 1.5,
   "open": [],
   "closed": [],
-  "curve": [],
   "totals": {
     "trades": 0,
-    "win_rate": null,
+    "win_pct": null,
     "e": null,
     "pf": null,
     "net_r": 0,
     "max_dd_r": 0,
     "longest_losing_run": 0
+  },
+  "totals_cost_1x": {
+    "trades": 0,
+    "win_pct": null,
+    "e": null,
+    "pf": null,
+    "net_r": 0,
+    "max_dd_r": 0,
+    "longest_losing_run": 0
+  },
+  "exits": {
+    "lock1": 0,
+    "lock2": 0,
+    "lock3": 0,
+    "target": 0,
+    "stop": 0,
+    "time": 0,
+    "opposite": 0,
+    "day_limit": 0
   }
 }

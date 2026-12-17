@@ -7,8 +7,8 @@ import { T, TEXT, type Tone } from "../lib/tokens";
 import { usePoll, type Poll } from "../lib/usePoll";
 import {
   ATHENA_BANNER, ATHENA_HINT, ATHENA_OFF_TEXT, ATHENA_READS, ATHENA_SWITCH, BASELINE_HINT, CLOUD_HINT, GATE_HINT, HISTORY_HINT, LOCK_HINT,
-  RULE_HINT, VARIANTS, VARIANT_HINT, WEEK_SERIES, athenaState, barCloseText, closedRows, curveOf, decisionRows, entryOk, exitTone, exitWord,
-  gateRows, gateTone, gateWord, hoursOf, leanText, ledgerEmpty, lockWord, markOf, modeWord, openRows, rText, rTone, sideOf, sideTone, sideWord,
+  RULE_HINT, VARIANTS, VARIANT_HINT, WEEK_SERIES, athenaState, barCloseText, closedRows, costNote, curveOf, decisionRows, entryOk, exitCounts, exitTone, exitWord,
+  gateReady, gateRows, gateTone, gateWord, hoursOf, leanText, ledgerEmpty, lockWord, markOf, modeWord, openRows, quorumText, rText, rTone, reasonTone, reasonWord, sideOf, sideTone, sideWord,
   totalTiles, trendRows, variantRead, weekRows, weekTotals, type AthenaState, type Variant
 } from "../lib/athena";
 
@@ -113,12 +113,14 @@ export function EntryPanel({ d }: { d: unknown }) {
         <div className="glass-inner p-3">
           <div className="text-[11px] text-muted">Quorum side</div>
           <div className={clsx("mono mt-1 text-[18px] font-semibold", TEXT[sideTone(side)])} data-athena-side={side ?? "none"}>{sideWord(side)}</div>
+          {quorumText(d) ? <div className="mono mt-1 text-[11.5px] text-fg-2" data-athena-quorum>{quorumText(d)}</div> : null}
         </div>
         <div className="glass-inner p-3">
           <div className="text-[11px] text-muted">Entry rule now</div>
           <div className={clsx("mt-1 text-[18px] font-semibold", ok == null ? "text-off" : ok ? "text-ok" : "text-fg-2")} data-athena-entry={ok == null ? "unknown" : ok ? "holds" : "not"}>
             {ok == null ? "Not read" : ok ? "Holds" : "Does not hold"}
           </div>
+          {(d as any)?.reason ? <div className="mt-1"><Badge tone={reasonTone((d as any).reason)}>{reasonWord((d as any).reason)}</Badge></div> : null}
         </div>
         <div className="glass-inner p-3">
           <div className="flex items-center gap-1 text-[11px] text-muted">Trading hours<Hint text="Readings are taken at 15m closes inside these hours only." /></div>
@@ -134,19 +136,19 @@ export function EntryPanel({ d }: { d: unknown }) {
 export function DecisionsPanel({ d }: { d: unknown }) {
   const rows = decisionRows(d);
   return (
-    <Panel title="Recent decisions" hint="The latest 15m closes Athena read, newest first. Opened: a paper position was opened on that close.">
+    <Panel title="Recent decisions" hint="The latest 15m closes Athena read, newest first. Entry: the rule held inside the hours, so a paper entry was attempted.">
       {rows.length === 0 ? <Empty>No decision recorded yet</Empty> : (
         <div className="overflow-x-auto">
           <table className="w-full text-[12px]" data-athena-decisions={rows.length}>
-            <thead><tr className="text-left text-[11px] text-muted"><th className="py-1.5 pr-3 font-medium">Bar close</th><th className="pr-3 font-medium">Side</th><th className="pr-3 font-medium">Entry rule</th><th className="pr-3 font-medium">Paper</th><th className="font-medium">Note</th></tr></thead>
+            <thead><tr className="text-left text-[11px] text-muted"><th className="py-1.5 pr-3 font-medium">Bar close</th><th className="pr-3 font-medium">Side</th><th className="pr-3 font-medium">Entry rule</th><th className="pr-3 font-medium">Stance</th><th className="font-medium">Why</th></tr></thead>
             <tbody>
               {rows.map((r, i) => (
                 <tr key={i} className="border-t border-white/5">
                   <td className="mono py-1.5 pr-3 text-fg-2">{r.at}</td>
                   <td className={clsx("mono pr-3", TEXT[sideTone(r.side)])}>{sideWord(r.side)}</td>
-                  <td className={clsx("pr-3", r.entryOk ? "text-ok" : "text-fg-2")}>{r.entryOk == null ? "—" : r.entryOk ? "Holds" : r.inHours === false ? "Outside the hours" : "Does not hold"}</td>
-                  <td className="pr-3">{r.opened ? <Badge tone="shadow">Opened</Badge> : <span className="text-muted">—</span>}</td>
-                  <td className="text-fg-2">{r.note ?? ""}</td>
+                  <td className={clsx("pr-3", r.held ? "text-ok" : "text-fg-2")}>{r.held == null ? "—" : r.held ? "Holds" : "Does not hold"}</td>
+                  <td className={clsx("mono pr-3", TEXT[sideTone(sideOf(r.stance))])}>{r.stance}</td>
+                  <td><Badge tone={reasonTone(r.reason)}>{reasonWord(r.reason)}</Badge></td>
                 </tr>
               ))}
             </tbody>
@@ -232,6 +234,7 @@ export function LedgerView({ d, variant = 1, onVariant, poll }: { d: unknown; va
       {s === "off" ? <AthenaStateNote d={d} /> : (
         <>
           {s === "no_history" ? <AthenaStateNote d={d} /> : null}
+          <div className="text-[11.5px] text-muted" data-athena-cost>{costNote(d)}</div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7" data-athena-totals>
             {totalTiles(d).map((t) => (
               <div key={t.key} className="glass p-3" data-athena-total={t.key}>
@@ -242,16 +245,25 @@ export function LedgerView({ d, variant = 1, onVariant, poll }: { d: unknown; va
           </div>
           {ledgerEmpty(d) ? <Empty when="A paper position opens when the entry rule holds at a 15m close inside the hours.">No paper position yet</Empty> : (
             <>
-              <Panel title="R curve" hint="Net R after each closed paper trade, at the modelled cost." poll={poll}><RCurve points={curveOf(d)} /></Panel>
+              <Panel title="R curve" hint="Net R after each closed paper position in the list (the latest 100), at the modelled cost." poll={poll}>
+                <RCurve points={curveOf(d)} />
+                {exitCounts(d).length ? (
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5" data-athena-exits>
+                    <span className="text-[11px] text-muted">Exits</span>
+                    {exitCounts(d).map((x) => <Badge key={x.key} tone={x.tone}>{`${x.word} · ${x.n}`}</Badge>)}
+                  </div>
+                ) : null}
+              </Panel>
               <Panel title={`Open · ${open.length}`} hint={LOCK_HINT}>
                 {open.length === 0 ? <Empty>No open paper position</Empty> : (
                   <div className="overflow-x-auto"><table className="w-full text-[12px]" data-athena-open={open.length}>
-                    <thead><tr className="text-left text-[11px] text-muted"><th className="py-1.5 pr-3 font-medium">Opened</th><th className="pr-3 font-medium">Side</th><th className="pr-3 font-medium">Now</th><th className="font-medium">Lock</th></tr></thead>
+                    <thead><tr className="text-left text-[11px] text-muted"><th className="py-1.5 pr-3 font-medium">Opened</th><th className="pr-3 font-medium">Side</th><th className="pr-3 font-medium">Now</th><th className="pr-3 font-medium">Held</th><th className="font-medium">Lock</th></tr></thead>
                     <tbody>{open.map((r) => (
                       <tr key={r.id} className="border-t border-white/5">
                         <td className="mono py-1.5 pr-3 text-fg-2">{r.opened}</td>
                         <td className={clsx("mono pr-3", TEXT[sideTone(r.side)])}>{sideWord(r.side)}</td>
                         <td className={clsx("mono pr-3", TEXT[rTone(r.rNow)])}>{rText(r.rNow)}</td>
+                        <td className="mono pr-3 text-fg-2">{r.held}</td>
                         <td><Badge tone={LOCK_TONE(r.lock)}>{lockWord(r.lock)}</Badge></td>
                       </tr>
                     ))}</tbody>
@@ -261,12 +273,13 @@ export function LedgerView({ d, variant = 1, onVariant, poll }: { d: unknown; va
               <Panel title={`Closed · ${closed.length}`} hint="Each closed paper position, newest first, in R with how it ended.">
                 {closed.length === 0 ? <Empty>No closed paper position yet</Empty> : (
                   <div className="overflow-x-auto"><table className="w-full text-[12px]" data-athena-closed={closed.length}>
-                    <thead><tr className="text-left text-[11px] text-muted"><th className="py-1.5 pr-3 font-medium">Closed</th><th className="pr-3 font-medium">Side</th><th className="pr-3 font-medium">R</th><th className="pr-3 font-medium">Lock</th><th className="font-medium">Exit</th></tr></thead>
+                    <thead><tr className="text-left text-[11px] text-muted"><th className="py-1.5 pr-3 font-medium">Closed</th><th className="pr-3 font-medium">Side</th><th className="pr-3 font-medium">R</th><th className="pr-3 font-medium">Held</th><th className="pr-3 font-medium">Lock</th><th className="font-medium">Exit</th></tr></thead>
                     <tbody>{closed.map((r) => (
                       <tr key={r.id} className="border-t border-white/5">
                         <td className="mono py-1.5 pr-3 text-fg-2">{r.closed}</td>
                         <td className={clsx("mono pr-3", TEXT[sideTone(r.side)])}>{sideWord(r.side)}</td>
                         <td className={clsx("mono pr-3", TEXT[rTone(r.r)])}>{rText(r.r)}</td>
+                        <td className="mono pr-3 text-fg-2">{r.held}</td>
                         <td className="pr-3"><Badge tone={LOCK_TONE(r.lock)}>{lockWord(r.lock)}</Badge></td>
                         <td><Badge tone={exitTone(r.exit)}>{exitWord(r.exit)}</Badge></td>
                       </tr>
@@ -315,6 +328,7 @@ export function GateCard({ d }: { d: unknown }) {
   const rows = gateRows(d);
   return (
     <Panel title="Stage 1 gate" hint={GATE_HINT}>
+      {gateReady(d) ? <div className="mb-2.5"><Badge tone="ok">Both counts reached: the verdict is the owner&apos;s</Badge></div> : null}
       <div className="flex flex-col gap-2.5" data-athena-gate>
         {rows.map((r) => (
           <div key={r.key} className="glass-inner p-3" data-athena-gate-row={r.key} data-met={r.met == null ? "unknown" : String(r.met)}>
@@ -352,17 +366,19 @@ export function CompareView({ d, poll }: { d: unknown; poll?: Poll }) {
                   </div>
                   <WeekBars weeks={weeks} />
                   <div className="mt-3 overflow-x-auto"><table className="w-full text-[12px]" data-athena-week-table={weeks.length}>
-                    <thead><tr className="text-left text-[11px] text-muted"><th className="py-1.5 pr-3 font-medium">Week</th>{WEEK_SERIES.map((x) => <th key={x.key} className="pr-3 text-right font-medium">{x.label}</th>)}</tr></thead>
+                    <thead><tr className="text-left text-[11px] text-muted"><th className="py-1.5 pr-3 font-medium">Week of</th>{WEEK_SERIES.map((x) => <th key={x.key} className="pr-3 text-right font-medium">{x.label}</th>)}<th className="pr-3 text-right font-medium">Athena, up to 5</th></tr></thead>
                     <tbody>
                       {weeks.map((w) => (
                         <tr key={w.week} className="border-t border-white/5">
-                          <td className="mono py-1.5 pr-3 text-fg-2">{w.week}</td>
+                          <td className="mono py-1.5 pr-3 text-fg-2">{w.label}</td>
                           {WEEK_SERIES.map((x) => <td key={x.key} className={clsx("mono pr-3 text-right", TEXT[rTone(w[x.key])])}>{rText(w[x.key], 1)}</td>)}
+                          <td className="mono pr-3 text-right text-fg-2">{rText(w.athena5, 1)}</td>
                         </tr>
                       ))}
                       <tr className="border-t border-white/10 font-semibold">
                         <td className="py-1.5 pr-3 text-fg">Total</td>
                         {WEEK_SERIES.map((x) => <td key={x.key} className={clsx("mono pr-3 text-right", TEXT[rTone(tot[x.key])])}>{rText(tot[x.key], 1)}</td>)}
+                        <td className="mono pr-3 text-right text-fg-2">{rText(tot.athena5, 1)}</td>
                       </tr>
                     </tbody>
                   </table></div>

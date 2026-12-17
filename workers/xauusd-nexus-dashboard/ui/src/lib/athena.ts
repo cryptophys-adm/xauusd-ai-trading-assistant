@@ -9,13 +9,13 @@ import { T, type Tone } from "./tokens";
 // ---------------------------------------------------------------- reads (GET only, the three Athena endpoints)
 
 /**
- * The pages' reads, GET only, through the Nexus /api/* proxy to the AI Worker. The ledger has two variants: 1 position
+ * The contracts are cryptophys.athena.reading.v1, .ledger.v1 and .compare.v1 (the AI Worker's NL-1 and NL-2). The pages' reads, GET only, through the Nexus /api/* proxy to the AI Worker. The ledger has two variants: 1 position
  * (the variant of record, owner NL-D4) and up to 5. Nothing else is read on these pages.
  */
 export const ATHENA_READS = {
-  reading: { path: "/api/athena/reading", everyMs: 60_000, chart: false },
-  ledger1: { path: "/api/athena/ledger?variant=1", everyMs: 120_000, chart: false },
-  ledger5: { path: "/api/athena/ledger?variant=5", everyMs: 120_000, chart: false },
+  reading: { path: "/api/athena/reading?limit=50", everyMs: 60_000, chart: false },
+  ledger1: { path: "/api/athena/ledger?variant=1&limit=100", everyMs: 120_000, chart: false },
+  ledger5: { path: "/api/athena/ledger?variant=5&limit=100", everyMs: 120_000, chart: false },
   compare: { path: "/api/athena/compare?weeks=8", everyMs: 300_000, chart: false }
 } as const;
 export type AthenaRead = keyof typeof ATHENA_READS;
@@ -33,14 +33,21 @@ export const CLOUD_HINT = "The cloud TF room's own value for the same timeframe,
 export const HISTORY_HINT = "Not enough closed bars for the engine's buffers yet. The reading is recorded as missing, never guessed.";
 export const LOCK_HINT = "The lock ladder: at +0.13R the stop moves to +0.02R (lock 1), at +0.33R to +0.13R (lock 2), at +0.67R to +0.42R (lock 3). A stop is never widened.";
 export const VARIANT_HINT = "1 position is the variant of record (owner decision NL-D4). Up to 5 positions on one side is logged beside it.";
-export const GATE_HINT = "Stage 1 gate (RFC #1064, owner NL-D2): 8 trading weeks and 100 resolved paper trades, whichever is later. Then E with its bootstrap lower bound above 0, PF at least 1.3, and max drawdown within 8R for 1 position.";
+export const GATE_HINT = "Stage 1 gate (RFC #1064, owner NL-D2): 8 trading weeks and 100 resolved paper trades on the up-to-5 variant, whichever is later. Then, for 1 position: E with its bootstrap 95% lower bound above 0, PF at least 1.3, and max drawdown within 8R. The verdict is the owner's.";
 export const BASELINE_HINT = "The 1H-only baseline: the same hours, stop, target and locks, entered on the 1H trend alone.";
 
 /** The four timeframes, highest first, with their body keys. */
-export const ATHENA_TFS = [["d1", "D1"], ["h4", "4H"], ["h1", "1H"], ["m15", "15m"]] as const;
+export const ATHENA_TFS = [["D1", "D1"], ["H4", "4H"], ["H1", "1H"], ["M15", "15m"]] as const;
 export type AthenaTf = (typeof ATHENA_TFS)[number][0];
 export const DEFAULT_MARK = 0.15;
 export const DEFAULT_HOURS = { from: "07:00", to: "20:00" } as const;
+/** Why a 15m close opened no paper position (the body's `reason`), in words. */
+export const REASON_WORDS: Record<string, string> = {
+  ok: "Entry", no_quorum: "No quorum side", trend_not_aligned: "Trends not aligned", outside_burst_hours: "Outside the hours",
+  not_enough_history: "Not enough history"
+};
+export const reasonWord = (x: unknown): string => { const s = str(x); return s ? REASON_WORDS[s] ?? s.replace(/_/g, " ") : "—"; };
+export const reasonTone = (x: unknown): Tone => (str(x) === "ok" ? "ok" : str(x) === "not_enough_history" ? "late" : "plain");
 
 // ---------------------------------------------------------------- state
 
@@ -100,24 +107,28 @@ export const markOf = (d: unknown): number => {
 
 /**
  * The four readings, highest timeframe first. `passes`: whether this reading is at least the mark on the quorum's side
- * (null with no side or no reading); the page's tick beside a bar, never a second verdict on the rule (`entry_ok` is).
+ * (null with no side or no reading); the page's tick beside a bar, never a second verdict on the rule (`entry_rule_holds` is).
  */
 export function trendRows(d: unknown): TrendRow[] {
   const o = obj(d);
-  const r = obj(o?.readings);
+  const r = obj(o?.readings), c = obj(o?.cloud_tf);
   const side = sideOf(o?.side);
   const mark = markOf(d);
   return ATHENA_TFS.map(([tf, label]) => {
-    const row = obj(r?.[tf]);
-    const lean = clampLean(row?.lean);
-    const cloud = clampLean(row?.cloud);
+    const lean = clampLean(r?.[tf]);
+    const cloud = clampLean(c?.[tf]);
     const passes = lean == null || !side ? null : side === "long" ? lean >= mark : lean <= -mark;
     return { tf, label, lean, cloud, passes };
   });
 }
 
 /** Whether the entry rule holds now, as the body says (null when it does not say). */
-export const entryOk = (d: unknown): boolean | null => (typeof obj(d)?.entry_ok === "boolean" ? (obj(d)!.entry_ok as boolean) : null);
+export const entryOk = (d: unknown): boolean | null => (typeof obj(d)?.entry_rule_holds === "boolean" ? (obj(d)!.entry_rule_holds as boolean) : null);
+/** The quorum's long and short shares, "long 71% · short 29%"; null without a quorum. */
+export function quorumText(d: unknown): string | null {
+  const q = obj(obj(d)?.quorum);
+  return q && num(q.long_share) && num(q.short_share) ? `long ${pctText(q.long_share)} · short ${pctText(q.short_share)}` : null;
+}
 
 /** The trading-hours window: the body's, else 07:00–20:00 UTC; with the same window in GMT+7 and whether it is open. */
 export function hoursOf(d: unknown): { from: string; to: string; gmt7: string; open: boolean | null } {
@@ -129,19 +140,19 @@ export function hoursOf(d: unknown): { from: string; to: string; gmt7: string; o
   return { from, to, gmt7: `${plus7(from)}–${plus7(to)}`, open: typeof open === "boolean" ? open : null };
 }
 
-export type DecisionRow = { at: string; side: Side | null; entryOk: boolean | null; inHours: boolean | null; opened: boolean; note: string | null };
+export type DecisionRow = { at: string; side: Side | null; held: boolean | null; stance: string; reason: string | null; historyOk: boolean | null };
 /** The recent decisions, newest first, at most `max`. */
 export function decisionRows(d: unknown, max = 12): DecisionRow[] {
   const list = obj(d)?.decisions;
   if (!Array.isArray(list)) return [];
   const rows = list.map((x) => obj(x)).filter((x): x is Record<string, any> => !!x).map((x) => ({
-    at: whenPair(x.at),
-    ms: Date.parse(String(x.at ?? "")),
+    at: whenPair(x.bar_close),
+    ms: Date.parse(String(x.bar_close ?? "")),
     side: sideOf(x.side),
-    entryOk: typeof x.entry_ok === "boolean" ? x.entry_ok : null,
-    inHours: typeof x.in_hours === "boolean" ? x.in_hours : null,
-    opened: x.opened === true,
-    note: str(x.note)
+    held: typeof x.held === "boolean" ? x.held : null,
+    stance: str(x.stance) ?? "—",
+    reason: str(x.reason),
+    historyOk: typeof x.history_ok === "boolean" ? x.history_ok : null
   }));
   rows.sort((a, b) => (Number.isFinite(b.ms) ? b.ms : 0) - (Number.isFinite(a.ms) ? a.ms : 0));
   return rows.slice(0, max).map(({ ms: _ms, ...r }) => r);
@@ -172,26 +183,32 @@ export const EXIT_WORDS: Record<string, string> = {
 export const exitWord = (x: unknown): string => { const s = str(x); return s ? EXIT_WORDS[s] ?? s.replace(/_/g, " ") : "—"; };
 export const exitTone = (x: unknown): Tone => { const s = str(x); return s === "target" ? "bull" : s === "stop" ? "bear" : s?.startsWith("lock") ? "ok" : "plain"; };
 
-export type OpenRow = { id: string; side: Side | null; opened: string; rNow: number | null; lock: number };
-export type ClosedRow = { id: string; side: Side | null; opened: string; closed: string; r: number | null; lock: number; exit: string | null };
+export type OpenRow = { id: string; side: Side | null; opened: string; rNow: number | null; lock: number; held: string };
+export type ClosedRow = { id: string; side: Side | null; opened: string; closed: string; r: number | null; lock: number; exit: string | null; held: string };
+/** How long a position was held: "45 min", "3 h 15 min", "2 d 4 h". */
+export function holdText(min: unknown): string {
+  if (!num(min) || min < 0) return "—";
+  const m = Math.round(min);
+  if (m < 60) return `${m} min`;
+  if (m < 1440) return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
+  return `${Math.floor(m / 1440)} d${Math.floor((m % 1440) / 60) ? ` ${Math.floor((m % 1440) / 60)} h` : ""}`;
+}
 
 const rows = (x: unknown): Record<string, any>[] => (Array.isArray(x) ? x.map((y) => obj(y)).filter((y): y is Record<string, any> => !!y) : []);
 const idOf = (x: Record<string, any>, i: number): string => str(x.id) ?? (num(x.id) ? String(x.id) : `#${i + 1}`);
 
 export function openRows(d: unknown): OpenRow[] {
-  return rows(obj(d)?.open).map((x, i) => ({ id: idOf(x, i), side: sideOf(x.side), opened: whenPair(x.opened_at), rNow: num(x.r_now) ? x.r_now : null, lock: lockStage(x.lock) }));
+  return rows(obj(d)?.open).map((x, i) => ({ id: idOf(x, i), side: sideOf(x.side), opened: whenPair(x.opened_at), rNow: num(x.r) ? x.r : null, lock: lockStage(x.lock_stage), held: holdText(x.hold_minutes) }));
 }
 /** The closed positions, newest close first, at most `max`. */
 export function closedRows(d: unknown, max = 50): ClosedRow[] {
-  const list = rows(obj(d)?.closed).map((x, i) => ({ ms: Date.parse(String(x.closed_at ?? "")), row: { id: idOf(x, i), side: sideOf(x.side), opened: whenPair(x.opened_at), closed: whenPair(x.closed_at), r: num(x.r) ? x.r : null, lock: lockStage(x.lock), exit: str(x.exit) } }));
+  const list = rows(obj(d)?.closed).map((x, i) => ({ ms: Date.parse(String(x.closed_at ?? "")), row: { id: idOf(x, i), side: sideOf(x.side), opened: whenPair(x.opened_at), closed: whenPair(x.closed_at), r: num(x.r) ? x.r : null, lock: lockStage(x.lock_stage), exit: str(x.exit_reason), held: holdText(x.hold_minutes) } }));
   list.sort((a, b) => (Number.isFinite(b.ms) ? b.ms : 0) - (Number.isFinite(a.ms) ? a.ms : 0));
   return list.slice(0, max).map((x) => x.row);
 }
 
-/** The R curve: the body's points in time order, else the closed trades' running sum. */
+/** The R curve: the running sum of the closed positions in the body (the latest `limit`), oldest close first. */
 export function curveOf(d: unknown): number[] {
-  const c = rows(obj(d)?.curve).filter((p) => num(p.r)).map((p) => ({ ms: Date.parse(String(p.at ?? "")), r: p.r as number }));
-  if (c.length) return c.sort((a, b) => (Number.isFinite(a.ms) ? a.ms : 0) - (Number.isFinite(b.ms) ? b.ms : 0)).map((p) => p.r);
   const closed = rows(obj(d)?.closed).filter((x) => num(x.r)).map((x) => ({ ms: Date.parse(String(x.closed_at ?? "")), r: x.r as number }));
   closed.sort((a, b) => (Number.isFinite(a.ms) ? a.ms : 0) - (Number.isFinite(b.ms) ? b.ms : 0));
   let run = 0;
@@ -200,12 +217,14 @@ export function curveOf(d: unknown): number[] {
 
 export type TotalTile = { key: string; label: string; value: string; tone: Tone };
 /** The seven totals: trades, win%, E, PF, net R, max DD, longest losing run. */
-export function totalTiles(d: unknown): TotalTile[] {
-  const t = obj(obj(d)?.totals);
+/** A win share from the body: 0..1 as it is, 1..100 as a percentage. */
+export const winShare = (x: unknown): number | null => (!num(x) || x < 0 ? null : x > 1 ? Math.min(1, x / 100) : x);
+export function totalTiles(d: unknown, key: "totals" | "totals_cost_1x" = "totals"): TotalTile[] {
+  const t = obj(obj(d)?.[key]);
   const n = (k: string) => (num(t?.[k]) ? (t![k] as number) : null);
   return [
     { key: "trades", label: "Trades", value: n("trades") == null ? "—" : String(Math.round(n("trades")!)), tone: "plain" },
-    { key: "win_rate", label: "Win", value: pctText(n("win_rate")), tone: "plain" },
+    { key: "win_pct", label: "Win", value: pctText(winShare(n("win_pct"))), tone: "plain" },
     { key: "e", label: "E per trade", value: rText(n("e"), 3), tone: rTone(n("e")) },
     { key: "pf", label: "PF", value: pfText(n("pf")), tone: "plain" },
     { key: "net_r", label: "Net", value: rText(n("net_r"), 1), tone: rTone(n("net_r")) },
@@ -214,51 +233,75 @@ export function totalTiles(d: unknown): TotalTile[] {
   ];
 }
 export const ledgerEmpty = (d: unknown): boolean => openRows(d).length === 0 && rows(obj(d)?.closed).length === 0;
+/** The modelled cost ("1.5× spread") and the net at 1× beside it. */
+export function costNote(d: unknown): string {
+  const o = obj(d);
+  const m = num(o?.cost_multiple) ? `${o!.cost_multiple}×` : "the modelled";
+  const one = obj(o?.totals_cost_1x)?.net_r;
+  return `At ${m} spread cost${num(one) ? ` · net at 1×: ${rText(one, 1)}` : ""}`;
+}
+/** How the closed positions ended, in the order of EXIT_WORDS, with their counts (zeros left out). */
+export function exitCounts(d: unknown): { key: string; word: string; n: number; tone: Tone }[] {
+  const e = obj(obj(d)?.exits);
+  if (!e) return [];
+  const keys = [...Object.keys(EXIT_WORDS), ...Object.keys(e).filter((k) => !(k in EXIT_WORDS)).sort()];
+  return keys.filter((k) => num(e[k]) && e[k] > 0).map((k) => ({ key: k, word: exitWord(k), n: Math.round(e[k] as number), tone: exitTone(k) }));
+}
 
 // ---------------------------------------------------------------- vs Omega
 
-export type WeekRow = { week: string; athena: number | null; omega: number | null; baseline: number | null };
-/** The weeks, oldest first. */
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** A week's Monday (ISO date, UTC) as "15 Dec". */
+export function weekLabel(x: unknown): string {
+  const s = str(x);
+  const m = s ? /^(\d{4})-(\d{2})-(\d{2})/.exec(s) : null;
+  return m && Number(m[2]) >= 1 && Number(m[2]) <= 12 ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]}` : s ?? "—";
+}
+export type WeekRow = { week: string; label: string; athena: number | null; athena5: number | null; omega: number | null; baseline: number | null; trades: number | null };
+/** The weeks, oldest first. Athena is the variant of record (1 position); up to 5 is shown in the table only. */
 export function weekRows(d: unknown): WeekRow[] {
   return rows(obj(d)?.weeks).map((w, i) => ({
     week: str(w.week) ?? `Week ${i + 1}`,
-    athena: num(w.athena_r) ? w.athena_r : null,
-    omega: num(w.omega_r) ? w.omega_r : null,
-    baseline: num(w.baseline_r) ? w.baseline_r : null
+    label: weekLabel(w.week),
+    athena: num(w.athena_1) ? w.athena_1 : null,
+    athena5: num(w.athena_5) ? w.athena_5 : null,
+    omega: num(w.omega) ? w.omega : null,
+    baseline: num(w.baseline) ? w.baseline : null,
+    trades: num(w.trades_1) ? w.trades_1 : null
   })).sort((a, b) => a.week.localeCompare(b.week));
 }
 export const WEEK_SERIES = [
-  { key: "athena", label: "Athena", color: T.okFill },
+  { key: "athena", label: "Athena, 1 position", color: T.okFill },
   { key: "omega", label: "Omega realised", color: T.fg },
   { key: "baseline", label: "1H-only baseline", color: T.offFill }
 ] as const;
 /** The series' totals over the weeks shown. */
-export function weekTotals(w: WeekRow[]): Record<"athena" | "omega" | "baseline", number | null> {
-  const sum = (k: "athena" | "omega" | "baseline") => { const v = w.map((x) => x[k]).filter(num); return v.length ? v.reduce((a, b) => a + b, 0) : null; };
-  return { athena: sum("athena"), omega: sum("omega"), baseline: sum("baseline") };
+export function weekTotals(w: WeekRow[]): Record<"athena" | "athena5" | "omega" | "baseline", number | null> {
+  const sum = (k: "athena" | "athena5" | "omega" | "baseline") => { const v = w.map((x) => x[k]).filter(num); return v.length ? v.reduce((a, b) => a + b, 0) : null; };
+  return { athena: sum("athena"), athena5: sum("athena5"), omega: sum("omega"), baseline: sum("baseline") };
 }
 
 export type GateRow = { key: string; label: string; value: string; need: string; met: boolean | null; progress: number | null };
 /** The stage-1 gate's five rows; `met` null when the body has no value. */
 export function gateRows(d: unknown): GateRow[] {
   const g = obj(obj(d)?.gate);
-  const pair = (k: string, need: number) => {
-    const p = obj(g?.[k]);
-    const have = num(p?.have) ? p!.have as number : null;
-    const n = num(p?.need) && p!.need > 0 ? p!.need as number : need;
-    return { have, need: n };
-  };
-  const weeks = pair("weeks", 8), resolved = pair("resolved", 100);
-  const e = num(g?.e) ? g!.e as number : null, lo = num(g?.e_lower) ? g!.e_lower as number : null;
-  const pf = num(g?.pf) ? g!.pf as number : null, dd = num(g?.max_dd_r) ? Math.abs(g!.max_dd_r as number) : null;
+  const pair = (have: string, needKey: string, need: number) => ({
+    have: num(g?.[have]) ? g![have] as number : null,
+    need: num(g?.[needKey]) && g![needKey] > 0 ? g![needKey] as number : need
+  });
+  const weeks = pair("weeks_done", "weeks_needed", 8), resolved = pair("resolved_5", "resolved_needed", 100);
+  const e = num(g?.e_1) ? g!.e_1 as number : null, lo = num(g?.e_1_lb95) ? g!.e_1_lb95 as number : null;
+  const pf = num(g?.pf_1) ? g!.pf_1 as number : null, dd = num(g?.max_dd_1) ? Math.abs(g!.max_dd_1 as number) : null;
   const frac = (h: number | null, n: number) => (h == null ? null : Math.max(0, Math.min(1, h / n)));
   return [
     { key: "weeks", label: "Trading weeks", value: weeks.have == null ? "—" : String(weeks.have), need: `of ${weeks.need}`, met: weeks.have == null ? null : weeks.have >= weeks.need, progress: frac(weeks.have, weeks.need) },
-    { key: "resolved", label: "Resolved trades", value: resolved.have == null ? "—" : String(resolved.have), need: `of ${resolved.need}`, met: resolved.have == null ? null : resolved.have >= resolved.need, progress: frac(resolved.have, resolved.need) },
-    { key: "e", label: "E per trade", value: e == null ? "—" : `${rText(e, 3)} (low ${rText(lo, 3)})`, need: "lower bound > 0", met: lo == null ? null : lo > 0, progress: null },
-    { key: "pf", label: "PF", value: pfText(pf), need: "≥ 1.3", met: pf == null ? null : pf >= 1.3, progress: null },
+    { key: "resolved", label: "Resolved trades, up to 5", value: resolved.have == null ? "—" : String(resolved.have), need: `of ${resolved.need}`, met: resolved.have == null ? null : resolved.have >= resolved.need, progress: frac(resolved.have, resolved.need) },
+    { key: "e", label: "E per trade, 1 position", value: e == null ? "—" : `${rText(e, 3)} (95% low ${rText(lo, 3)})`, need: "lower bound > 0", met: lo == null ? null : lo > 0, progress: null },
+    { key: "pf", label: "PF, 1 position", value: pfText(pf), need: "≥ 1.3", met: pf == null ? null : pf >= 1.3, progress: null },
     { key: "max_dd", label: "Max DD, 1 position", value: rAbs(dd), need: "≤ 8R", met: dd == null ? null : dd <= 8, progress: null }
   ];
 }
+/** Both counts reached: the gate can be read (the verdict is the owner's). */
+export const gateReady = (d: unknown): boolean => obj(obj(d)?.gate)?.ready === true;
 export const gateWord = (met: boolean | null): string => (met == null ? "Not yet" : met ? "Met" : "Not met");
 export const gateTone = (met: boolean | null): Tone => (met == null ? "off" : met ? "ok" : "late");

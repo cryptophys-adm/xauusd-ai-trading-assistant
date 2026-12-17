@@ -1,3 +1,21 @@
 {
-  "mode": "off"
+  "schema": "cryptophys.athena.compare.v1",
+  "mode": "off",
+  "weeks": [],
+  "gate": {
+    "weeks_done": 0,
+    "weeks_needed": 8,
+    "resolved_5": 0,
+    "resolved_needed": 100,
+    "variant_of_record": 1,
+    "e_1": null,
+    "e_1_lb95": null,
+    "pf_1": null,
+    "max_dd_1": 0,
+    "e_5": null,
+    "e_5_lb95": null,
+    "pf_5": null,
+    "max_dd_5": 0,
+    "ready": false
+  }
 }

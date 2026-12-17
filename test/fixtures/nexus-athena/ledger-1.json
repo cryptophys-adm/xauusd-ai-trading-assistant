@@ -1,105 +1,129 @@
 {
+  "schema": "cryptophys.athena.ledger.v1",
   "mode": "record",
-  "history_ok": true,
   "variant": 1,
+  "cost_multiple": 1.5,
   "open": [
     {
-      "id": "p7",
-      "side": "long",
+      "id": "a7",
+      "variant": 1,
+      "side": "BUY",
       "opened_at": "2026-12-17T08:00:00Z",
-      "r_now": 0.18,
-      "lock": 1
+      "closed_at": null,
+      "status": "open",
+      "r": 0.18,
+      "r_cost_1x": 0.182,
+      "lock_stage": 1,
+      "exit_reason": null,
+      "hold_minutes": 25
     }
   ],
   "closed": [
     {
-      "id": "p1",
-      "side": "long",
-      "opened_at": "2026-12-15T09:15:00Z",
-      "closed_at": "2026-12-15T11:30:00Z",
-      "r": 0.02,
-      "lock": 1,
-      "exit": "lock1"
-    },
-    {
-      "id": "p2",
-      "side": "long",
-      "opened_at": "2026-12-15T13:00:00Z",
-      "closed_at": "2026-12-15T16:45:00Z",
-      "r": 0.13,
-      "lock": 2,
-      "exit": "lock2"
-    },
-    {
-      "id": "p3",
-      "side": "short",
-      "opened_at": "2026-12-16T08:30:00Z",
-      "closed_at": "2026-12-16T09:45:00Z",
-      "r": -1.004,
-      "lock": 0,
-      "exit": "stop"
-    },
-    {
-      "id": "p4",
-      "side": "long",
-      "opened_at": "2026-12-16T10:00:00Z",
-      "closed_at": "2026-12-16T15:15:00Z",
-      "r": 0.996,
-      "lock": 3,
-      "exit": "target"
-    },
-    {
-      "id": "p5",
-      "side": "long",
-      "opened_at": "2026-12-16T15:30:00Z",
-      "closed_at": "2026-12-16T18:00:00Z",
-      "r": 0.42,
-      "lock": 3,
-      "exit": "lock3"
-    },
-    {
-      "id": "p6",
-      "side": "short",
+      "id": "a6",
+      "variant": 1,
+      "side": "SELL",
       "opened_at": "2026-12-16T19:00:00Z",
       "closed_at": "2026-12-17T07:00:00Z",
+      "status": "closed",
       "r": 0.02,
-      "lock": 1,
-      "exit": "opposite"
-    }
-  ],
-  "curve": [
-    {
-      "at": "2026-12-15T11:30:00Z",
-      "r": 0.02
+      "r_cost_1x": 0.022,
+      "lock_stage": 1,
+      "exit_reason": "opposite",
+      "hold_minutes": 720
     },
     {
-      "at": "2026-12-15T16:45:00Z",
-      "r": 0.15
+      "id": "a5",
+      "variant": 1,
+      "side": "BUY",
+      "opened_at": "2026-12-16T15:30:00Z",
+      "closed_at": "2026-12-16T18:00:00Z",
+      "status": "closed",
+      "r": 0.42,
+      "r_cost_1x": 0.422,
+      "lock_stage": 3,
+      "exit_reason": "lock3",
+      "hold_minutes": 150
     },
     {
-      "at": "2026-12-16T09:45:00Z",
-      "r": -0.854
+      "id": "a4",
+      "variant": 1,
+      "side": "BUY",
+      "opened_at": "2026-12-16T10:00:00Z",
+      "closed_at": "2026-12-16T15:15:00Z",
+      "status": "closed",
+      "r": 0.996,
+      "r_cost_1x": 0.998,
+      "lock_stage": 3,
+      "exit_reason": "target",
+      "hold_minutes": 315
     },
     {
-      "at": "2026-12-16T15:15:00Z",
-      "r": 0.142
+      "id": "a3",
+      "variant": 1,
+      "side": "SELL",
+      "opened_at": "2026-12-16T08:30:00Z",
+      "closed_at": "2026-12-16T09:45:00Z",
+      "status": "closed",
+      "r": -1.004,
+      "r_cost_1x": -1.002,
+      "lock_stage": 0,
+      "exit_reason": "stop",
+      "hold_minutes": 75
     },
     {
-      "at": "2026-12-16T18:00:00Z",
-      "r": 0.562
+      "id": "a2",
+      "variant": 1,
+      "side": "BUY",
+      "opened_at": "2026-12-15T13:00:00Z",
+      "closed_at": "2026-12-15T16:45:00Z",
+      "status": "closed",
+      "r": 0.13,
+      "r_cost_1x": 0.132,
+      "lock_stage": 2,
+      "exit_reason": "lock2",
+      "hold_minutes": 225
     },
     {
-      "at": "2026-12-17T07:00:00Z",
-      "r": 0.582
+      "id": "a1",
+      "variant": 1,
+      "side": "BUY",
+      "opened_at": "2026-12-15T09:15:00Z",
+      "closed_at": "2026-12-15T11:30:00Z",
+      "status": "closed",
+      "r": 0.02,
+      "r_cost_1x": 0.022,
+      "lock_stage": 1,
+      "exit_reason": "lock1",
+      "hold_minutes": 135
     }
   ],
   "totals": {
     "trades": 6,
-    "win_rate": 0.833,
+    "win_pct": 83.3,
     "e": 0.098,
     "pf": 1.58,
     "net_r": 0.585,
     "max_dd_r": 1.004,
     "longest_losing_run": 1
+  },
+  "totals_cost_1x": {
+    "trades": 6,
+    "win_pct": 83.3,
+    "e": 0.1,
+    "pf": 1.6,
+    "net_r": 0.597,
+    "max_dd_r": 1.002,
+    "longest_losing_run": 1
+  },
+  "exits": {
+    "lock1": 1,
+    "lock2": 1,
+    "lock3": 1,
+    "target": 1,
+    "stop": 1,
+    "time": 0,
+    "opposite": 1,
+    "day_limit": 0
   }
 }
