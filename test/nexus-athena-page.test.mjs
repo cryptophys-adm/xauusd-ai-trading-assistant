@@ -237,12 +237,12 @@ test("ATH11 bar_gap: an incomplete decision has its own words and empty state, a
   assert.equal(u.lib.reasonWord("bar_gap"), "Incomplete bars");
   assert.equal(u.lib.reasonTone("bar_gap"), "late");
   assert.equal(u.lib.reasonTone("not_enough_history"), "late");
-  assert.equal(u.lib.GAP_HINT, "Incomplete bars: a 15m, 1H or 4H bar is missing. The decision is recorded as incomplete, never guessed.");
+  assert.equal(u.lib.GAP_HINT, "A 15m, 1H or 4H bar is missing. The decision is recorded as incomplete, never guessed.");
   const d = fx("reading-bar-gap");
   assert.equal(u.lib.athenaState(d), "no_history");
   assert.equal(u.lib.incompleteKind(d), "gap");
   assert.equal(u.lib.incompleteKind(fx("reading-no-history")), "short");
   const h = html(u, u.ReadingView, { d });
-  assert.ok(h.includes('data-athena-history="gap"') && h.includes("Incomplete bars") && h.includes("a 15m, 1H or 4H bar is missing"));
+  assert.ok(h.includes('data-athena-history="gap"') && h.includes("Incomplete bars") && h.includes("A 15m, 1H or 4H bar is missing") && !h.includes("Incomplete bars: "));
   assert.ok(!h.includes("Not enough history yet") && !h.includes("data-athena-quorum") && h.includes('data-athena-entry="unknown"'));
 });

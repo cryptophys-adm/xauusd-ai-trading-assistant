@@ -1553,7 +1553,7 @@ const ATHENA_VIEWS: Entry[] = [
   { name: "AthenaReadingOff", View: ({ d }) => <ReadingView d={d} />, fixture: athReadingOff, shows: ["Recording starts when ATHENA_MODE is record.", "ATHENA_MODE · off", 'data-athena-state="off"', "data-athena-banner"], hides: ["data-athena-tf", "Recent decisions"] },
   { name: "AthenaReadingNoHistory", View: ({ d }) => <ReadingView d={d} />, fixture: athReadingShort, shows: ["Not enough history yet", 'data-athena-history="short"', 'data-athena-state="no_history"', "never guessed", 'data-athena-entry="unknown"', "· None", 'data-athena-decisions="1"', "Not enough history"], hides: [...ATHENA_NO, "data-athena-quorum", "Incomplete bars"] },
   { name: "AthenaReadingBarGap", View: ({ d }) => <ReadingView d={d} />, fixture: athReadingGap,
-    shows: ["Incomplete bars", 'data-athena-history="gap"', 'data-athena-state="no_history"', "a 15m, 1H or 4H bar is missing", "never guessed", 'data-athena-entry="unknown"', 'data-athena-decisions="2"', ">Entry<"],
+    shows: ["Incomplete bars", 'data-athena-history="gap"', 'data-athena-state="no_history"', "A 15m, 1H or 4H bar is missing", "never guessed", 'data-athena-entry="unknown"', 'data-athena-decisions="2"', ">Entry<"],
     hides: [...ATHENA_NO, "data-athena-quorum", "Not enough history yet", 'data-athena-history="short"'] },
   { name: "AthenaLedger1", View: ({ d }) => <LedgerView d={d} variant={1} />, fixture: athLedger1,
     shows: ["Athena › Paper Ledger", "Record only: no order is sent and no decision reads Athena.", 'data-athena-variant="1"', "1 position · of record", "Up to 5", 'aria-selected="true"',
