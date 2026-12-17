@@ -85,7 +85,7 @@ test("N1B-1 the AI Worker's verifier is the Omega Worker's, text for text; the r
   certsDown = true;
   assert.deepEqual(await reader(tokens.owner), { reader: false, reason: "signing_keys_unavailable" });
   certsDown = false;
-  assert.deepEqual([...aj.OWNER_READ_PATHS], ["/api/omega/position-manager", "/api/deals"]);
+  assert.deepEqual([...aj.OWNER_READ_PATHS], ["/api/omega/position-manager", "/api/deals", "/api/athena/reading", "/api/athena/ledger", "/api/athena/compare"]);
 });
 
 test("N1B-2 the AI Worker: position-manager and deals 403 owner_only for a viewer and on any JWT failure; the owner and a service token read", async () => {

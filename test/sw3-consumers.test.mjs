@@ -46,6 +46,7 @@ test("SW3C-3 wrangler: every consumer at record through SW3_CONSUMERS, none of t
   // secrets = 99 of Cloudflare's 128 (test/text-binding-budget.test.mjs TB-1 and TB-3 keep the hard limit);
   // OUTCOME_SCORING_V4_MODE (owner 2026-12-13, record) is the 86th: 100 of 128; COUNCIL_SUBSTITUTE_GATE_MODE (owner
   // 2026-12-14, record) is the 87th: 101 of 128; DEBIAS_QUORUM_MODE and MODEL_BASELINE_REGULARIZED (owner 2026-12-15, on)
-  // are the 88th and 89th: 103 of 128; CALENDAR_PRIMARY_MODE (owner 2026-12-16, record) is the 90th: 104 of 128.
-  assert.ok(Object.keys(v).length <= 90, `vars ${Object.keys(v).length}`);
+  // are the 88th and 89th: 103 of 128; CALENDAR_PRIMARY_MODE (owner 2026-12-16, record) is the 90th: 104 of 128; ATHENA_MODE
+  // (Nexus Local, RFC #1064; owner 2026-12-17, record) is the 91st: 105 of 128.
+  assert.ok(Object.keys(v).length <= 91, `vars ${Object.keys(v).length}`);
 });
