@@ -40,7 +40,7 @@ test("SR-1 byte for byte: the decision rows, the run result, mode_shadow_plans, 
   // Strong-quorum sentence (owner 2026-12-17, "Draft prompt fix"): the decision rows re-pinned again (the council's system message gains
   // STRONG_QUORUM_PROMPT on a strong quorum and decision.council_prompt its size; test/strong-quorum-prompt.test.mjs SQ-5); the plans,
   // plan rows, setups and the pure shadow pass are unchanged.
-  assert.deepEqual([pinned.scenarios.buy.decisions, pinned.scenarios.buy.plans], ["cbff0d31153f8235d91f8e84947b6d9e45f5fbf62076c8d2b8e73a71d906c301", "d458986393164672adf17ff094b7ddb1e09be68e423ff9b07cda2ac75161c836"]);
+  assert.deepEqual([pinned.scenarios.buy.decisions, pinned.scenarios.buy.plans], ["56af3cc776e3637c9a4399c7497db7cde5e574739e455711ebf3fdc8e6928f35", "d458986393164672adf17ff094b7ddb1e09be68e423ff9b07cda2ac75161c836"]);
 });
 
 test("SR-2 no writer and no reader of the removed parts remains; the tables are left (no DROP), and nothing writes them", () => {

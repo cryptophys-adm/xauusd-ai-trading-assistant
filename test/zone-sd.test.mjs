@@ -199,7 +199,7 @@ test("ZS-8 SD_LEVELS off (unset or 'off'): the strategy, record, council, EA sig
   // Strong-quorum sentence (owner 2026-12-17, "Draft prompt fix"): re-pinned. On this strong quorum the council's system message
   // gains STRONG_QUORUM_PROMPT and decision.council_prompt its size; nothing else moved (test/strong-quorum-prompt.test.mjs SQ-5
   // undoes exactly those two and gets main's pin back).
-  for (const [opts, pin] of [[{}, "ce791ec3bc59f15928c398807d841a2d5031ca09d5a6c4f35c49fdd0e0d160fe"], [{ prophet: true, aegis: true }, "a29e06eb41fc9cb4b74e7ee6b4affbf5e6d6ae9d1e2e7922b30220fa1bb159db"]]) {
+  for (const [opts, pin] of [[{}, "bf14ebc4ecee0c5e04f3f3e564cb8e589a1779c0166e8d0d3b59209d8471d088"], [{ prophet: true, aegis: true }, "d55089064a8a69ebab4baa15dd51bfc88a22073e1caa655113c354a92b74382a"]]) {
     for (const modes of [undefined, { sdLevels: "off" }]) {
       const { run, ...rest } = await zoneScenario(mods, { db: d1, kv, ...opts, ...(modes ? { modes } : {}) });
       assert.equal(sha(rest), pin, `${JSON.stringify(opts)} ${JSON.stringify(modes)}`);

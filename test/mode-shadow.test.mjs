@@ -470,7 +470,7 @@ test("MSH-15 off is byte-identical: the decision record, the plan setups and sta
     // Strong-quorum sentence (owner 2026-12-17, "Draft prompt fix"): re-pinned. On this strong quorum the council's system message
     // gains STRONG_QUORUM_PROMPT and decision.council_prompt its size; nothing else moved (test/strong-quorum-prompt.test.mjs SQ-5
     // undoes exactly those two and gets main's pin back).
-    decision: "210d1a2b43df2750a92b9f6df7d1eb6ce516106eb5ca9e1bfc8730a879aefb2a",
+    decision: "0fa1a7ee26121973257c4104e83d716cd3bda9403e1bfd3e7b48d3abdd681663",
     plan_rows: "663c461aa4ea51a3a8e201fbc690743c5ba34e602cc0c32e7260c40af111e8ac",
     plan_state: "2fa572e5ba680b30248fc0a1e125bd8ccc0f4257b0eb9f47760a98746b1a406f",
     selector: "5f17a243940b818b803c566632af458bebd87b56420d86faff09e5e78d11fa31",

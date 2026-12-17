@@ -67,7 +67,7 @@ const touchBars = (backs, { low = 3990, high = 3992, end = Date.parse(CLOSE) } =
 // Strong-quorum sentence (owner 2026-12-17, "Draft prompt fix"): re-pinned. On this strong quorum the council's system message
 // gains STRONG_QUORUM_PROMPT and decision.council_prompt its size; nothing else moved (test/strong-quorum-prompt.test.mjs SQ-5
 // undoes exactly those two and gets main's pin back).
-const Z0_9_PIN = "30bdee76d437a3686433c000b5c6bcc79b7f9b418ebf039536e2e746331165ea";
+const Z0_9_PIN = "ad7cc32db34da0744bbfe3fb7d7b85c95d6462c4ee295acb30921c9cae6fb6ec";
 
 test("Z0-1 the constants: the Key Level Agent's timeframe weights, the strategy's trend lean, ZONE_NEED and the switch", () => {
   assert.deepEqual(ZONE_TF_WEIGHT, TF_WEIGHT);

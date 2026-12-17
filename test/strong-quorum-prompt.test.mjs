@@ -61,6 +61,8 @@ test("SQ-3 the sentence keeps WAIT open for a named reason, names no price, and 
   assert.match(s, /conflicts/);
   assert.match(s, /high-impact release/);
   assert.match(s, /news/);
+  // Owner 2026-12-17 (#1074 review): thin liquidity or no active session, read from the evidence's session block, is a reason to wait.
+  assert.match(s, /thin liquidity or no active session \(context\.market\.session\)/);
   assert.match(s, /confirmation candle that has not fired yet is not such a reason/);
   assert.match(s, /BUY and SELL alike/);
   assert.doesNotMatch(s, /\d{3,}\.\d/, "no price-like number");
@@ -81,6 +83,15 @@ test("SQ-5 the only difference on a re-pinned scenario: undo the sentence (and i
   const { run: _run, ...rest } = await quiet(() => zoneScenario({ se, de, ea, pp, pa, pl }, { db: d1, kv, modes: { zoneTypes: "off" } }));
   assert.ok(rest.messages[0].content.includes(de.STRONG_QUORUM_PROMPT), "the scenario's council saw the sentence");
   assert.ok(de.strongQuorumSide(rest.evidence), "its evidence holds a strong quorum");
-  assert.equal(sha(rest), "30bdee76d437a3686433c000b5c6bcc79b7f9b418ebf039536e2e746331165ea", "Z0-9's pin, re-pinned");
-  assert.equal(sha(undoStrongQuorum(rest)), "728896d3e7f491385e1ea1e34d1d51844e634d8041770ea917708cee0fd25845", "main b2b3da99's Z0-9 pin");
+  assert.equal(sha(rest), "ad7cc32db34da0744bbfe3fb7d7b85c95d6462c4ee295acb30921c9cae6fb6ec", "Z0-9's pin, re-pinned");
+  assert.equal(sha(undoStrongQuorum(rest)), "728896d3e7f491385e1ea1e34d1d51844e634d8041770ea917708cee0fd25845", "main's Z0-9 pin (b2b3da99, unchanged through b913e76f)");
+});
+
+test("SQ-6 the session block is a named reason to wait, on both sides: the sentence names it once and points at context.market.session", () => {
+  const s = de.STRONG_QUORUM_PROMPT;
+  assert.equal(s.split("thin liquidity or no active session").length, 2, "named once");
+  assert.ok(s.indexOf("thin liquidity") < s.indexOf("A confirmation candle"), "among the reasons to wait, before the candle rule");
+  for (const ev of [evidenceOf({ bear: 0.8, lean: -0.3, short: true }), evidenceOf({ bull: 0.8, lean: 0.3, long: true })]) {
+    assert.ok(de.councilMessages(ev)[0].content.includes("thin liquidity or no active session (context.market.session)"));
+  }
 });
