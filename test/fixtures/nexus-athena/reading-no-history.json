@@ -1,0 +1,35 @@
+{
+  "schema": "cryptophys.athena.reading.v1",
+  "mode": "record",
+  "bar_close": "2026-12-17T08:00:00Z",
+  "in_hours": true,
+  "history_ok": false,
+  "readings": {
+    "D1": null,
+    "H4": 0.2,
+    "H1": 0.1,
+    "M15": 0.05
+  },
+  "cloud_tf": {
+    "D1": 0.3,
+    "H4": 0.25,
+    "H1": null,
+    "M15": null
+  },
+  "cards": [],
+  "quorum": null,
+  "side": null,
+  "entry_rule_holds": null,
+  "stance": "WAIT",
+  "reason": "not_enough_history",
+  "decisions": [
+    {
+      "bar_close": "2026-12-17T08:00:00Z",
+      "side": null,
+      "held": false,
+      "stance": "WAIT",
+      "reason": "not_enough_history",
+      "history_ok": false
+    }
+  ]
+}

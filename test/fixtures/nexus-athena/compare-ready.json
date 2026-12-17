@@ -1,0 +1,33 @@
+{
+  "schema": "cryptophys.athena.compare.v1",
+  "mode": "record",
+  "weeks": [
+    {
+      "week": "2026-12-14",
+      "athena_1": 0.59,
+      "athena_5": 1.7,
+      "trades_1": 12,
+      "trades_5": 40,
+      "omega": 0.3,
+      "trades_omega": 5,
+      "baseline": 0.2,
+      "trades_baseline": 9
+    }
+  ],
+  "gate": {
+    "weeks_done": 8,
+    "weeks_needed": 8,
+    "resolved_5": 112,
+    "resolved_needed": 100,
+    "variant_of_record": 1,
+    "e_1": 0.071,
+    "e_1_lb95": 0.011,
+    "pf_1": 1.42,
+    "max_dd_1": 3.1,
+    "e_5": 0.066,
+    "e_5_lb95": 0.004,
+    "pf_5": 1.38,
+    "max_dd_5": 6.2,
+    "ready": true
+  }
+}

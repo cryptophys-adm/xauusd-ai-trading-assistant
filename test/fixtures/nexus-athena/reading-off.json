@@ -1,0 +1,26 @@
+{
+  "schema": "cryptophys.athena.reading.v1",
+  "mode": "off",
+  "bar_close": null,
+  "in_hours": null,
+  "history_ok": null,
+  "readings": {
+    "D1": null,
+    "H4": null,
+    "H1": null,
+    "M15": null
+  },
+  "cloud_tf": {
+    "D1": null,
+    "H4": null,
+    "H1": null,
+    "M15": null
+  },
+  "cards": [],
+  "quorum": null,
+  "side": null,
+  "entry_rule_holds": null,
+  "stance": null,
+  "reason": null,
+  "decisions": []
+}
