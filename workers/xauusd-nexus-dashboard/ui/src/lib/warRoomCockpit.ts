@@ -301,10 +301,10 @@ export function alStampsOf(e: any): AlStamps {
     ] };
   const c = obj(lv?.counts);
   const n = (...ks: string[]) => ks.reduce((t, k) => t + (num(c?.[k]) ? c![k] : 0), 0);
-  const levels: AlStampRow = { key: "levels", label: "Levels", mode: str(lv?.mode), title: lv ? "Algo Labs order blocks, breakers and fair-value gaps (zones), S&D-confirmed zones and swing and BOS/CHoCH levels from the last closed 5m bar; under on they join the key levels." : off("levels"),
+  const levels: AlStampRow = { key: "levels", label: "Levels", mode: str(lv?.mode), title: lv ? "Algo Labs order blocks, breakers and fair-value gaps (zones), the ones an HTF zone confirms and swing and BOS/CHoCH levels from the last closed 5m bar; under on they join the key levels." : off("levels"),
     cells: !lv ? AL_DASH("zones") : !lv.available ? AL_UNREAD : [
       { k: "zones", v: String(n("order_block", "breaker", "fvg")), tone: "plain", title: `${n("order_block")} order blocks, ${n("breaker")} breakers, ${n("fvg")} fair-value gaps` },
-      { k: "S&D", v: String(n("sd_confirmed")), tone: "plain", title: "Zones the supply and demand read confirms" },
+      { k: "HTF", v: String(n("sd_confirmed")), tone: "plain", title: "Algo Labs zones an HTF zone (the 15m/1H/4H indicators) confirms" },
       { k: "structure", v: String(n("swing", "bos", "choch")), tone: "plain", title: `${n("swing")} swings, ${n("bos")} BOS, ${n("choch")} CHoCH` },
       ...(lv.mode === "on" ? [{ k: "joined", v: num(lv.joined) ? String(lv.joined) : "—", tone: "plain", title: "Key levels an Algo Labs level is part of" } as AlCell] : []),
     ] };
