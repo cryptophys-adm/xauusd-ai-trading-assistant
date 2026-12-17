@@ -4,7 +4,7 @@
 //   GET /api/athena/reading   the latest 15m reading and the last decisions
 //   GET /api/athena/ledger    a variant's paper positions and totals (1 position is the variant of record, NL-D4)
 //   GET /api/athena/compare   weekly R beside Omega and the 1H-trend baseline, and the stage-1 gate's progress (NL-D2)
-import { ATHENA_WEIGHTS, ATHENA_TFS } from "./athena-engine.mjs";
+import { ATHENA_WEIGHTS, ATHENA_TFS, ATHENA_SOURCE } from "./athena-engine.mjs";
 import { ATHENA_COST_MULTIPLE } from "./athena-paper.mjs";
 import { athenaMode, ensureAthenaTables } from "./athena-record.mjs";
 
@@ -16,6 +16,8 @@ const num = (v) => (v === null || v === undefined ? null : Number(v));
 
 export const ATHENA_GATE = Object.freeze({ weeks: 8, resolved_5: 100, variant_of_record: 1, bootstrap: Object.freeze({ resamples: 5000, mean_block_days: 5, seed: 1064 }) });
 export const ATHENA_EXITS = Object.freeze(["lock1", "lock2", "lock3", "target", "stop", "time", "opposite", "day_limit"]);
+/** The live version the 1-position arm copies (additive field of the ledger and the comparison; #1064, item 4). */
+export const ATHENA_LIVE_VERSION = Object.freeze({ variant: 1, tag: ATHENA_SOURCE.live_tag, commit: ATHENA_SOURCE.engine_commit });
 const CARD_COLS = [["D1", "d1"], ["H4", "h4"], ["H1", "h1"], ["M15", "m15"], ["KEY_LEVELS", "key_levels"], ["REGIME", "regime"], ["TREND_TF", "trend_tf"]];
 
 /** Pure: totals of closed R in close order. */
@@ -106,7 +108,7 @@ export async function readAthenaLedger(env, { variant = 1, limit = 100, now = Da
   const v = Number(variant) === 5 ? 5 : 1;
   const mode = athenaMode(env);
   const blank = athenaTotals([]);
-  const out = { schema: "cryptophys.athena.ledger.v1", mode, variant: v, cost_multiple: ATHENA_COST_MULTIPLE, open: [], closed: [], totals: blank, totals_cost_1x: blank, exits: Object.fromEntries(ATHENA_EXITS.map((k) => [k, 0])) };
+  const out = { schema: "cryptophys.athena.ledger.v1", mode, variant: v, live_version: v === ATHENA_LIVE_VERSION.variant ? { tag: ATHENA_LIVE_VERSION.tag, commit: ATHENA_LIVE_VERSION.commit } : null, cost_multiple: ATHENA_COST_MULTIPLE, open: [], closed: [], totals: blank, totals_cost_1x: blank, exits: Object.fromEntries(ATHENA_EXITS.map((k) => [k, 0])) };
   if (!(await tablesOk(env))) return out;
   const arm = v === 5 ? "p5" : "p1", arm1x = v === 5 ? "p5_c1" : "p1_c1";
   const rows = (await env.DB.prepare("SELECT arm, id, variant, side, opened_ms, closed_ms, status, r, lock_stage, exit_reason FROM athena_positions WHERE arm IN (?, ?) ORDER BY opened_ms").bind(arm, arm1x).all()).results ?? [];
@@ -129,7 +131,7 @@ export async function readAthenaCompare(env, { weeks = 8, now = Date.now() } = {
   const w = Math.min(26, Math.max(1, Number(weeks) || 8));
   const mode = athenaMode(env);
   const gateBlank = { weeks_done: 0, weeks_needed: ATHENA_GATE.weeks, resolved_5: 0, resolved_needed: ATHENA_GATE.resolved_5, variant_of_record: ATHENA_GATE.variant_of_record, e_1: null, e_1_lb95: null, pf_1: null, max_dd_1: 0, e_5: null, e_5_lb95: null, pf_5: null, max_dd_5: 0, ready: false };
-  const out = { schema: "cryptophys.athena.compare.v1", mode, weeks: [], gate: gateBlank };
+  const out = { schema: "cryptophys.athena.compare.v1", mode, live_version: { ...ATHENA_LIVE_VERSION }, weeks: [], gate: gateBlank };
   if (!(await tablesOk(env))) return out;
   const db = env.DB;
   const closedRows = (await db.prepare("SELECT arm, r, closed_ms FROM athena_positions WHERE status = 'closed' AND arm IN ('p1', 'p5', 'base') ORDER BY closed_ms").all()).results ?? [];

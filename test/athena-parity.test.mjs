@@ -31,7 +31,10 @@ function decisionAt(clock) {
 const tradeRow = (t) => ({ id: t.id.replace(/^ATHENA:/, "LOCAL:"), side: t.side, open_ms: t.open_ms, close_ms: t.close_ms, exit: t.exit, r: Math.round(t.r * 1e6) / 1e6 });
 
 test("PAR-1 the fixture names its source and input: the generated bars hash to the fixture's, the rules and weights are the port's", () => {
-  assert.equal(FX.engine_commit, ATHENA_SOURCE.engine_commit);
+  // exported at bc8d439; the live tag's engine (f8c341a) is byte for byte the same, and a re-export at the tag differs
+  // only in this label (scripts/athena/export-parity-fixtures.mjs --engine-label)
+  assert.equal(FX.engine_commit, ATHENA_SOURCE.fixture_commit);
+  assert.deepEqual([ATHENA_SOURCE.live_tag, ATHENA_SOURCE.engine_commit], ["nexus-local-live-2026-12-17", "f8c341a"]);
   assert.equal(FX.study_commit, ATHENA_SOURCE.study_commit);
   assert.equal(athenaBarsHash(S.m1), FX.input.sha256);
   assert.deepEqual([S.m1.length, S.m15.length, S.h1.length, S.h4.length], [FX.input.m1, FX.input.m15, FX.input.h1, FX.input.h4]);

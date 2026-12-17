@@ -4,7 +4,8 @@
 // decided, so test/athena-parity.test.mjs can check that the port (src/athena-engine.mjs, src/athena-paper.mjs) does
 // exactly the same. The private repository is read from a local checkout; nothing of it is copied here but its outputs.
 //
-//   node scripts/athena/export-parity-fixtures.mjs --engine=<checkout at bc8d439> --study=<checkout at 8362eb1>
+//   node scripts/athena/export-parity-fixtures.mjs --engine=<checkout at bc8d439> --study=<checkout at 8362eb1> [--out=<file>]
+//     [--engine-label=<commit>] [--study-label=<commit>]
 //
 // --engine  src/nexus-local-engine.mjs at bc8d439: every decision (the seven cards, the quorum, the stance, the plan).
 // --study   scripts/nexus-local-study.mjs at 8362eb1 (branch research/neutral-mark-study): runPeriod, the simulator the
@@ -18,6 +19,9 @@ import { athenaFixtureSeries, athenaBarsHash, ATHENA_FIXTURE_GEN } from "../../t
 
 const arg = (k) => process.argv.find((x) => x.startsWith(`--${k}=`))?.slice(k.length + 3);
 const enginePath = arg("engine"), studyPath = arg("study");
+// --out: write elsewhere (to compare a re-export with the committed fixture); the commit labels name the checkouts.
+const outPath = arg("out") ?? "test/fixtures/athena/parity.json";
+const engineLabel = arg("engine-label") ?? "bc8d439", studyLabel = arg("study-label") ?? "8362eb1";
 if (!enginePath || !studyPath) { console.error("usage: --engine=<checkout at bc8d439> --study=<checkout at 8362eb1>"); process.exit(2); }
 const load = (root, rel) => import(pathToFileURL(path.resolve(root, rel)).href);
 const engine = await load(enginePath, "src/nexus-local-engine.mjs");
@@ -63,7 +67,7 @@ for (const fills of ["1m", "5m"]) for (const maxPositions of [1, 5]) for (const 
 const out = {
   schema: "cryptophys.athena.parity-fixture.v1",
   note: "Expected outputs of the local engine (cryptophys-algo-labs-local) on the synthetic market of test/support/athena-bars.mjs. No real price: the bars are generated.",
-  engine_commit: "bc8d439", study_commit: "8362eb1",
+  engine_commit: engineLabel, study_commit: studyLabel,
   rules: { plan: "burst", burst_confirm: false, burst_trend: "d1", lean: RULES.lean, burst_tp: RULES.burst_tp, burst_stop: RULES.burst_stop, burst_locks: RULES.burst_locks, hours: [RULES.burst_from_hour, RULES.burst_to_hour], min_h1_bars: RULES.min_h1_bars, min_h4_bars: RULES.min_h4_bars, weights: engine.LOCAL_WEIGHTS },
   buffers: { m15: 520, h1: 520, h4: 140 },
   card_keys: CARD_KEYS,
@@ -73,7 +77,7 @@ const out = {
   input: { m1: m1.length, m15: m15.length, h1: h1.length, h4: h4.length, sha256: athenaBarsHash(m1) },
   decisions, runs,
 };
-const file = path.resolve("test/fixtures/athena/parity.json");
+const file = path.resolve(outPath);
 fs.mkdirSync(path.dirname(file), { recursive: true });
 fs.writeFileSync(file, JSON.stringify(out) + "\n");
 const count = (pred) => decisions.map((r) => ({ reason: r[2], stance: r[1] })).filter(pred).length;
