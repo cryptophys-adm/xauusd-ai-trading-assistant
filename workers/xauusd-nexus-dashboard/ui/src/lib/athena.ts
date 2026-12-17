@@ -10,12 +10,16 @@ import { T, type Tone } from "./tokens";
 
 /**
  * The contracts are cryptophys.athena.reading.v1, .ledger.v1 and .compare.v1 (the AI Worker's NL-1 and NL-2). The pages' reads, GET only, through the Nexus /api/* proxy to the AI Worker. The ledger has two variants: 1 position
- * (the variant of record, owner NL-D4) and up to 5. Nothing else is read on these pages.
+ * (the variant of record, owner NL-D4) and up to 5, and three experimental management arms (#1076, ?arm=; experimental,
+ * not the live version). Nothing else is read on these pages.
  */
 export const ATHENA_READS = {
   reading: { path: "/api/athena/reading?limit=50", everyMs: 60_000, chart: false },
   ledger1: { path: "/api/athena/ledger?variant=1&limit=100", everyMs: 120_000, chart: false },
   ledger5: { path: "/api/athena/ledger?variant=5&limit=100", everyMs: 120_000, chart: false },
+  armMomentum: { path: "/api/athena/ledger?arm=momentum&limit=100", everyMs: 120_000, chart: false },
+  armAtrStop: { path: "/api/athena/ledger?arm=atr_stop&limit=100", everyMs: 120_000, chart: false },
+  armMomentumAtr: { path: "/api/athena/ledger?arm=momentum_atr&limit=100", everyMs: 120_000, chart: false },
   compare: { path: "/api/athena/compare?weeks=8", everyMs: 300_000, chart: false }
 } as const;
 export type AthenaRead = keyof typeof ATHENA_READS;
@@ -31,6 +35,7 @@ export const ATHENA_HINT = "Athena is the cloud record of Nexus Local: a four-tr
 export const RULE_HINT = "Each trend reading is (close − mean of the last 20 closes) / (2 × 14-bar ATR), clamped to −1..+1. The entry rule holds when all four readings are at least the mark on the quorum's side, at a 15m close inside the hours.";
 export const CLOUD_HINT = "The cloud TF room's own value for the same timeframe, logged beside the reading so a difference is seen, not assumed away.";
 export const HISTORY_HINT = "Not enough closed bars for the engine's buffers yet. The reading is recorded as missing, never guessed.";
+export const GAP_HINT = "A 15m, 1H or 4H bar is missing. The decision is recorded as incomplete, never guessed.";
 export const LOCK_HINT = "The lock ladder: at +0.13R the stop moves to +0.02R (lock 1), at +0.33R to +0.13R (lock 2), at +0.67R to +0.42R (lock 3). A stop is never widened.";
 export const VARIANT_HINT = "1 position is the variant of record (owner decision NL-D4). Up to 5 positions on one side is logged beside it.";
 export const GATE_HINT = "Stage 1 gate (RFC #1064, owner NL-D2): 8 trading weeks and 100 resolved paper trades on the up-to-5 variant, whichever is later. Then, for 1 position: E with its bootstrap 95% lower bound above 0, PF at least 1.3, and max drawdown within 8R. The verdict is the owner's.";
@@ -44,10 +49,14 @@ export const DEFAULT_HOURS = { from: "07:00", to: "20:00" } as const;
 /** Why a 15m close opened no paper position (the body's `reason`), in words. */
 export const REASON_WORDS: Record<string, string> = {
   ok: "Entry", no_quorum: "No quorum side", trend_not_aligned: "Trends not aligned", outside_burst_hours: "Outside the hours",
-  not_enough_history: "Not enough history"
+  not_enough_history: "Not enough history", bar_gap: "Incomplete bars"
 };
 export const reasonWord = (x: unknown): string => { const s = str(x); return s ? REASON_WORDS[s] ?? s.replace(/_/g, " ") : "—"; };
-export const reasonTone = (x: unknown): Tone => (str(x) === "ok" ? "ok" : str(x) === "not_enough_history" ? "late" : "plain");
+/** The reasons that leave a decision incomplete (history_ok false): shown amber, never as a reading. */
+export const INCOMPLETE_REASONS: readonly string[] = ["not_enough_history", "bar_gap"];
+export const reasonTone = (x: unknown): Tone => (str(x) === "ok" ? "ok" : INCOMPLETE_REASONS.includes(str(x) ?? "") ? "late" : "plain");
+/** Why an incomplete reading is incomplete: a gap in the bars, or not enough history (the default). */
+export const incompleteKind = (d: unknown): "gap" | "short" => (str(obj(d)?.reason) === "bar_gap" ? "gap" : "short");
 
 // ---------------------------------------------------------------- state
 
@@ -161,9 +170,50 @@ export const barCloseText = (d: unknown): string => whenPair(obj(d)?.bar_close);
 
 // ---------------------------------------------------------------- Paper Ledger
 
-export type Variant = 1 | 5;
-export const VARIANTS: [Variant, string][] = [[1, "1 position"], [5, "Up to 5"]];
-export const variantRead = (v: Variant): AthenaRead => (v === 5 ? "ledger5" : "ledger1");
+/** The ledger's arms: the two variants (1 position, the live version; up to 5) and the three experimental arms. */
+export type ExpArm = "momentum" | "atr_stop" | "momentum_atr";
+export type Variant = 1 | 5 | ExpArm;
+export const VARIANTS: [1 | 5, string][] = [[1, "1 position"], [5, "Up to 5"]];
+/** The experimental management arms (#1076): same entries as the live arm (1 position), only the management differs. */
+export const EXP_ARMS: { arm: ExpArm; label: string; read: AthenaRead; hint: string }[] = [
+  { arm: "momentum", label: "Momentum", read: "armMomentum", hint: "Momentum: near the target, while the 5m trend still runs the trade's way, the target moves out by 2R (up to 4 times) and the stop locks most of the way to the old target." },
+  { arm: "atr_stop", label: "ATR stop", read: "armAtrStop", hint: "ATR stop: once the first lock has fired, the stop trails 1.5 × the trade's 5m ATR behind its furthest point and only ever tightens." },
+  { arm: "momentum_atr", label: "Momentum + ATR", read: "armMomentumAtr", hint: "Momentum + ATR: the target extension first; where it does not apply, the ATR trail." }
+];
+export const isExpArm = (v: unknown): v is ExpArm => EXP_ARMS.some((a) => a.arm === v);
+export const armLabel = (v: unknown): string => EXP_ARMS.find((a) => a.arm === v)?.label ?? String(v ?? "—");
+export const variantRead = (v: Variant): AthenaRead => (v === 5 ? "ledger5" : isExpArm(v) ? EXP_ARMS.find((a) => a.arm === v)!.read : "ledger1");
+/** The tag every experimental arm carries (the body's `label`, in sentence case; this wording when it has none). */
+export const EXP_WORD = "Experimental, not the live version";
+export function expLabel(d?: unknown): string {
+  const l = str(obj(d)?.label) ?? str(obj(obj(d)?.experimental)?.label);
+  return l && /^[A-Za-z ,.-]{1,60}$/.test(l) ? l.charAt(0).toUpperCase() + l.slice(1) : EXP_WORD;
+}
+export const EXP_HINT = "The experimental arms take the same entries as the live arm (1 position); only the way a trade is managed differs. They are recorded for comparison, are not the live version and are not part of the stage-1 gate.";
+
+// ---------------------------------------------------------------- the live version (#1064 follow-up)
+
+/** The 1-position arm is the version Nexus Local runs live; up to 5 is logged beside it and never traded live. */
+export const LIVE_WORD = "Live version";
+export const NOT_LIVE_WORD = "Not traded live";
+export type LiveVersion = { tag: string; commit: string | null };
+/**
+ * The body's `live_version` ({ tag, commit }; on compare also variant 1), or null. The tag is shown only when it is a
+ * plain name (letters, digits, dot, dash, underscore); the commit only as 7 to 40 hex characters. A compare body whose
+ * live variant is not 1 names no live arm on these pages.
+ */
+export function liveVersionOf(d: unknown): LiveVersion | null {
+  const lv = obj(obj(d)?.live_version);
+  const tag = str(lv?.tag);
+  if (!lv || !tag || !/^[A-Za-z0-9._-]{1,64}$/.test(tag)) return null;
+  if (lv.variant != null && lv.variant !== 1) return null;
+  const commit = str(lv.commit);
+  return { tag, commit: commit && /^[0-9a-f]{7,40}$/i.test(commit) ? commit.slice(0, 7) : null };
+}
+export const liveText = (lv: LiveVersion): string => `${LIVE_WORD} · ${lv.tag}`;
+export const liveHint = (lv: LiveVersion): string =>
+  `The 1-position arm is the version Nexus Local runs live: tag ${lv.tag}${lv.commit ? `, engine commit ${lv.commit}` : ""}. Up to 5 is logged beside it and is not traded live.`;
+export const NOT_LIVE_HINT = "Up to 5 positions on one side is logged beside the live version for comparison. It is not traded live.";
 
 /** The lock stage's word: 0 none, 1..3 "Lock 1".."Lock 3". */
 export function lockWord(x: unknown): string {
@@ -178,10 +228,12 @@ export const lockStage = (x: unknown): number => {
 /** The exit reasons in words; anything else is shown as it comes, underscores as spaces. */
 export const EXIT_WORDS: Record<string, string> = {
   target: "Target", stop: "Stop", lock1: "Lock 1", lock2: "Lock 2", lock3: "Lock 3", time: "72 h in trade",
-  opposite: "Opposite plan", day_limit: "Day limit"
+  opposite: "Opposite plan", day_limit: "Day limit",
+  // the experimental arms' exits (#1076)
+  target_ext: "Target, extended", ext_lock: "Extension lock", atr_trail: "ATR trail"
 };
 export const exitWord = (x: unknown): string => { const s = str(x); return s ? EXIT_WORDS[s] ?? s.replace(/_/g, " ") : "—"; };
-export const exitTone = (x: unknown): Tone => { const s = str(x); return s === "target" ? "bull" : s === "stop" ? "bear" : s?.startsWith("lock") ? "ok" : "plain"; };
+export const exitTone = (x: unknown): Tone => { const s = str(x); return s === "target" || s === "target_ext" ? "bull" : s === "stop" ? "bear" : s?.startsWith("lock") || s === "ext_lock" || s === "atr_trail" ? "ok" : "plain"; };
 
 export type OpenRow = { id: string; side: Side | null; opened: string; rNow: number | null; lock: number; held: string };
 export type ClosedRow = { id: string; side: Side | null; opened: string; closed: string; r: number | null; lock: number; exit: string | null; held: string };
@@ -237,7 +289,8 @@ export const ledgerEmpty = (d: unknown): boolean => openRows(d).length === 0 && 
 export function costNote(d: unknown): string {
   const o = obj(d);
   const m = num(o?.cost_multiple) ? `${o!.cost_multiple}×` : "the modelled";
-  const one = obj(o?.totals_cost_1x)?.net_r;
+  // an experimental arm has no 1x arm beside it (its totals_cost_1x stays blank)
+  const one = o?.experimental === true ? null : obj(o?.totals_cost_1x)?.net_r;
   return `At ${m} spread cost${num(one) ? ` · net at 1×: ${rText(one, 1)}` : ""}`;
 }
 /** How the closed positions ended, in the order of EXIT_WORDS, with their counts (zeros left out). */
@@ -257,7 +310,7 @@ export function weekLabel(x: unknown): string {
   const m = s ? /^(\d{4})-(\d{2})-(\d{2})/.exec(s) : null;
   return m && Number(m[2]) >= 1 && Number(m[2]) <= 12 ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]}` : s ?? "—";
 }
-export type WeekRow = { week: string; label: string; athena: number | null; athena5: number | null; omega: number | null; baseline: number | null; trades: number | null };
+export type WeekRow = { week: string; label: string; athena: number | null; athena5: number | null; omega: number | null; baseline: number | null; trades: number | null } & Record<ExpArm, number | null>;
 /** The weeks, oldest first. Athena is the variant of record (1 position); up to 5 is shown in the table only. */
 export function weekRows(d: unknown): WeekRow[] {
   return rows(obj(d)?.weeks).map((w, i) => ({
@@ -267,7 +320,10 @@ export function weekRows(d: unknown): WeekRow[] {
     athena5: num(w.athena_5) ? w.athena_5 : null,
     omega: num(w.omega) ? w.omega : null,
     baseline: num(w.baseline) ? w.baseline : null,
-    trades: num(w.trades_1) ? w.trades_1 : null
+    trades: num(w.trades_1) ? w.trades_1 : null,
+    momentum: num(w.momentum) ? w.momentum : null,
+    atr_stop: num(w.atr_stop) ? w.atr_stop : null,
+    momentum_atr: num(w.momentum_atr) ? w.momentum_atr : null
   })).sort((a, b) => a.week.localeCompare(b.week));
 }
 export const WEEK_SERIES = [
@@ -275,6 +331,23 @@ export const WEEK_SERIES = [
   { key: "omega", label: "Omega realised", color: T.fg },
   { key: "baseline", label: "1H-only baseline", color: T.offFill }
 ] as const;
+/** The experimental arms' weekly R sums over the weeks shown (null when no week has a value). */
+export function expWeekTotals(w: WeekRow[]): Record<ExpArm, number | null> {
+  const sum = (k: ExpArm) => { const v = w.map((x) => x[k]).filter(num); return v.length ? v.reduce((a, b) => a + b, 0) : null; };
+  return { momentum: sum("momentum"), atr_stop: sum("atr_stop"), momentum_atr: sum("momentum_atr") };
+}
+export type ExpArmRow = { arm: ExpArm; label: string; tiles: TotalTile[] };
+/** The compare body's experimental arms with their totals, in EXP_ARMS order; [] when the body has none. */
+export function expArmRows(d: unknown): ExpArmRow[] {
+  const arms = Array.isArray(obj(obj(d)?.experimental)?.arms) ? (obj(obj(d)!.experimental)!.arms as unknown[]) : [];
+  return EXP_ARMS.flatMap((a) => {
+    const t = arms.map(obj).find((x) => x && x.arm === a.arm);
+    return t ? [{ arm: a.arm, label: a.label, tiles: totalTiles({ totals: t }) }] : [];
+  });
+}
+/** Whether the compare body carries the experimental arms (block or weekly values). */
+export const hasExperimental = (d: unknown, w: WeekRow[]): boolean => expArmRows(d).length > 0 || w.some((x) => EXP_ARMS.some((a) => x[a.arm] != null));
+
 /** The series' totals over the weeks shown. */
 export function weekTotals(w: WeekRow[]): Record<"athena" | "athena5" | "omega" | "baseline", number | null> {
   const sum = (k: "athena" | "athena5" | "omega" | "baseline") => { const v = w.map((x) => x[k]).filter(num); return v.length ? v.reduce((a, b) => a + b, 0) : null; };

@@ -64,7 +64,10 @@ const touchBars = (backs, { low = 3990, high = 3992, end = Date.parse(CLOSE) } =
 // Council doctrine dedup + Step A (owner 2026-12-13, "bangun opsi a"): re-pinned. The council's evidence no longer repeats
 // context.doctrine (the system message keeps it, byte for byte) and the record gains decision.council_prompt; nothing else moved
 // (test/council-prompt.test.mjs CP-2 proves the two differences are the only ones).
-const Z0_9_PIN = "728896d3e7f491385e1ea1e34d1d51844e634d8041770ea917708cee0fd25845";
+// Strong-quorum sentence (owner 2026-12-17, "Draft prompt fix"): re-pinned. On this strong quorum the council's system message
+// gains STRONG_QUORUM_PROMPT and decision.council_prompt its size; nothing else moved (test/strong-quorum-prompt.test.mjs SQ-5
+// undoes exactly those two and gets main's pin back).
+const Z0_9_PIN = "ad7cc32db34da0744bbfe3fb7d7b85c95d6462c4ee295acb30921c9cae6fb6ec";
 
 test("Z0-1 the constants: the Key Level Agent's timeframe weights, the strategy's trend lean, ZONE_NEED and the switch", () => {
   assert.deepEqual(ZONE_TF_WEIGHT, TF_WEIGHT);

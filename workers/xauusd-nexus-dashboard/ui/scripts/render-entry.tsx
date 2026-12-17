@@ -265,10 +265,12 @@ import athReading from "../../../../test/fixtures/nexus-athena/reading.json";
 import athReadingNot from "../../../../test/fixtures/nexus-athena/reading-not-holding.json";
 import athReadingOff from "../../../../test/fixtures/nexus-athena/reading-off.json";
 import athReadingShort from "../../../../test/fixtures/nexus-athena/reading-no-history.json";
+import athReadingGap from "../../../../test/fixtures/nexus-athena/reading-bar-gap.json";
 import athLedger1 from "../../../../test/fixtures/nexus-athena/ledger-1.json";
 import athLedger5 from "../../../../test/fixtures/nexus-athena/ledger-5.json";
 import athLedgerEmpty from "../../../../test/fixtures/nexus-athena/ledger-empty.json";
 import athLedgerOff from "../../../../test/fixtures/nexus-athena/ledger-off.json";
+import athLedgerArm from "../../../../test/fixtures/nexus-athena/ledger-arm.json";
 import athCompare from "../../../../test/fixtures/nexus-athena/compare.json";
 import athCompareReady from "../../../../test/fixtures/nexus-athena/compare-ready.json";
 import athCompareEmpty from "../../../../test/fixtures/nexus-athena/compare-empty.json";
@@ -1550,22 +1552,34 @@ const ATHENA_VIEWS: Entry[] = [
     hides: [...ATHENA_NO, "Not enough history yet", "Recording starts", "KEY_LEVELS"] },
   { name: "AthenaReadingNotHolding", View: ({ d }) => <ReadingView d={d} />, fixture: athReadingNot, shows: ['data-athena-entry="not"', "Does not hold", "▼ Sell", 'data-athena-side="short"', "−0.08", "long 36% · short 64%", "Trends not aligned"], hides: ATHENA_NO },
   { name: "AthenaReadingOff", View: ({ d }) => <ReadingView d={d} />, fixture: athReadingOff, shows: ["Recording starts when ATHENA_MODE is record.", "ATHENA_MODE · off", 'data-athena-state="off"', "data-athena-banner"], hides: ["data-athena-tf", "Recent decisions"] },
-  { name: "AthenaReadingNoHistory", View: ({ d }) => <ReadingView d={d} />, fixture: athReadingShort, shows: ["Not enough history yet", 'data-athena-history="short"', 'data-athena-state="no_history"', "never guessed", 'data-athena-entry="unknown"', "· None", 'data-athena-decisions="1"', "Not enough history"], hides: [...ATHENA_NO, "data-athena-quorum"] },
+  { name: "AthenaReadingNoHistory", View: ({ d }) => <ReadingView d={d} />, fixture: athReadingShort, shows: ["Not enough history yet", 'data-athena-history="short"', 'data-athena-state="no_history"', "never guessed", 'data-athena-entry="unknown"', "· None", 'data-athena-decisions="1"', "Not enough history"], hides: [...ATHENA_NO, "data-athena-quorum", "Incomplete bars"] },
+  { name: "AthenaReadingBarGap", View: ({ d }) => <ReadingView d={d} />, fixture: athReadingGap,
+    shows: ["Incomplete bars", 'data-athena-history="gap"', 'data-athena-state="no_history"', "A 15m, 1H or 4H bar is missing", "never guessed", 'data-athena-entry="unknown"', 'data-athena-decisions="2"', ">Entry<"],
+    hides: [...ATHENA_NO, "data-athena-quorum", "Not enough history yet", 'data-athena-history="short"'] },
   { name: "AthenaLedger1", View: ({ d }) => <LedgerView d={d} variant={1} />, fixture: athLedger1,
     shows: ["Athena › Paper Ledger", "Record only: no order is sent and no decision reads Athena.", 'data-athena-variant="1"', "1 position · of record", "Up to 5", 'aria-selected="true"',
       "At 1.5× spread cost · net at 1×: +0.6R", 'data-athena-total="trades"', ">6<", "83%", "+0.098R", "1.58", "+0.6R", "1.0R", "Longest losing run", 'data-athena-curve="6"', 'data-athena-open="1"', 'data-athena-closed="6"',
-      "Lock 1", "Lock 2", "Lock 3", "No lock", "Target", "Stop", "Opposite plan", "+0.18R", "−1.00R", "+1.00R", "25 min", "12 h", "2 h 30 min", "data-athena-exits", "Lock 1 · 1", "Stop · 1"],
-    hides: [...ATHENA_NO, "No paper position yet", "Day limit"] },
-  { name: "AthenaLedger5", View: ({ d }) => <LedgerView d={d} variant={5} />, fixture: athLedger5, shows: ['data-athena-variant="5"', 'data-athena-open="2"', 'data-athena-closed="9"', 'data-athena-curve="9"', "−0.12R", "2.0R", "78%", "Target · 2"], hides: ATHENA_NO },
+      "Lock 1", "Lock 2", "Lock 3", "No lock", "Target", "Stop", "Opposite plan", "+0.18R", "−1.00R", "+1.00R", "25 min", "12 h", "2 h 30 min", "data-athena-exits", "Lock 1 · 1", "Stop · 1",
+      "Live version · nexus-local-live-2026-12-17", 'data-athena-live="nexus-local-live-2026-12-17"', "engine commit f8c341a", "· not traded live"],
+    hides: [...ATHENA_NO, "No paper position yet", "Day limit", 'data-athena-live="no"'] },
+  { name: "AthenaLedger5", View: ({ d }) => <LedgerView d={d} variant={5} />, fixture: athLedger5, shows: ['data-athena-variant="5"', 'data-athena-open="2"', 'data-athena-closed="9"', 'data-athena-curve="9"', "−0.12R", "2.0R", "78%", "Target · 2", 'data-athena-live="no"', ">Not traded live<", "It is not traded live."], hides: [...ATHENA_NO, "Live version ·"] },
+  { name: "AthenaLedgerArm", View: ({ d }) => <LedgerView d={d} variant="momentum_atr" />, fixture: athLedgerArm,
+    shows: ['data-athena-variant="momentum_atr"', 'data-athena-arms="3"', 'data-athena-arm="momentum"', 'data-athena-arm="atr_stop"', 'data-athena-arm="momentum_atr"', ">Experimental<", ">Momentum<", ">ATR stop<", ">Momentum + ATR<",
+      'data-athena-live="experimental"', "Experimental, not the live version", "data-athena-exp-note", "the target extension first", 'data-athena-closed="6"', 'data-athena-open="1"', "+3.00R", "+2.10R",
+      "Target, extended", "Extension lock", "ATR trail", "Target, extended · 2", "Extension lock · 1", "ATR trail · 1", "Stop · 2"],
+    hides: [...ATHENA_NO, "Live version ·", 'data-athena-live="nexus-local', "net at 1×"] },
   { name: "AthenaLedgerEmpty", View: ({ d }) => <LedgerView d={d} />, fixture: athLedgerEmpty, shows: ["No paper position yet", 'data-athena-totals', "At 1.5× spread cost"], hides: ["data-athena-curve", "data-athena-open", "data-athena-exits"] },
   { name: "AthenaLedgerOff", View: ({ d }) => <LedgerView d={d} />, fixture: athLedgerOff, shows: ["Recording starts when ATHENA_MODE is record.", 'data-athena-variant="1"'], hides: ["data-athena-totals"] },
   { name: "AthenaCompare", View: ({ d }) => <CompareView d={d} />, fixture: athCompare,
     shows: ["Athena › vs Omega", "Record only: no order is sent and no decision reads Athena.", "Weekly R", "Athena, 1 position", "Omega realised", "1H-only baseline", "Athena, up to 5", 'data-athena-weeks="4"', "23 Nov", "14 Dec", "+3.3R", "+1.6R", "+0.4R", "+8.6R",
-      "Stage 1 gate", 'data-athena-gate-row="weeks"', ">4<", "of 8", ">46<", "of 100", "Resolved trades, up to 5", "+0.071R (95% low −0.012R)", "lower bound &gt; 0", "≥ 1.3", "3.1R", "≤ 8R", 'data-met="false"', 'data-met="true"', "Not met", "Met"],
-    hides: [...ATHENA_NO, "Both counts reached"] },
+      "Stage 1 gate", 'data-athena-gate-row="weeks"', ">4<", "of 8", ">46<", "of 100", "Resolved trades, up to 5", "+0.071R (95% low −0.012R)", "lower bound &gt; 0", "≥ 1.3", "3.1R", "≤ 8R", 'data-met="false"', 'data-met="true"', "Not met", "Met",
+      "Live version · nexus-local-live-2026-12-17", 'data-athena-live="nexus-local-live-2026-12-17"', 'data-athena-up5="secondary"', "not traded live",
+      "Experimental arms", 'data-athena-experimental="3"', 'data-athena-exp-totals="3"', 'data-athena-exp-weeks="4"', 'data-athena-exp-arm="momentum"', 'data-athena-exp-arm="atr_stop"', 'data-athena-exp-arm="momentum_atr"',
+      "Experimental, not the live version", "Not part of the stage-1 gate.", "+4.8R", "+8.6R", "+5.3R", "+3.9R", "+6.9R", "3.40"],
+    hides: [...ATHENA_NO, "Both counts reached", 'data-athena-live="no"'] },
   { name: "AthenaCompareReady", View: ({ d }) => <CompareView d={d} />, fixture: athCompareReady, shows: ["Both counts reached: the verdict is the owner", ">8<", ">112<", "+0.071R (95% low +0.011R)"], hides: ['data-met="false"'] },
-  { name: "AthenaCompareEmpty", View: ({ d }) => <CompareView d={d} />, fixture: athCompareEmpty, shows: ["No week recorded yet", "Stage 1 gate", "Not yet", 'data-met="unknown"', ">0<"], hides: ["data-athena-weeks"] },
-  { name: "AthenaCompareOff", View: ({ d }) => <CompareView d={d} />, fixture: athCompareOff, shows: ["Recording starts when ATHENA_MODE is record.", "ATHENA_MODE · off"], hides: ["data-athena-gate", "Weekly R"] },
+  { name: "AthenaCompareEmpty", View: ({ d }) => <CompareView d={d} />, fixture: athCompareEmpty, shows: ["No week recorded yet", "Stage 1 gate", "Not yet", 'data-met="unknown"', ">0<", 'data-athena-exp-totals="3"', "Experimental, not the live version"], hides: ["data-athena-weeks", "data-athena-exp-weeks"] },
+  { name: "AthenaCompareOff", View: ({ d }) => <CompareView d={d} />, fixture: athCompareOff, shows: ["Recording starts when ATHENA_MODE is record.", "ATHENA_MODE · off"], hides: ["data-athena-gate", "Weekly R", "data-athena-experimental"] },
   { name: "AthenaOwnerOnly", View: () => <OwnerOnly role="viewer" page="Paper Ledger" group="Athena" />, fixture: {}, shows: ["Owner only", "Athena › Paper Ledger", "Paper Ledger is for the owner"], hides: ["Execution ›"] },
   { name: "AthenaSideNavOwner", View: () => <SideNav current="athena-ledger" mobile={false} choices={{}} onToggle={N1_NOOP} navigate={N1_NOOP} role="owner" />, fixture: {},
     shows: ["Athena", ">Live Reading</a>", ">Paper Ledger</a>", ">vs Omega</a>", 'href="/#/athena"', 'href="/#/athena-ledger"', 'href="/#/athena-compare"', 'aria-current="page"', 'aria-controls="nav-d-athena"'] }

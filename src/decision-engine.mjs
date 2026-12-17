@@ -1116,6 +1116,39 @@ export function councilEvidence({ barClose, cards, quorum, guards, context = {},
  */
 export const SESSION_RANGE_PROMPT = "session_range is the opening range of the London or New York session open now (its first three 15m bars; width in 1H average ranges; status not_formed, range_event for a high-impact release inside it, or ok): where the last close sits, any 15m breakout (held, retesting the edge, or invalidated back through the middle) and the bars left in the window. It is context for orb_breakout; it never adds a side on its own.";
 
+/**
+ * The council's sentence on a strong quorum (owner 2026-12-17, "Draft prompt fix"). The same for both sides; it changes
+ * no quorum, guardrail, threshold or model: a WAIT stays allowed for a reason the council names.
+ */
+export const STRONG_QUORUM_SHARE = 0.75;
+export const STRONG_QUORUM_LEAN = 0.2;
+
+/** Pure: the evidence's session block shows thin liquidity or no active session (context.market.session). */
+export function thinOrNoSession(session) {
+  if (!session || typeof session !== "object") return false;
+  return session.liquidity === "thin" || (Array.isArray(session.active) && session.active.length === 0);
+}
+
+/**
+ * Pure: the side a strong quorum names in the council's evidence ("BUY" or "SELL"), or null. Strong: that side's share
+ * of the witnesses' weight is at least STRONG_QUORUM_SHARE, the weighted lean at least STRONG_QUORUM_LEAN toward it, and
+ * the side's guardrails allow it, and the session block shows neither thin liquidity nor no active session. It reads the
+ * evidence only; it decides nothing.
+ */
+export function strongQuorumSide(evidence) {
+  const q = evidence?.quorum;
+  const lean = Number(q?.weighted_lean);
+  if (!q || !Number.isFinite(lean)) return null;
+  // Owner 2026-12-17 (#1074 review): thin liquidity or no active session is a reason to wait. Named in the sentence, gemma
+  // still returned the side on such bars (replay v2), so on them the sentence is not added and the council answers as before.
+  if (thinOrNoSession(evidence?.context?.market?.session)) return null;
+  if (Number(q.bullish_share) >= STRONG_QUORUM_SHARE && lean >= STRONG_QUORUM_LEAN && evidence?.long?.allowed === true) return "BUY";
+  if (Number(q.bearish_share) >= STRONG_QUORUM_SHARE && lean <= -STRONG_QUORUM_LEAN && evidence?.short?.allowed === true) return "SELL";
+  return null;
+}
+
+export const STRONG_QUORUM_PROMPT = "A strong quorum is a decision, not a reason to wait for more: when one side's share of the witnesses' weight (quorum.bullish_share or quorum.bearish_share) is at least 0.75, quorum.weighted_lean is at least 0.2 toward that side and that side's allowed is true, return that side as the stance unless you name in reasons a concrete reason to wait: evidence that conflicts with it (a higher-timeframe room or the Macro witness leaning the other way, a calendar surprise against it), a caution on that side (a high-impact release inside its horizon, a chaotic regime), thin liquidity or no active session (context.market.session) or news. A confirmation candle that has not fired yet is not such a reason: return the side with a 'limit' entry at the key level. This holds for BUY and SELL alike.";
+
 /** The learned notes' consumer id of the council (Aether items address it in `audience.agents`). */
 export const COUNCIL_AGENT = "council";
 
@@ -1134,6 +1167,10 @@ export function councilMessages(evidence, { learned = null, antiBias = false } =
     "context.market holds the right panel's cards: the market sentiment (the witnesses' weighted lean, the news and macro composite, the 24-hour headlines), the regime of the 15m and 1H charts (trending or mean-reverting, chaos, stretch), the macro drivers (gold, the dollar, oil and the USDT market cap over 24 hours, the gold-dollar link, cross-asset correlations) and the session (day, date, market open or closed, the active sessions and their liquidity, the next close or open). Weigh them: they confirm or weaken the witnesses and explain the cautions.",
     "Weigh the witnesses by their weight and by how well their reasoning holds up; the higher timeframes carry the trend, the 15m and 1H rooms carry the setup, the strategy engine carries location and trigger. Cautions (an event, conflicts, chaotic regime) lower your confidence.",
     "The confirmation candle (a verified 5m or a 15m Prophet confirmation, in long.entry_trigger and short.entry_trigger) is the entry trigger, not a condition of your stance: decide the side from the witnesses inside the guardrails. A market entry waits for that candle before it is executed; a limit entry at the key level waits only for price, so prefer 'limit' while entry_trigger has not fired.",
+    // Owner 2026-12-17 ("Draft prompt fix"): on 12-16 the council answered WAIT on 29 strong quorums whose side was
+    // allowed, most often "waiting for the confirmation candle", which the sentence above already says is not a condition.
+    // Only when the evidence shows one (strongQuorumSide), like the other evidence-led sentences.
+    ...(strongQuorumSide(evidence) ? [STRONG_QUORUM_PROMPT] : []),
     "Prioritize target 'tp1' (structural quick win at the nearest strong key level / liquidity pool) to avoid prolonged floating duration risk. Use 'limit' entry at the key level pullback rather than chasing market momentum. A target needs at least 1.5R.",
     // Owner 2026-11-17 (fix b): the council's confidence was 0 on most WAIT bars, once explained as "the confidence metric is missing".
     `confidence is your own judgement, 0 to 1, of how sure you are that the stance you return is the right one now (for WAIT: that waiting is right). It is not an input: no confidence value is given to you and none is missing, and no guardrail checks a confidence before you answer. Never answer 0 because something is missing; say what is missing in reasons instead. Below ${MIN_CONFIDENCE} a BUY or SELL becomes WAIT. bias is where the weight of the evidence leans (BULLISH, BEARISH or NEUTRAL), even when the stance is WAIT.`,
