@@ -305,7 +305,7 @@ test("WC12 Algo Labs (owner 2026-12-12): the four record stamps per bar, read on
   assert.equal(a.any, true); assert.equal(a.barMs, Date.parse(AL.al_guard.snapshot_bar_close)); assert.equal(a.ageS, 240);
   assert.deepEqual(a.rows.map((r) => r.mode), ["record", "record", "record", "record"]);
   assert.deepEqual(cells("guard"), { "would hold": ["no", "ok"], "veto side": ["▼ SELL", "bear"] });
-  assert.deepEqual(cells("levels"), { zones: ["4", "plain"], "S&D": ["1", "plain"], structure: ["3", "plain"] });
+  assert.deepEqual(cells("levels"), { zones: ["4", "plain"], HTF: ["1", "plain"], structure: ["3", "plain"] });
   assert.deepEqual(cells("witness"), { available: ["yes", "ok"], applied: ["no", "off"], direction: ["▲ bullish", "bull"], "would change": ["no", "ok"] });
   assert.deepEqual(cells("filter"), { "▲ BUY": ["fails zone, targets", "late"], "▼ SELL": ["fails MTF, veto and blocks, validators, macro", "late"] });
   // Since #994 an unread (null) item is skipped: only an item read false fails, nulls read "N unread, skipped", and

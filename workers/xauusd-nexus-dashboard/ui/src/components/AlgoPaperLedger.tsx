@@ -291,7 +291,7 @@ function TradeDetail({ t }: { t: any }) {
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[12px]">
           <dt className="text-fg-2">Opened</dt><dd className="mono">{whenPair(t?.opened_at)}</dd>
           <dt className="text-fg-2">Side · order</dt><dd><span className={sideClass(t?.side)}>{sideText(t?.side)}</span> · {str(t?.order_type) ?? "—"}</dd>
-          <dt className="text-fg-2">Pattern</dt><dd>{PATTERNS[t?.pattern_cell]?.label ?? "—"}{t?.sd_confirmed ? <span className="text-ok"> +S&amp;D</span> : null}</dd>
+          <dt className="text-fg-2">Pattern</dt><dd>{PATTERNS[t?.pattern_cell]?.label ?? "—"}{t?.sd_confirmed ? <span className="text-ok"> +HTF</span> : null}</dd>
           <dt className="text-fg-2">Session</dt><dd>{str(t?.session) ?? "—"}</dd>
           <dt className="text-fg-2">Stop</dt><dd className="mono">{num(t?.stop_atr) ? `${t.stop_atr.toFixed(2)} ATR from entry` : "—"}</dd>
           <dt className="text-fg-2">Targets</dt><dd className="mono">TP1 {levelR(t?.tp1_r)} · TP2 {levelR(t?.tp2_r)}</dd>
@@ -361,7 +361,7 @@ function RecentTrades({ trades, initialKey = null }: { trades: any[]; initialKey
                 className={clsx("flex min-h-[44px] w-full flex-wrap items-center gap-x-3 gap-y-0.5 px-2 py-1.5 text-left text-[12px] hover:bg-white/3", TRADE_GRID, open && "bg-white/4")}>
                 <span className="mono inline-flex items-center gap-1.5 text-fg-2">{open ? <ChevronDown className="h-3 w-3 shrink-0" /> : <ChevronRight className="h-3 w-3 shrink-0" />}<span className="hidden whitespace-nowrap xl:inline">{whenPair(t?.opened_at)}</span><span className="whitespace-nowrap xl:hidden" title={whenPair(t?.opened_at)}>{whenUtc(t?.opened_at)}</span></span>
                 <span className="whitespace-nowrap"><span className={sideClass(t?.side)}>{sideText(t?.side)}</span> <span className="text-fg-2">{str(t?.order_type)?.toLowerCase() ?? ""}</span></span>
-                <span className="truncate text-fg">{PATTERNS[t?.pattern_cell]?.short ?? "—"}{t?.sd_confirmed ? <span className="text-ok"> +S&amp;D</span> : null}</span>
+                <span className="truncate text-fg">{PATTERNS[t?.pattern_cell]?.short ?? "—"}{t?.sd_confirmed ? <span className="text-ok"> +HTF</span> : null}</span>
                 <span className="hidden truncate text-fg-2 lg:inline">{sessionShort(t?.session)}</span>
                 <span className="hidden lg:inline"><NoiseChip n={t?.noise} /></span>
                 <span className="hidden truncate text-fg-2 lg:inline">{exitWord(t)}</span>
