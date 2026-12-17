@@ -196,7 +196,10 @@ test("ZS-8 SD_LEVELS off (unset or 'off'): the strategy, record, council, EA sig
   // (test/council-prompt.test.mjs CP-2 proves the two differences are the only ones).
   // SW1 (2026-12-06, owner: "keluarkan dan distribusi ke masing masing TF"): re-pinned. The STRATEGY witness left the quorum, which moves the
   // quorum and what reads it (the record, the council's messages, the quorum check, management's power); see test/strategy-witness.test.mjs.
-  for (const [opts, pin] of [[{}, "daebb4a8222baebaf5f242e5a05b49fd6940641af57f86b714b6f5c234bcac21"], [{ prophet: true, aegis: true }, "43a121e8c69113727dac83ab8de56e237a38f877710733cfe3f7fffb78aa244f"]]) {
+  // Strong-quorum sentence (owner 2026-12-17, "Draft prompt fix"): re-pinned. On this strong quorum the council's system message
+  // gains STRONG_QUORUM_PROMPT and decision.council_prompt its size; nothing else moved (test/strong-quorum-prompt.test.mjs SQ-5
+  // undoes exactly those two and gets main's pin back).
+  for (const [opts, pin] of [[{}, "ce791ec3bc59f15928c398807d841a2d5031ca09d5a6c4f35c49fdd0e0d160fe"], [{ prophet: true, aegis: true }, "a29e06eb41fc9cb4b74e7ee6b4affbf5e6d6ae9d1e2e7922b30220fa1bb159db"]]) {
     for (const modes of [undefined, { sdLevels: "off" }]) {
       const { run, ...rest } = await zoneScenario(mods, { db: d1, kv, ...opts, ...(modes ? { modes } : {}) });
       assert.equal(sha(rest), pin, `${JSON.stringify(opts)} ${JSON.stringify(modes)}`);

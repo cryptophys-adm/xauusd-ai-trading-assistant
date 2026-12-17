@@ -467,7 +467,10 @@ test("MSH-15 off is byte-identical: the decision record, the plan setups and sta
     // Council doctrine dedup + Step A (owner 2026-12-13, "bangun opsi a"): re-pinned. The council's evidence no longer repeats
     // context.doctrine (the system message keeps it, byte for byte) and the record gains decision.council_prompt; nothing else moved
     // (test/council-prompt.test.mjs CP-2 proves the two differences are the only ones).
-    decision: "b4b397da43b30fc2514596330a242c992e15c2f3ca3dc8abb519e1078a71cf3e",
+    // Strong-quorum sentence (owner 2026-12-17, "Draft prompt fix"): re-pinned. On this strong quorum the council's system message
+    // gains STRONG_QUORUM_PROMPT and decision.council_prompt its size; nothing else moved (test/strong-quorum-prompt.test.mjs SQ-5
+    // undoes exactly those two and gets main's pin back).
+    decision: "210d1a2b43df2750a92b9f6df7d1eb6ce516106eb5ca9e1bfc8730a879aefb2a",
     plan_rows: "663c461aa4ea51a3a8e201fbc690743c5ba34e602cc0c32e7260c40af111e8ac",
     plan_state: "2fa572e5ba680b30248fc0a1e125bd8ccc0f4257b0eb9f47760a98746b1a406f",
     selector: "5f17a243940b818b803c566632af458bebd87b56420d86faff09e5e78d11fa31",
