@@ -66,7 +66,8 @@ export async function verifyAccessJwt(token, env, { now = Math.floor(Date.now() 
 }
 
 /** The AI Worker's HTTP reads only the owner or an Access service token may make (403 owner_only otherwise). */
-export const OWNER_READ_PATHS = Object.freeze(["/api/omega/position-manager", "/api/deals"]);
+// Athena (Nexus Local, RFC #1064): the owner's three pages are owner-only (the owner, 2026-12-17).
+export const OWNER_READ_PATHS = Object.freeze(["/api/omega/position-manager", "/api/deals", "/api/athena/reading", "/api/athena/ledger", "/api/athena/compare"]);
 
 /** The header the Access edge adds to every request it admits (a person or a service token). */
 export const ACCESS_JWT_HEADER = "cf-access-jwt-assertion";

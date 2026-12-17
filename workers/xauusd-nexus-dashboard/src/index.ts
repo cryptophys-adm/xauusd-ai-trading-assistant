@@ -57,7 +57,7 @@ const AI_WORKER_BASE = "https://ai.cryptophys.work";
  * trust of its own (the AI Worker verifies the signature, src/access-jwt.mjs). Every other read sends no identity.
  * test/owner-reads.test.mjs holds this list equal to the AI Worker's OWNER_READ_PATHS plus /api/ledger.
  */
-const IDENTITY_READ_PATHS: readonly string[] = ["/api/omega/position-manager", "/api/deals", "/api/ledger"];
+const IDENTITY_READ_PATHS: readonly string[] = ["/api/omega/position-manager", "/api/deals", "/api/athena/reading", "/api/athena/ledger", "/api/athena/compare", "/api/ledger"];
 const ACCESS_JWT_HEADER = "cf-access-jwt-assertion";
 
 /**
