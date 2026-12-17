@@ -15,6 +15,7 @@
 // Pure: the state is a plain object (JSON-safe) that the record step keeps between runs; it holds prices (the open
 // positions' levels), so it lives in KV, never in the price-free D1 tables.
 import { ATHENA_RULES } from "./athena-engine.mjs";
+import { athenaManageStep } from "./athena-manage.mjs";
 
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -37,11 +38,16 @@ export const ATHENA_ARMS = Object.freeze([
   Object.freeze({ arm: "p1_c1", variant: 1, max_positions: 1, cost_multiple: 1, plan: "athena" }),
   Object.freeze({ arm: "p5_c1", variant: 5, max_positions: 5, cost_multiple: 1, plan: "athena" }),
   Object.freeze({ arm: "base", variant: 1, max_positions: 1, cost_multiple: ATHENA_COST_MULTIPLE, plan: "baseline" }),
+  // Experimental, not the live version (src/athena-manage.mjs): the live arm's entries, managed by the local engine's
+  // momentum extension, its ATR ratchet stop, or both.
+  Object.freeze({ arm: "mom", variant: 1, max_positions: 1, cost_multiple: ATHENA_COST_MULTIPLE, plan: "momentum", manage: "momentum", experimental: true }),
+  Object.freeze({ arm: "atr", variant: 1, max_positions: 1, cost_multiple: ATHENA_COST_MULTIPLE, plan: "atr_stop", manage: "atr_stop", experimental: true }),
+  Object.freeze({ arm: "mom_atr", variant: 1, max_positions: 1, cost_multiple: ATHENA_COST_MULTIPLE, plan: "momentum_atr", manage: "momentum_atr", experimental: true }),
 ]);
 
 /** A flat state for one arm. */
-export function athenaPaperState({ maxPositions = 1, spread = ATHENA_BASE_SPREAD * ATHENA_COST_MULTIPLE, dayCapR = ATHENA_PAPER_RULES.day_cap_r, locks = ATHENA_RULES.burst_locks } = {}) {
-  return { v: 1, max_positions: maxPositions, spread, day_cap_r: dayCapR, locks: locks.map((l) => [l[0], l[1]]), open: [], day: null, day_r: 0, handled: [], signal: null, decided_close_ms: null, cursor_ms: null };
+export function athenaPaperState({ maxPositions = 1, spread = ATHENA_BASE_SPREAD * ATHENA_COST_MULTIPLE, dayCapR = ATHENA_PAPER_RULES.day_cap_r, locks = ATHENA_RULES.burst_locks, manage = null } = {}) {
+  return { v: 1, max_positions: maxPositions, spread, day_cap_r: dayCapR, locks: locks.map((l) => [l[0], l[1]]), open: [], day: null, day_r: 0, handled: [], signal: null, decided_close_ms: null, cursor_ms: null, ...(manage ? { manage } : {}) };
 }
 
 /** The lock step (nexusStopStep with locks): the stop of the highest lock `price` reached, if tighter than `currentStop`. */
@@ -72,7 +78,12 @@ export function baselineSignalOf(decision, rules = ATHENA_RULES) {
   return { id: `BASE:${decision.key}`, side: dir > 0 ? "BUY" : "SELL", entry, stop: r2(entry - dir * rules.burst_stop), tp: r2(entry + dir * rules.burst_tp), issued_ms: decision.at_ms, expires_ms: decision.at_ms + 900_000 };
 }
 
-const exitName = (pos, kind) => (kind === "sl_plus" ? `lock${pos.stage}` : kind);
+/** The exit's name: a lock by its stage; on an experimental arm, the stop an extension or the ATR trail set, and a target
+ * reached after an extension. The live arms never carry `set_by` or `ext`, so their names are the locks' and the plan's. */
+const exitName = (pos, kind) => {
+  if (kind === "sl_plus") return pos.set_by === "ext_lock" || pos.set_by === "atr_trail" ? pos.set_by : `lock${pos.stage}`;
+  return kind === "target" && pos.ext > 0 ? "target_ext" : kind;
+};
 
 /**
  * Pure: one fill bar { open_ms, close_ms, open, high, low, close } against the state (mutated and returned).
@@ -80,7 +91,7 @@ const exitName = (pos, kind) => (kind === "sl_plus" ? `lock${pos.stage}` : kind)
  * decision only when that bar is new; `signal` is athenaSignalOf or baselineSignalOf of it). Returns { state, events }:
  * events { kind: "open", pos } and { kind: "close", pos, exit, exit_reason, r, close_ms }.
  */
-export function athenaPaperStep(state, b, decide) {
+export function athenaPaperStep(state, b, decide, manageCtx = null) {
   const events = [];
   const close = (pos, px, kind) => {
     const r = (pos.dir * (px - pos.entry) - state.spread) / pos.risk;
@@ -98,7 +109,13 @@ export function athenaPaperStep(state, b, decide) {
       const step = lockStep({ entry: pos.entry, tp: pos.tp, price: favour, currentStop: pos.stop, locks: state.locks });
       if (step) {
         pos.plus = true; pos.stop = step.new_sl; pos.stage = Math.max(pos.stage ?? 0, step.step);
+        if (state.manage) pos.set_by = "lock";
         if (pos.dir === 1 ? b.close <= pos.stop : b.close >= pos.stop) close(pos, pos.stop, "sl_plus");
+      }
+      // an experimental arm's management at the bar's close (src/athena-manage.mjs); the live arms have no `manage`
+      if (!pos.done && state.manage && manageCtx) {
+        const done = athenaManageStep(state.manage, pos, { exitPx: b.close, clockMs: b.close_ms, ...manageCtx(b.close_ms, pos) });
+        if (done && pos.stop !== undefined && (pos.dir === 1 ? pos.stop > pos.entry : pos.stop < pos.entry)) pos.plus = true;
       }
       if (!pos.done && b.close_ms - pos.fill_ms >= ATHENA_PAPER_RULES.hold_ms) close(pos, b.close, "time");
     }
@@ -134,6 +151,8 @@ export function athenaPaperStep(state, b, decide) {
   mark(sig.id);
   const entry = r2(px);
   const pos = { id: sig.id, side: sig.side, dir, entry, stop: r2(entry - dir * stopDist), tp: r2(entry + dir * tpDist), risk: r2(stopDist), fill_ms: clock, plus: false, stage: 0 };
+  // an experimental arm keeps the trade's 5m ATR (the source's atr_5m), its extensions and what set its stop
+  if (state.manage) Object.assign(pos, { atr5: manageCtx ? manageCtx(clock, pos).atr5 ?? null : null, ext: 0, set_by: null });
   state.open.push(pos);
   events.push({ kind: "open", pos });
   return { state, events };
