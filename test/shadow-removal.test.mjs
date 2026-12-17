@@ -86,7 +86,7 @@ test("SR-5 the engine hashes stand: no ENGINE_CODE function changed (c4460dcd / 
   assert.equal(ENGINE_BEHAVIOUR_HASH.slice(0, 8), "88a589e8");
 });
 
-test("SR-6 bindings: MODEL_ARENA left wrangler; METRIC_SHADOW and METRIC_REBUTTAL left with the metric arm; OUTCOME_SCORING_V4_MODE joined: 86 vars (100 of 128 with 2 deploy vars and 12 secrets); COUNCIL_SUBSTITUTE_GATE_MODE makes 87 (101 of 128); DEBIAS_QUORUM_MODE and MODEL_BASELINE_REGULARIZED make 89 (103 of 128); CALENDAR_PRIMARY_MODE makes 90 (104 of 128)", () => {
+test("SR-6 bindings: MODEL_ARENA left wrangler; METRIC_SHADOW and METRIC_REBUTTAL left with the metric arm; OUTCOME_SCORING_V4_MODE joined: 86 vars (100 of 128 with 2 deploy vars and 12 secrets); COUNCIL_SUBSTITUTE_GATE_MODE makes 87 (101 of 128); DEBIAS_QUORUM_MODE and MODEL_BASELINE_REGULARIZED make 89 (103 of 128); CALENDAR_PRIMARY_MODE makes 90 (104 of 128); ATHENA_MODE makes 91 (105 of 128)", () => {
   const w = read("wrangler.jsonc");
   const top = w.slice(w.indexOf('"vars"'), w.indexOf('"routes"'));
   assert.equal(/^\s*"MODEL_ARENA[A-Z0-9_]*":/m.test(top), false, "MODEL_ARENA left");
@@ -95,9 +95,10 @@ test("SR-6 bindings: MODEL_ARENA left wrangler; METRIC_SHADOW and METRIC_REBUTTA
   // --var + 12 secrets = 99 of 128; OUTCOME_SCORING_V4_MODE (owner 2026-12-13, record) makes 86 (100 of 128);
   // COUNCIL_SUBSTITUTE_GATE_MODE (owner 2026-12-14 "Buat gate pengganti", record) makes 87 (101 of 128);
   // DEBIAS_QUORUM_MODE and MODEL_BASELINE_REGULARIZED (owner 2026-12-15 "Keduanya on sekarang", on) make 89 (103 of 128);
-  // CALENDAR_PRIMARY_MODE (owner 2026-12-16, record) makes 90 (104 of 128).
+  // CALENDAR_PRIMARY_MODE (owner 2026-12-16, record) makes 90 (104 of 128); ATHENA_MODE (Nexus Local, RFC #1064; owner
+  // 2026-12-17, record) makes 91 (105 of 128).
   for (const k of ["METRIC_SHADOW", "METRIC_REBUTTAL"]) assert.equal(new RegExp(`^\\s*"${k}":`, "m").test(top), false, `${k} left`);
-  assert.equal((top.match(/^\s*"[A-Z0-9_]+":/gm) || []).length, 90);
+  assert.equal((top.match(/^\s*"[A-Z0-9_]+":/gm) || []).length, 91);
 });
 
 test("SR-7 the harness pins one scenario the same way it pins all", async () => {

@@ -25,6 +25,8 @@ export interface Env {
   ROOM_TRANSCRIPTS?: R2Bucket;
   /** Call for Councils (docs/RFC_CALL_FOR_COUNCILS.md): "off" | "suggest" (default: the hourly suggestion flags) | "on" (P2 sessions; in P1 as "suggest"). */
   CFC_MODE?: string;
+  /** Athena (Nexus Local, RFC #1064): "off" (code default) | "record" (wrangler). Record only; no "on" path is built. */
+  ATHENA_MODE?: string;
   AMD_MODE?: string;
   SMC_STRUCTURE_MODE?: string;
   HARMONIC_PATTERNS_MODE?: string;
@@ -281,6 +283,8 @@ import { readPatterns, runPatternsStep } from "./public-patterns.mjs";
 import { readHarmonics, runHarmonicsStep } from "./public-harmonics.mjs";
 import { withAlPublic } from "./al-public.mjs";
 import { closeDueImprovements, readRsiReport, runRsiReportStep } from "./rsi-report.mjs";
+import { runAthenaRecord, pruneAthena } from "./athena-record.mjs";
+import { readAthenaReading, readAthenaLedger, readAthenaCompare } from "./athena-report.mjs";
 import { runRsiMetaStep } from "./rsi-meta.mjs";
 import { runRsiBreakerStep } from "./rsi-breaker.mjs";
 import { recordLoopResult, type RsiLoop } from "./rsi-adapters.mjs";
@@ -3061,6 +3065,18 @@ async function handleDashboardApi(request: Request, env: Env, url: URL): Promise
       catch (error) { console.error("harmonics_view_failed", error instanceof Error ? error.message : String(error)); return dashboardJson({ status: "error", error: "harmonics_unavailable" }, 500); }
     }
   }
+  if (url.pathname === "/api/athena/reading" || url.pathname === "/api/athena/ledger" || url.pathname === "/api/athena/compare") {
+    // Athena (Nexus Local, RFC #1064; src/athena-report.mjs): the owner's three pages, R only (no price, level or
+    // account figure). Owner-only (OWNER_READ_PATHS, checked above). ATHENA_MODE "off" answers with empty lists.
+    try {
+      const body = url.pathname === "/api/athena/reading"
+        ? await readAthenaReading(env, { limit: Number(url.searchParams.get("limit") || "50") })
+        : url.pathname === "/api/athena/ledger"
+          ? await readAthenaLedger(env, { variant: Number(url.searchParams.get("variant") || "1"), limit: Number(url.searchParams.get("limit") || "100") })
+          : await readAthenaCompare(env, { weeks: Number(url.searchParams.get("weeks") || "8") });
+      return dashboardJson({ status: "ok", ...body });
+    } catch (error) { console.error("athena_report_failed", error instanceof Error ? error.message : String(error)); return dashboardJson({ status: "error", error: "athena_unavailable" }, 500); }
+  }
   if (url.pathname === "/api/rsi/report") {
     // RSI-1 P1 (src/rsi-report.mjs): the weekly self-improvement report from one KV key. Price-free and actor-free
     // (loop names, counts, R multiples, timestamps), so any dashboard viewer may read it.
@@ -3746,6 +3762,12 @@ export default {
         if (typeof res?.has_active_trade === "boolean") algoPaperHasActiveTrade = res.has_active_trade;
         if (res?.status === "written" || res?.status === "failed") console.log("algo_labs_paper", JSON.stringify(res));
       }).catch((e) => console.error("algo_labs_paper_failed", e instanceof Error ? e.message : String(e))));
+      // Athena (Nexus Local, RFC #1064; src/athena-record.mjs): the four-trend reading and its paper positions, record only.
+      // ATHENA_MODE "off" returns at once; nothing in a decision, guardrail, council, Omega or EA path reads the record.
+      ctx.waitUntil(runAthenaRecord(env, { now: event.scheduledTime || Date.now() }).then((r) => {
+        const res = r as { status?: string };
+        if (res?.status && res.status !== "off") console.log("athena_record", JSON.stringify(res));
+      }).catch((e) => console.error("athena_record_failed", e instanceof Error ? e.message : String(e))));
       // Per-model confidence calibration (src/confidence-calibration.mjs): refitted once an hour (the first run after
       // the hour), cached in KV for the decision; off reads and writes nothing.
       if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 5) {
@@ -4023,7 +4045,7 @@ export default {
           // MS2: the shadow modes' plans (mode_shadow_plans) older than 90 days dropped, bounded (src/mode-shadow.mjs).
           // RSI-1 (src/improvement-ledger.mjs): improvement-ledger rows closed more than 400 days ago dropped; open rows kept.
           // PR-AL2 (src/algo-labs-paper.mjs): algo_labs_paper_trades closed/expired rows older than 90 days dropped; open rows kept.
-          if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 25) { await pruneShadowKnowledge(env); await pruneModeShadowPlans(env); await pruneImprovementLedger(env); await pruneAlgoLabsPaperTrades(env); await pruneAlPmShadow(env); await pruneAlZoneLadder(env); }
+          if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 25) { await pruneShadowKnowledge(env); await pruneModeShadowPlans(env); await pruneImprovementLedger(env); await pruneAlgoLabsPaperTrades(env); await pruneAlPmShadow(env); await pruneAlZoneLadder(env); await pruneAthena(env); }
           if (captured.status === "captured" || Number(scoredInputs.scored) || Number(replayed.hours) || Number(replayed.failed)) console.log("strategy_inputs", JSON.stringify({ captured, scored: scoredInputs, replayed }));
         } catch (e) { console.error("strategy_inputs_failed", e instanceof Error ? e.message : String(e)); }
         // Agent compliance (RFC_AETHER_KNOWLEDGE_GUARDIAN A1): deterministic rule checks of the room
