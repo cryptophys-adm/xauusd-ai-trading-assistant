@@ -73,6 +73,16 @@ export function athenaWeekOf(ms) {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day)).toISOString().slice(0, 10);
 }
 
+/** The live tags the record holds (null rows left out). The report groups by tag only when more than one exists. */
+async function recordedTags(db) {
+  try {
+    const rows = (await db.prepare("SELECT source_tag FROM athena_decisions WHERE source_tag IS NOT NULL UNION SELECT source_tag FROM athena_positions WHERE source_tag IS NOT NULL").all()).results ?? [];
+    return rows.map((r) => r.source_tag).filter((t) => typeof t === "string").sort();
+  } catch { return []; }
+}
+/** The groups when more than one tag exists: each tag, then the rows from before the column (null) if any. */
+const tagGroups = (tags, rows) => (tags.length > 1 ? [...tags, ...(rows.some((x) => x.source_tag == null) ? [null] : [])] : null);
+
 async function tablesOk(env) {
   if (!env?.DB) return false;
   try { await ensureAthenaTables(env.DB); return true; } catch { return false; }
@@ -119,21 +129,24 @@ export async function readAthenaLedger(env, { variant = 1, arm: armName = null, 
   const mode = athenaMode(env);
   const blank = athenaTotals([]);
   const exitKeys = exp ? [...ATHENA_EXITS, ...EXPERIMENTAL_EXITS] : ATHENA_EXITS;
-  const out = { schema: "cryptophys.athena.ledger.v1", mode, variant: v, arm: exp ? exp.arm : null, experimental: !!exp, label: exp ? ATHENA_MGMT_LABEL : null, live_version: !exp && v === ATHENA_LIVE_VERSION.variant ? { tag: ATHENA_LIVE_VERSION.tag, commit: ATHENA_LIVE_VERSION.commit } : null, cost_multiple: ATHENA_COST_MULTIPLE, open: [], closed: [], totals: blank, totals_cost_1x: blank, exits: Object.fromEntries(exitKeys.map((k) => [k, 0])) };
+  const out = { schema: "cryptophys.athena.ledger.v1", mode, variant: v, by_tag: null, arm: exp ? exp.arm : null, experimental: !!exp, label: exp ? ATHENA_MGMT_LABEL : null, live_version: !exp && v === ATHENA_LIVE_VERSION.variant ? { tag: ATHENA_LIVE_VERSION.tag, commit: ATHENA_LIVE_VERSION.commit } : null, cost_multiple: ATHENA_COST_MULTIPLE, open: [], closed: [], totals: blank, totals_cost_1x: blank, exits: Object.fromEntries(exitKeys.map((k) => [k, 0])) };
   if (!(await tablesOk(env))) return out;
   const arm = exp ? exp.key : v === 5 ? "p5" : "p1", arm1x = exp ? "" : v === 5 ? "p5_c1" : "p1_c1";
-  const rows = (await env.DB.prepare("SELECT arm, id, variant, side, opened_ms, closed_ms, status, r, lock_stage, exit_reason FROM athena_positions WHERE arm IN (?, ?) ORDER BY opened_ms").bind(arm, arm1x).all()).results ?? [];
+  const rows = (await env.DB.prepare("SELECT arm, id, variant, side, opened_ms, closed_ms, status, r, lock_stage, exit_reason, source_tag FROM athena_positions WHERE arm IN (?, ?) ORDER BY opened_ms").bind(arm, arm1x).all()).results ?? [];
   const main = rows.filter((x) => x.arm === arm), at1x = new Map(rows.filter((x) => x.arm === arm1x).map((x) => [x.id, num(x.r)]));
   const closed = main.filter((x) => x.status === "closed").sort((a, b) => num(a.closed_ms) - num(b.closed_ms));
   const closed1x = rows.filter((x) => x.arm === arm1x && x.status === "closed").sort((a, b) => num(a.closed_ms) - num(b.closed_ms));
   for (const x of closed) if (x.exit_reason in out.exits) out.exits[x.exit_reason] += 1;
   const n = Math.min(500, Math.max(1, Number(limit) || 100));
+  const groups = tagGroups(await recordedTags(env.DB), closed);
   return {
     ...out,
     open: main.filter((x) => x.status === "open").map((x) => ({ ...position(x, at1x.get(x.id) ?? null), hold_minutes: Math.max(0, Math.round((now - num(x.opened_ms)) / 60_000)) })),
     closed: closed.slice(-n).reverse().map((x) => position(x, at1x.get(x.id) ?? null)),
     totals: athenaTotals(closed.map((x) => num(x.r))),
     totals_cost_1x: athenaTotals(closed1x.map((x) => num(x.r))),
+    // additive: the totals per live tag, only once the record holds more than one (null: the rows from before the tag)
+    by_tag: groups ? groups.map((tag) => ({ tag, totals: athenaTotals(closed.filter((x) => (x.source_tag ?? null) === tag).map((x) => num(x.r))) })) : null,
   };
 }
 
@@ -144,11 +157,11 @@ export async function readAthenaCompare(env, { weeks = 8, now = Date.now() } = {
   const gateBlank = { weeks_done: 0, weeks_needed: ATHENA_GATE.weeks, resolved_5: 0, resolved_needed: ATHENA_GATE.resolved_5, variant_of_record: ATHENA_GATE.variant_of_record, e_1: null, e_1_lb95: null, pf_1: null, max_dd_1: 0, e_5: null, e_5_lb95: null, pf_5: null, max_dd_5: 0, ready: false };
   // additive: the experimental arms' totals (experimental, not the live version; not part of the gate)
   const experimental = { label: ATHENA_MGMT_LABEL, arms: ATHENA_EXPERIMENTAL.map((a) => ({ arm: a.arm, ...athenaTotals([]) })) };
-  const out = { schema: "cryptophys.athena.compare.v1", mode, live_version: { ...ATHENA_LIVE_VERSION }, weeks: [], gate: gateBlank, experimental };
+  const out = { schema: "cryptophys.athena.compare.v1", mode, live_version: { ...ATHENA_LIVE_VERSION }, weeks: [], gate: gateBlank, gate_by_tag: null, experimental };
   if (!(await tablesOk(env))) return out;
   const db = env.DB;
   const arms = ["p1", "p5", "base", ...ATHENA_EXPERIMENTAL.map((a) => a.key)];
-  const closedRows = (await db.prepare(`SELECT arm, r, closed_ms FROM athena_positions WHERE status = 'closed' AND arm IN (${arms.map(() => "?").join(", ")}) ORDER BY closed_ms`).bind(...arms).all()).results ?? [];
+  const closedRows = (await db.prepare(`SELECT arm, r, closed_ms, source_tag FROM athena_positions WHERE status = 'closed' AND arm IN (${arms.map(() => "?").join(", ")}) ORDER BY closed_ms`).bind(...arms).all()).results ?? [];
   const firstRow = await db.prepare("SELECT MIN(bar_close_ms) AS first FROM athena_decisions").first();
   const first = num(firstRow?.first);
   // the weeks shown: the last `w` Mondays up to now
@@ -189,6 +202,23 @@ export async function readAthenaCompare(env, { weeks = 8, now = Date.now() } = {
     e_5: t5.e, e_5_lb95: athenaBootstrapLower(armRows("p5")), pf_5: t5.pf, max_dd_5: t5.max_dd_r,
   };
   gate.ready = gate.weeks_done >= ATHENA_GATE.weeks && gate.resolved_5 >= ATHENA_GATE.resolved_5;
+  // additive: the gate per live tag, only once the record holds more than one (null: the rows from before the tag)
+  const groups = tagGroups(await recordedTags(db), closedRows);
+  let gateByTag = null;
+  if (groups) {
+    gateByTag = [];
+    for (const tag of groups) {
+      const rowsOf = (arm) => closedRows.filter((x) => x.arm === arm && (x.source_tag ?? null) === tag).map((x) => ({ r: num(x.r), day: Math.floor(num(x.closed_ms) / 86_400_000) }));
+      const a1 = athenaTotals(rowsOf("p1").map((x) => x.r)), a5 = athenaTotals(rowsOf("p5").map((x) => x.r));
+      const wdt = await db.prepare(`SELECT COUNT(DISTINCT (bar_close_ms / 86400000 + 3) / 7) AS n FROM athena_decisions WHERE (bar_close_ms / 86400000 + 3) / 7 < ? AND ${tag == null ? "source_tag IS NULL" : "source_tag = ?"}`).bind(...(tag == null ? [weekIndex(now)] : [weekIndex(now), tag])).first();
+      const g = {
+        tag, weeks_done: Number(wdt?.n) || 0, weeks_needed: ATHENA_GATE.weeks, resolved_5: a5.trades, resolved_needed: ATHENA_GATE.resolved_5,
+        e_1: a1.e, e_1_lb95: athenaBootstrapLower(rowsOf("p1")), pf_1: a1.pf, max_dd_1: a1.max_dd_r,
+        e_5: a5.e, e_5_lb95: athenaBootstrapLower(rowsOf("p5")), pf_5: a5.pf, max_dd_5: a5.max_dd_r,
+      };
+      gateByTag.push({ ...g, ready: g.weeks_done >= ATHENA_GATE.weeks && g.resolved_5 >= ATHENA_GATE.resolved_5 });
+    }
+  }
   const experimentalOut = { label: ATHENA_MGMT_LABEL, arms: ATHENA_EXPERIMENTAL.map((a) => ({ arm: a.arm, ...athenaTotals(armRows(a.key).map((x) => x.r)) })) };
-  return { ...out, weeks: weeksOut, gate, experimental: experimentalOut };
+  return { ...out, weeks: weeksOut, gate, gate_by_tag: gateByTag, experimental: experimentalOut };
 }

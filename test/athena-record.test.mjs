@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { runAthenaRecord, pruneAthena, athenaMode, athenaBarsOf, athenaFillBars, ensureAthenaTables, ATHENA_STATE_KEY, ATHENA_TABLES } from "../src/athena-record.mjs";
+import { runAthenaRecord, pruneAthena, athenaMode, athenaBarsOf, athenaFillBars, ensureAthenaTables, ATHENA_STATE_KEY, ATHENA_TABLES, ATHENA_SOURCE_TAG } from "../src/athena-record.mjs";
 import { readAthenaReading, readAthenaLedger, readAthenaCompare, athenaTotals, athenaBootstrapLower, athenaWeekOf } from "../src/athena-report.mjs";
 import { athenaFixtureSeries } from "./support/athena-bars.mjs";
 import { d1, kv } from "./fixtures/mode-shadow.mjs";
@@ -210,9 +210,17 @@ test("ATR-6 the migration is the run-time schema; AGENTS.md lists the tables as 
   await ensureAthenaTables(run);
   const mig = d1();
   mig.raw.exec(read("migrations/0035_athena.sql"));
+  mig.raw.exec(read("migrations/0036_athena_source_tag.sql"));
+  // a database the migrations built: the run-time schema finds the columns there and adds nothing
+  const both = d1();
+  both.raw.exec(read("migrations/0035_athena.sql"));
+  both.raw.exec(read("migrations/0036_athena_source_tag.sql"));
+  await ensureAthenaTables(both);
   for (const t of ["athena_decisions", "athena_positions"]) {
     const cols = (x) => x.raw.prepare(`PRAGMA table_info(${t})`).all().map((c) => [c.name, c.type, c.notnull, c.pk, c.dflt_value]);
     assert.deepEqual(cols(mig), cols(run), t);
+    assert.deepEqual(cols(both), cols(run), t);
+    assert.deepEqual(cols(run).at(-1), ["source_tag", "TEXT", 0, 0, null], `${t}: source_tag is additive and nullable`);
   }
   assert.deepEqual(mig.raw.prepare("PRAGMA index_list(athena_positions)").all().map((i) => i.name).filter((n) => n.startsWith("idx_")), ["idx_athena_positions_arm_closed"]);
   assert.equal(ATHENA_TABLES.length, 3);
@@ -226,4 +234,32 @@ test("ATR-6 the migration is the run-time schema; AGENTS.md lists the tables as 
   run.raw.prepare("INSERT INTO athena_positions (arm, id, variant, cost_multiple, plan, side, opened_ms, status, lock_stage, updated_ms) VALUES ('p1', 'b', 1, 1.5, 'athena', 'BUY', 0, 'open', 0, 0)").run();
   assert.equal((await pruneAthena(e, { now })).status, "pruned");
   assert.deepEqual([run.raw.prepare("SELECT COUNT(*) AS n FROM athena_decisions").get().n, run.raw.prepare("SELECT id FROM athena_positions").all().map((r) => r.id)], [1, ["b"]]);
+});
+
+test("ATR-7 every row carries the live tag it was recorded under; the report groups by tag only once the record holds more than one", async () => {
+  assert.equal(ATHENA_SOURCE_TAG, "nexus-local-live-2026-12-17");
+  const { e } = await recordedEnv();
+  const db = e.DB.raw, now = runTimes().at(-1);
+  const tags = (t) => db.prepare(`SELECT source_tag AS tag, COUNT(*) AS n FROM ${t} GROUP BY source_tag`).all();
+  assert.deepEqual(tags("athena_decisions").map((x) => x.tag), [ATHENA_SOURCE_TAG]);
+  assert.deepEqual(tags("athena_positions").map((x) => x.tag), [ATHENA_SOURCE_TAG]);
+  // one tag: no grouping
+  assert.equal((await readAthenaLedger(e, { now })).by_tag, null);
+  assert.equal((await readAthenaCompare(e, { weeks: 4, now })).gate_by_tag, null);
+  // a row from before the column (null) alone does not group either
+  db.prepare("INSERT INTO athena_positions (arm, id, variant, cost_multiple, plan, side, opened_ms, closed_ms, status, r, lock_stage, exit_reason, updated_ms) VALUES ('p1', 'old', 1, 1.5, 'athena', 'BUY', ?, ?, 'closed', -1, 0, 'stop', 0)").run(now - 3 * 86_400_000, now - 3 * 86_400_000 + 60_000);
+  assert.equal((await readAthenaLedger(e, { now })).by_tag, null);
+  // a second live tag: the totals and the gate per tag, then the untagged rows
+  db.prepare("INSERT INTO athena_positions (arm, id, variant, cost_multiple, plan, side, opened_ms, closed_ms, status, r, lock_stage, exit_reason, updated_ms, source_tag) VALUES ('p1', 'next', 1, 1.5, 'athena', 'SELL', ?, ?, 'closed', 0.5, 2, 'lock2', 0, 'nexus-local-live-2027-01-05')").run(now - 2 * 86_400_000, now - 2 * 86_400_000 + 60_000);
+  const ledger = await readAthenaLedger(e, { now });
+  assert.deepEqual(ledger.by_tag.map((g) => g.tag), ["nexus-local-live-2026-12-17", "nexus-local-live-2027-01-05", null]);
+  assert.deepEqual(ledger.by_tag.slice(1).map((g) => [g.totals.trades, g.totals.net_r]), [[1, 0.5], [1, -1]]);
+  assert.equal(ledger.by_tag.reduce((n, g) => n + g.totals.trades, 0), ledger.totals.trades, "the groups split the whole");
+  const compare = await readAthenaCompare(e, { weeks: 4, now });
+  assert.deepEqual(compare.gate_by_tag.map((g) => g.tag), ["nexus-local-live-2026-12-17", "nexus-local-live-2027-01-05", null]);
+  const next = compare.gate_by_tag[1];
+  assert.deepEqual([next.e_1, next.resolved_5, next.weeks_done, next.ready], [0.5, 0, 0, false]);
+  assert.ok(compare.gate_by_tag[0].weeks_done >= 0 && compare.gate_by_tag[0].weeks_done <= compare.gate.weeks_done);
+  for (const k of keysOf([ledger, compare])) assert.doesNotMatch(k, PRICE_KEYS, k);
+  db.prepare("DELETE FROM athena_positions WHERE id IN ('old', 'next')").run();
 });
