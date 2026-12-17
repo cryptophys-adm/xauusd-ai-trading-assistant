@@ -24,9 +24,13 @@ function wmaAt(src, end, len) {
   }
   return sum / weights;
 }
+// ta.hma(src, n) = wma(2 * wma(src, floor(n / 2)) - wma(src, n), floor(sqrt(n))): both lengths floored. The TradingView
+// probe (orchestrator 2026-12-16) matched ta.hma(close, 13) to wma(2 * wma(6) - wma(13), 3) on 11,035 of 11,035 bars and
+// ta.hma(close, 9) to half 4, root 3. The v6 reference documents no rounding; it says na values in the source are
+// ignored, which this port does not do (a null anywhere in a window gives null): an open question, unchanged here.
+export const hmaLengths = (len) => ({ half: Math.max(1, Math.floor(len / 2)), root: Math.max(1, Math.floor(Math.sqrt(len))) });
 function hmaAt(src, end, len) {
-  const half = Math.max(1, Math.floor(len / 2));
-  const root = Math.max(1, Math.round(Math.sqrt(len)));
+  const { half, root } = hmaLengths(len);
   const diff = [];
   for (let i = 0; i <= end; i++) {
     const a = wmaAt(src, i, half), b = wmaAt(src, i, len);
@@ -37,9 +41,8 @@ function hmaAt(src, end, len) {
 function wmaSeries(src, len) {
   return src.map((_, end) => wmaAt(src, end, len));
 }
-function hmaSeries(src, len) {
-  const half = Math.max(1, Math.floor(len / 2));
-  const root = Math.max(1, Math.round(Math.sqrt(len)));
+export function hmaSeries(src, len) {
+  const { half, root } = hmaLengths(len);
   const a = wmaSeries(src, half), b = wmaSeries(src, len);
   const diff = src.map((_, i) => a[i] === null || b[i] === null ? null : 2 * a[i] - b[i]);
   return wmaSeries(diff, root);
@@ -193,6 +196,33 @@ function buildHtfAlignment(chartBars, chartZ, higherTimeframes = {}, options = {
     };
   });
 }
+/**
+ * R38's bias target lifecycle (Pine The-Prophet-v7.02-R38 826-834, 994, 999, 1040-1061). The state is
+ * { latched, lastHit, reached, dir }: the latched target, the level last hit in this bias, whether the latch was reached,
+ * and the bias it belongs to.
+ */
+export const newBiasTarget = () => ({ latched: null, lastHit: null, reached: false, dir: 0 });
+/** Pine 830-834: a change of bias direction resets everything. Mutates and returns `tp`. */
+export function resetBiasTarget(tp, biasDir) {
+  if (biasDir !== tp.dir) { tp.latched = null; tp.lastHit = null; tp.reached = false; tp.dir = biasDir; }
+  return tp;
+}
+/** Pine 994/999: after a hit, a target at or beyond the hit level is excluded in the same bias (bull above, bear below). */
+export const beyondLastHit = (side, price, lastHit) => lastHit === null || (side === 1 ? price > lastHit : price < lastHit);
+/**
+ * Pine 1040-1061, once per bar after the targets are chosen: the latch dies with its originating opposing OB; a confirmed
+ * bar reaching it is a hit (recorded as lastHit); an empty latch takes the bar's raw target unless the context conflicts
+ * or the bar hit. Mutates `tp`; returns whether this bar hit.
+ */
+export function stepBiasTarget(tp, { zones, raw, conflict, bar }) {
+  if (tp.latched !== null && !zones.some((z) => ((tp.dir === 1 && z.dir === -1) || (tp.dir === -1 && z.dir === 1)) && tp.latched >= z.bottom && tp.latched <= z.top)) { tp.latched = null; tp.reached = false; }
+  const justHit = bar.confirmed === true && tp.latched !== null && !tp.reached && ((tp.dir === 1 && bar.high >= tp.latched) || (tp.dir === -1 && bar.low <= tp.latched));
+  if (justHit) { tp.lastHit = tp.latched; tp.latched = null; tp.reached = true; }
+  const target = conflict ? null : raw;
+  if (tp.latched === null && target !== null && !justHit && !conflict) { tp.latched = target; tp.reached = false; }
+  return justHit;
+}
+
 function orderBlockEngine(bars, atr, er, volume, hasVolume, intensity, zScore, structure, confirmation, htfAlignment, options = {}) {
   const pivotLen = options.ob_length ?? 5;
   const maxActive = options.ob_max_active ?? 30;
@@ -213,6 +243,9 @@ function orderBlockEngine(bars, atr, er, volume, hasVolume, intensity, zScore, s
   const mintick = options.mintick ?? 0.01;
   const zones = [];
   let priorDirectionState = 0;
+  // R38 target lifecycle: the bias target is latched until it is hit or its opposing OB dies; after a hit, targets at
+  // or beyond the hit level are excluded in the same bias; all reset when the bias direction changes.
+  const tp = newBiasTarget();
   return bars.map((bar, i) => {
     const atrNow = atr[i], currentVolume = volume[i];
     if (i >= pivotLen) {
@@ -276,6 +309,7 @@ function orderBlockEngine(bars, atr, er, volume, hasVolume, intensity, zScore, s
     const pgCycleConflict = (intensity[i] === 3 && (alignment === -1 || alignment === 2)) || (intensity[i] === -3 && (alignment === 1 || alignment === 2));
     const contextConflict = macroCycleConflict || pgCycleConflict;
     const biasDir = intensity[i] === 3 ? 1 : intensity[i] === -3 ? -1 : 0;
+    resetBiasTarget(tp, biasDir);
     const touchBand = finite(atrNow) ? atrNow * retestBandAtr : 0;
     let bestBuy = null, bestSell = null, bestBullTarget = null, bestBearTarget = null;
     let activeBull = 0, activeBear = 0;
@@ -311,15 +345,17 @@ function orderBlockEngine(bars, atr, er, volume, hasVolume, intensity, zScore, s
         if (!bestSell || s > bestSell.score) bestSell = { level: z.mid, score: s, top: z.top, bottom: z.bottom, born: z.born };
       }
       const targetScore = (distanceAtr) => 20 * Math.max(0, 1 - age / Math.max(maxAge, 1)) + 15 * Math.min(touches, 3) / 3 + 15 * Math.max(0, 1 - widthAtr / 3) + 25 * Math.max(0, 1 - Math.max(distanceAtr, 0) / 6);
-      if (z.dir === -1 && intensity[i] === 3 && z.bottom > bar.close) {
+      if (z.dir === -1 && intensity[i] === 3 && z.bottom > bar.close && beyondLastHit(1, z.bottom, tp.lastHit)) {
         const s = targetScore((z.bottom - bar.close) / Math.max(finite(atrNow) ? atrNow : mintick, mintick));
         if (!bestBullTarget || s > bestBullTarget.score) bestBullTarget = { price: z.bottom, score: s };
       }
-      if (z.dir === 1 && intensity[i] === -3 && z.top < bar.close) {
+      if (z.dir === 1 && intensity[i] === -3 && z.top < bar.close && beyondLastHit(-1, z.top, tp.lastHit)) {
         const s = targetScore((bar.close - z.top) / Math.max(finite(atrNow) ? atrNow : mintick, mintick));
         if (!bestBearTarget || s > bestBearTarget.score) bestBearTarget = { price: z.top, score: s };
       }
     }
+    const tpRaw = intensity[i] === 3 ? (bestBullTarget ? bestBullTarget.price : null) : intensity[i] === -3 ? (bestBearTarget ? bestBearTarget.price : null) : null;
+    const tpJustHit = stepBiasTarget(tp, { zones, raw: tpRaw, conflict: contextConflict, bar });
     const buyObPass = intensity[i] === 3 && bestBuy !== null && bestBuy.score >= minScore;
     const sellObPass = intensity[i] === -3 && bestSell !== null && bestSell.score >= minScore;
     const stopBuy = bestBuy ? bestBuy.bottom - (finite(atrNow) ? atrNow : 0) * stopBufferAtr : null;
@@ -338,6 +374,8 @@ function orderBlockEngine(bars, atr, er, volume, hasVolume, intensity, zScore, s
       active_bull_ob_count: activeBull, active_bear_ob_count: activeBear,
       best_buy_ob: bestBuy, best_sell_ob: bestSell,
       best_bullish_ob_target: bestBullTarget, best_bearish_ob_target: bestBearTarget,
+      // The HUD's bias target (Pine bias_tp): the latched target, the level last hit in this bias, and whether this bar hit it.
+      bias_tp: tp.latched, bias_tp_last_hit: tp.lastHit, bias_tp_just_hit: tpJustHit,
       ob_buy_candidate_available: buyObPass, ob_sell_candidate_available: sellObPass,
       ob_filter_status: intensity[i] === 3 ? (buyObPass ? "BULL OB PASS" : activeBull === 0 ? "BLOCK_NO_ACTIVE_BULL_OB" : "BLOCK_NO_QUALIFIED_BULL_OB") : intensity[i] === -3 ? (sellObPass ? "BEAR OB PASS" : activeBear === 0 ? "BLOCK_NO_ACTIVE_BEAR_OB" : "BLOCK_NO_QUALIFIED_BEAR_OB") : "BLOCK_TREND_UNRESOLVED",
       forecast_context_conflict: contextConflict,
@@ -619,7 +657,7 @@ export function calculateProphetR38Core(bars, options = {}) {
       declared_version: "The Prophet v7.02 R38",
       imported_library: "cryptophys/CryptophysMizanLib/4"
     },
-    implementation_scope: "oscillator sensors, divergence/structure state machine, adaptive confirmation gate, closed-bar HTF alignment diagnostic, and source-derived OB zone lifecycle/ranking/RR trade-readiness calculation; excludes complete position-management states, target latching/TP-hit lifecycle, and chart-rendering/alerts",
+    implementation_scope: "oscillator sensors, divergence/structure state machine, adaptive confirmation gate, closed-bar HTF alignment diagnostic, source-derived OB zone lifecycle/ranking/RR trade-readiness calculation, and the bias target latching/TP-hit lifecycle; excludes complete position-management states and chart-rendering/alerts",
     history_requirements: { M5: 101, higher_timeframes: { M15: 51, H1: 51, H4: 51, D1: 51, W1: 51 }, chart_oscillator_slow_warmup: Math.max(slowLen, Math.round(smoothLen * 2.2) * 2) + Math.round(Math.sqrt(Math.round(smoothLen * 2.2) * 2)), kww_zscore_50: 50, efficiency_ratio_14: 15, volume_ratio_20: 21 },
     has_volume: hasVolume.length ? hasVolume[hasVolume.length - 1] : false,
     outputs: result
