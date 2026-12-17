@@ -15,6 +15,7 @@
 import { athenaDecision, athenaInputsAt, quorumOf, ATHENA_RULES } from "./athena-engine.mjs";
 import { goldPausedMsBetween } from "./market-hours.mjs";
 import { ATHENA_ARMS, ATHENA_BASE_SPREAD, athenaPaperState, athenaPaperStep, athenaSignalOf, baselineSignalOf, openR } from "./athena-paper.mjs";
+import { trend5mReading, causalAtr14 } from "./athena-manage.mjs";
 
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 const r4 = (v) => (isNum(v) ? Math.round(v * 10000) / 10000 : null);
@@ -204,18 +205,59 @@ async function athenaHoles(env, series) {
   return all.filter((g, i) => (counts[i] ?? 0) > 0 || live.some((b) => b.open_ms >= g.from_ms && b.open_ms < g.to_ms));
 }
 
+/** The cloud's Algo Labs veto per 5m bar (al_pm_bar_ctx, record-only context), for the momentum arms; none on failure. */
+async function algoLabsVetoes(env, fromMs, toMs) {
+  try {
+    const rows = (await env.DB.prepare("SELECT bar_ms, veto_side FROM al_pm_bar_ctx WHERE bar_ms >= ? AND bar_ms <= ? ORDER BY bar_ms").bind(fromMs, toMs).all()).results ?? [];
+    return rows.map((r) => [Number(r.bar_ms), r.veto_side === "BUY" || r.veto_side === "SELL" ? r.veto_side : null]);
+  } catch { return []; }
+}
+
 /** A flat state for every arm. */
 export function athenaRecordState(cursorMs, nowMs) {
   const arms = {};
-  for (const a of ATHENA_ARMS) arms[a.arm] = athenaPaperState({ maxPositions: a.max_positions, spread: ATHENA_BASE_SPREAD * a.cost_multiple });
+  for (const a of ATHENA_ARMS) arms[a.arm] = armState(a);
   return { v: 1, started_ms: nowMs, cursor_ms: cursorMs, last_decision_ms: cursorMs, arms };
+}
+const armState = (a) => athenaPaperState({ maxPositions: a.max_positions, spread: ATHENA_BASE_SPREAD * a.cost_multiple, manage: a.manage ?? null });
+
+/** The index of the last bar closed by `ms` (binary search), or -1. */
+function lastClosedIdx(bars, ms) {
+  let lo = 0, hi = bars.length - 1, out = -1;
+  while (lo <= hi) { const mid = (lo + hi) >> 1; if (bars[mid].close_ms <= ms) { out = mid; lo = mid + 1; } else hi = mid - 1; }
+  return out;
+}
+
+/**
+ * Pure: the 5m context of the experimental arms (src/athena-manage.mjs) from closed 5m bars and the Algo Labs veto per
+ * 5m bar ([[bar_close_ms, "BUY" | "SELL" | null], ...], oldest first): at `clockMs`, the 5m trend reading of the latest
+ * closed 5m bar (memoized per bar), the 5m ATR there (the trade's atr_5m at the entry), the 5m bars since the entry and
+ * the veto of the latest bar.
+ */
+export function athenaManageContext(m5 = [], vetoes = []) {
+  const memo = new Map();
+  return (clockMs, pos) => {
+    const j = lastClosedIdx(m5, clockMs);
+    if (j < 0) return { trend5m: null, atr5: null, m5Since: [], vetoSide: null };
+    const key = m5[j].close_ms;
+    if (!memo.has(key)) memo.set(key, { trend: trend5mReading(m5.slice(Math.max(0, j - 299), j + 1), clockMs), atr: causalAtr14(m5.slice(Math.max(0, j - 15), j + 1)) });
+    const { trend, atr } = memo.get(key);
+    let from = j + 1;
+    if (pos && Number.isFinite(pos.fill_ms)) { let lo = 0, hi = j; from = j + 1; while (lo <= hi) { const mid = (lo + hi) >> 1; if (m5[mid].close_ms >= pos.fill_ms) { from = mid; hi = mid - 1; } else lo = mid + 1; } }
+    let v = -1, lo = 0, hi = vetoes.length - 1;
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (vetoes[mid][0] <= clockMs) { v = mid; lo = mid + 1; } else hi = mid - 1; }
+    return { trend5m: trend, atr5: Number.isFinite(atr) ? Math.round(atr * 100) / 100 : null, m5Since: m5.slice(from, j + 1), vetoSide: v >= 0 ? vetoes[v][1] ?? null : null };
+  };
 }
 
 /**
  * Pure core of a run: steps every arm over `fills` with decisions from `series`, and lists the decisions of the in-hours
  * 15m closes after state.last_decision_ms. Returns { state, decisions, events } (events carry their arm).
  */
-export function athenaRecordCore(state, { series, fills, nowMs, rules = ATHENA_RULES, holes = [] }) {
+export function athenaRecordCore(state, { series, fills, nowMs, rules = ATHENA_RULES, holes = [], m5 = [], vetoes = [] }) {
+  // an arm the state does not hold yet (an arm added after the state was saved) starts flat
+  for (const a of ATHENA_ARMS) state.arms[a.arm] ??= armState(a);
+  const manageCtx = athenaManageContext(m5, vetoes);
   const memo = new Map();
   const holeKeys = new Set(holes.map(gapKey));
   const at = (close) => {
@@ -241,7 +283,7 @@ export function athenaRecordCore(state, { series, fills, nowMs, rules = ATHENA_R
       const s = state.arms[a.arm];
       const signalOf = a.plan === "baseline" ? baselineSignalOf : athenaSignalOf;
       const decide = (clock) => { const c = lastClose(clock); return c == null ? null : { close_ms: c, signal: signalOf(at(c)) }; };
-      const { events: ev } = athenaPaperStep(s, b, decide);
+      const { events: ev } = athenaPaperStep(s, b, decide, a.manage ? manageCtx : null);
       for (const e of ev) events.push({ ...e, arm: a.arm });
     }
     state.cursor_ms = b.close_ms;
@@ -272,7 +314,8 @@ export async function runAthenaRecord(env, { now = Date.now() } = {}) {
   const m5 = athenaBarsOf(await kvJson(kv, SERIES("5m")), M5, now);
   const fills = athenaFillBars(m1, m5, { afterMs: state.cursor_ms, nowMs: now });
   const holes = await athenaHoles(env, series);
-  const { decisions, events, last_price: lastPrice } = athenaRecordCore(state, { series, fills, nowMs: now, holes });
+  const vetoes = await algoLabsVetoes(env, state.cursor_ms - 2 * 86_400_000, now);
+  const { decisions, events, last_price: lastPrice } = athenaRecordCore(state, { series, fills, nowMs: now, holes, m5, vetoes });
 
   const stmts = [];
   for (const d of decisions) {
