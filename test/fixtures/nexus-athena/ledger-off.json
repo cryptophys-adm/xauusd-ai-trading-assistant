@@ -2,6 +2,13 @@
   "schema": "cryptophys.athena.ledger.v1",
   "mode": "off",
   "variant": 1,
+  "arm": null,
+  "experimental": false,
+  "label": null,
+  "live_version": {
+    "tag": "nexus-local-live-2026-12-17",
+    "commit": "f8c341a"
+  },
   "cost_multiple": 1.5,
   "open": [],
   "closed": [],

@@ -81,7 +81,10 @@ test("ATH2 owner only: the guard covers the three pages before any renders; a vi
 
 test("ATH3 reads: the three Athena endpoints only, GET through intelGet; no other fetch, no POST, no switch", { skip: NO_UI_DEPS }, async () => {
   const u = await ui();
-  assert.deepEqual(Object.values(u.lib.ATHENA_READS).map((r) => r.path), ["/api/athena/reading?limit=50", "/api/athena/ledger?variant=1&limit=100", "/api/athena/ledger?variant=5&limit=100", "/api/athena/compare?weeks=8"]);
+  assert.deepEqual(Object.values(u.lib.ATHENA_READS).map((r) => r.path), ["/api/athena/reading?limit=50", "/api/athena/ledger?variant=1&limit=100", "/api/athena/ledger?variant=5&limit=100",
+    "/api/athena/ledger?arm=momentum&limit=100", "/api/athena/ledger?arm=atr_stop&limit=100", "/api/athena/ledger?arm=momentum_atr&limit=100", "/api/athena/compare?weeks=8"]);
+  // the same three endpoints: every path is one of them (the experimental arms are the ledger's ?arm=, #1076)
+  for (const r of Object.values(u.lib.ATHENA_READS)) assert.match(r.path, /^\/api\/athena\/(reading|ledger|compare)\?/);
   const page = src("pages/Athena.tsx"), lib = src("lib/athena.ts");
   for (const s of [page, lib]) {
     assert.doesNotMatch(s, /\bfetch\(|postSwitch|method:\s*"POST"|SwitchCard|\bget\(|getDated\(/);
@@ -89,6 +92,7 @@ test("ATH3 reads: the three Athena endpoints only, GET through intelGet; no othe
   assert.deepEqual([...page.matchAll(/intelGet\(ATHENA_READS, ([^)]+)\)/g)].map((m) => m[1]), ['"reading"', "key", '"compare"']);
   assert.equal(u.lib.variantRead(1), "ledger1");
   assert.equal(u.lib.variantRead(5), "ledger5");
+  assert.deepEqual(["momentum", "atr_stop", "momentum_atr"].map(u.lib.variantRead), ["armMomentum", "armAtrStop", "armMomentumAtr"]);
 });
 
 test("ATH4 empty states: off, no history and nothing yet are clear, on every page", { skip: NO_UI_DEPS }, async () => {
@@ -199,4 +203,105 @@ test("ATH9 the Glossary explains Athena: what it is, the four-trend rule, the lo
   assert.match(t("Lock ladder"), /\+0\.13R the stop moves to \+0\.02R, at \+0\.33R to \+0\.13R, at \+0\.67R to \+0\.42R/);
   assert.match(t("Record stage"), /8 trading weeks and 100 resolved paper trades/);
   assert.equal(u.lib.LOCK_HINT.includes("+0.67R to +0.42R"), true, "the page's ⓘ and the Glossary say the same ladder");
+});
+
+// #1064 follow-up (the Orchestrator 2026-12-17, owner comment 7802601288; m2s8 #1075): the 1-position arm is the version
+// Nexus Local runs live (tag nexus-local-live-2026-12-17), read from the additive `live_version` on /api/athena/ledger
+// and /api/athena/compare; the up-to-5 arm reads as secondary, "not traded live". A new reason, `bar_gap`, marks a
+// decision whose bars had a hole: incomplete, shaped as not_enough_history, with its own words.
+test("ATH10 the live version: a cyan badge with the tag on the 1-position arm, the up-to-5 arm secondary and not traded live", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const LV = { tag: "nexus-local-live-2026-12-17", commit: "f8c341a" };
+  assert.deepEqual(u.lib.liveVersionOf(fx("ledger-1")), LV);
+  assert.equal(u.lib.liveVersionOf(fx("ledger-5")), null);
+  assert.deepEqual(u.lib.liveVersionOf(fx("compare")), LV);
+  // Tolerant: no field, a tag that is not a plain name, a live variant other than 1; a commit that is not hex is left out.
+  for (const d of [null, {}, { live_version: null }, { live_version: { tag: "<b>x</b>" } }, { live_version: { variant: 5, tag: "t" } }, { live_version: { tag: "" } }]) assert.equal(u.lib.liveVersionOf(d), null);
+  assert.deepEqual(u.lib.liveVersionOf({ live_version: { tag: "t-1", commit: "not hex" } }), { tag: "t-1", commit: null });
+  assert.deepEqual(u.lib.liveVersionOf({ live_version: { tag: "t-1", commit: "f8c341a0123456789abcdef0123456789abcdef0" } }), { tag: "t-1", commit: "f8c341a" });
+
+  const l1 = html(u, u.LedgerView, { d: fx("ledger-1"), variant: 1 });
+  assert.ok(l1.includes("Live version · nexus-local-live-2026-12-17") && l1.includes('data-athena-live="nexus-local-live-2026-12-17"') && l1.includes("engine commit f8c341a"));
+  assert.ok(l1.includes("· not traded live"), "the up-to-5 tab says it is not traded live");
+  const l5 = html(u, u.LedgerView, { d: fx("ledger-5"), variant: 5 });
+  assert.ok(l5.includes('data-athena-live="no"') && l5.includes(">Not traded live<") && !l5.includes("Live version ·"));
+  // A ledger without the field (before #1075 is deployed) shows no live badge on 1 position, and nothing breaks.
+  const { live_version: _, ...bare } = fx("ledger-1");
+  assert.ok(!html(u, u.LedgerView, { d: bare, variant: 1 }).includes("data-athena-live"));
+
+  const c = html(u, u.CompareView, { d: fx("compare") });
+  assert.ok(c.includes("Live version · nexus-local-live-2026-12-17") && c.includes('data-athena-up5="secondary"') && c.includes("not traded live"));
+  const { live_version: __, ...cBare } = fx("compare");
+  const cb = html(u, u.CompareView, { d: cBare });
+  assert.ok(!cb.includes('data-athena-live="nexus-local') && !cb.includes("Live version ·") && cb.includes("Weekly R"));
+});
+
+test("ATH11 bar_gap: an incomplete decision has its own words and empty state, amber, never a reading", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  assert.equal(u.lib.reasonWord("bar_gap"), "Incomplete bars");
+  assert.equal(u.lib.reasonTone("bar_gap"), "late");
+  assert.equal(u.lib.reasonTone("not_enough_history"), "late");
+  assert.equal(u.lib.GAP_HINT, "A 15m, 1H or 4H bar is missing. The decision is recorded as incomplete, never guessed.");
+  const d = fx("reading-bar-gap");
+  assert.equal(u.lib.athenaState(d), "no_history");
+  assert.equal(u.lib.incompleteKind(d), "gap");
+  assert.equal(u.lib.incompleteKind(fx("reading-no-history")), "short");
+  const h = html(u, u.ReadingView, { d });
+  assert.ok(h.includes('data-athena-history="gap"') && h.includes("Incomplete bars") && h.includes("A 15m, 1H or 4H bar is missing") && !h.includes("Incomplete bars: "));
+  assert.ok(!h.includes("Not enough history yet") && !h.includes("data-athena-quorum") && h.includes('data-athena-entry="unknown"'));
+});
+
+// The Orchestrator 2026-12-17 (after #1075 and #1076): the three experimental management arms (momentum, atr_stop,
+// momentum_atr) on the Paper Ledger selector and on vs Omega, each tagged "Experimental, not the live version", with
+// their extra exits (target_ext, ext_lock, atr_trail), and kept out of the stage-1 gate card.
+test("ATH12 Paper Ledger: the three experimental arms in the selector, tagged experimental, with their extra exits", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  assert.deepEqual(u.lib.EXP_ARMS.map((a) => [a.arm, a.label]), [["momentum", "Momentum"], ["atr_stop", "ATR stop"], ["momentum_atr", "Momentum + ATR"]]);
+  assert.equal(u.lib.EXP_WORD, "Experimental, not the live version");
+  assert.equal(u.lib.expLabel({ label: "experimental, not the live version" }), "Experimental, not the live version");
+  assert.equal(u.lib.expLabel({ label: "<b>x</b>" }), "Experimental, not the live version");
+  assert.equal(u.lib.expLabel(null), "Experimental, not the live version");
+  assert.deepEqual(["target_ext", "ext_lock", "atr_trail"].map(u.lib.exitWord), ["Target, extended", "Extension lock", "ATR trail"]);
+  assert.deepEqual(["target_ext", "ext_lock", "atr_trail"].map(u.lib.exitTone), ["bull", "ok", "ok"]);
+
+  const d = fx("ledger-arm");
+  assert.equal(d.experimental, true);
+  assert.equal(u.lib.costNote(d), "At 1.5× spread cost", "no 1x arm beside an experimental arm");
+  assert.deepEqual(u.lib.exitCounts(d).map((x) => x.key), ["stop", "target_ext", "ext_lock", "atr_trail"]);
+  const h = html(u, u.LedgerView, { d, variant: "momentum_atr" });
+  assert.ok(h.includes('data-athena-variant="momentum_atr"') && h.includes('data-athena-live="experimental"') && h.includes("Experimental, not the live version"));
+  assert.ok(h.includes("Target, extended") && h.includes("+3.00R"), "R can exceed 1 on target_ext");
+  assert.ok(!h.includes("Live version ·") && !h.includes("net at 1×"));
+  // each arm is a tab in its own "Experimental" group; the live arms keep their own tabs
+  for (const a of ["momentum", "atr_stop", "momentum_atr"]) assert.ok(h.includes(`data-athena-arm="${a}"`), a);
+  assert.ok(h.includes('aria-label="Experimental arms"') && h.includes("1 position · of record"));
+  // the variant ledgers say they are not experimental and keep the live badge on 1 position
+  const l1 = html(u, u.LedgerView, { d: fx("ledger-1"), variant: 1 });
+  assert.ok(l1.includes("Live version · nexus-local-live-2026-12-17") && !l1.includes('data-athena-live="experimental"'));
+});
+
+test("ATH13 vs Omega: the experimental arms in their own panel, tagged, and never in the stage-1 gate card", { skip: NO_UI_DEPS }, async () => {
+  const u = await ui();
+  const d = fx("compare");
+  const rows = u.lib.expArmRows(d);
+  assert.deepEqual(rows.map((r) => r.arm), ["momentum", "atr_stop", "momentum_atr"]);
+  assert.deepEqual(rows[2].tiles.map((t) => t.value), ["6", "67%", "+0.800R", "3.40", "+4.8R", "1.0R", "1"]);
+  const w = u.lib.weekRows(d);
+  assert.deepEqual(Object.values(u.lib.expWeekTotals(w)).map((v) => Number(v.toFixed(1))), [5.3, 3.9, 6.9]);
+  assert.equal(u.lib.hasExperimental(d, w), true);
+  const h = html(u, u.CompareView, { d });
+  assert.ok(h.includes("Experimental arms") && h.includes('data-athena-experimental="3"') && h.includes("Experimental, not the live version") && h.includes("Not part of the stage-1 gate."));
+  // the gate card is the same five rows, from the gate block only
+  const gate = h.slice(h.indexOf("data-athena-gate="), h.indexOf("Experimental arms"));
+  assert.ok(h.indexOf("data-athena-gate=") > 0 && h.indexOf("data-athena-gate=") < h.indexOf("Experimental arms"));
+  assert.equal((gate.match(/data-athena-gate-row=/g) || []).length, 5);
+  assert.doesNotMatch(gate, /Momentum|ATR stop|Experimental/);
+  assert.deepEqual(u.lib.gateRows(d).map((r) => r.key), ["weeks", "resolved", "e", "pf", "max_dd"]);
+  // the weekly chart keeps three series; the experimental arms are in their own table only
+  assert.deepEqual(u.lib.WEEK_SERIES.map((x) => x.key), ["athena", "omega", "baseline"]);
+  // a compare body without the arms shows no experimental panel
+  const { experimental: _, ...bare } = d;
+  const noArms = { ...bare, weeks: bare.weeks.map(({ momentum, atr_stop, momentum_atr, ...x }) => x) };
+  assert.ok(!html(u, u.CompareView, { d: noArms }).includes("Experimental arms"));
+  assert.ok(!html(u, u.CompareView, { d: fx("compare-off") }).includes("data-athena-experimental"));
 });
