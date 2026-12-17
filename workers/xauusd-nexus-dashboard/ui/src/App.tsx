@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useState, type ComponentType, type LazyExoticComponent } from "react";
-import AppShell, { NAV } from "./components/AppShell";
+import AppShell, { NAV, NAV_GROUPS } from "./components/AppShell";
 import WarRoom from "./pages/WarRoom";
 import { OwnerOnly } from "./components/OwnerOnly";
 import { PageBoundary } from "./components/PageBoundary";
@@ -36,6 +36,11 @@ const News = lazy(() => import("./pages/News"));
 const FundamentalAnalysis = lazy(() => import("./pages/FundamentalAnalysis"));
 const TechnicalAnalysis = lazy(() => import("./pages/TechnicalAnalysis"));
 const TauClock = lazy(() => import("./pages/TauClock"));
+// Athena's three pages (owner 2026-12-17) share one module (pages/Athena.tsx), loaded with the first of them opened.
+const athena = <K extends "AthenaReading" | "AthenaLedger" | "AthenaCompare">(k: K) => lazy(() => import("./pages/Athena").then((m) => ({ default: m[k] })));
+const AthenaReading = athena("AthenaReading");
+const AthenaLedger = athena("AthenaLedger");
+const AthenaCompare = athena("AthenaCompare");
 // The Wiki's six pages share one module (pages/Wiki.tsx), loaded with the first of them opened.
 const wiki = <K extends "WikiArchitecture" | "WikiAgents" | "WikiPipeline" | "WikiExecution" | "WikiSwitches" | "WikiGlossary">(k: K) => lazy(() => import("./pages/Wiki").then((m) => ({ default: m[k] })));
 const WikiArchitecture = wiki("WikiArchitecture");
@@ -45,8 +50,10 @@ const WikiExecution = wiki("WikiExecution");
 const WikiSwitches = wiki("WikiSwitches");
 const WikiGlossary = wiki("WikiGlossary");
 
-/** N1-B: the owner-only pages (Execution) and their names on the Owner only page. */
-export const OWNER_PAGES: Record<string, string> = { omega: "Omega", gating: "Risk Gates" };
+/** N1-B: the owner-only pages (Execution; Athena, owner 2026-12-17) and their names on the Owner only page. */
+export const OWNER_PAGES: Record<string, string> = { omega: "Omega", gating: "Risk Gates", athena: "Live Reading", "athena-ledger": "Paper Ledger", "athena-compare": "vs Omega" };
+/** The menu group of an owner-only page, for the Owner only page's trail ("Athena › Paper Ledger"). */
+export const ownerGroupOf = (key: string): string => NAV_GROUPS.find((g) => g.ownerOnly && g.items.some((i) => i.key === key))?.title ?? "Execution";
 
 // A hash route (#/shadow) wins; without one, the path names the page (lib/route.ts), so /omega#setup/profile is Omega.
 const parse = (hash: string) => routeOf(hash, window.location.pathname);
@@ -65,16 +72,17 @@ export default function App() {
     };
   }, []);
   const PAGES: Record<string, ComponentType | LazyExoticComponent<ComponentType>> = { shadow: Shadow, scorecards: Scorecards, performance: Performance, correlations: Correlations, calendar: Calendar, alerts: Alerts, audit: Audit, status: Status, feeds: Feeds, aether: Aether, "tau-clock": TauClock, omega: Omega, gating: Gating, model: Model, amd: Amd, harmonics: Harmonics, structure: Structure, "algo-labs": AlgoLabs, strategy: Strategy, orb: Orb, patterns: Patterns, liquidity: Liquidity, zones: Zones, neurons: Neurons, councils: Councils, switches: Switches, news: News, "fundamental-analysis": FundamentalAnalysis, "technical-analysis": TechnicalAnalysis,
+    athena: AthenaReading, "athena-ledger": AthenaLedger, "athena-compare": AthenaCompare,
     "wiki-architecture": WikiArchitecture, "wiki-agents": WikiAgents, "wiki-pipeline": WikiPipeline, "wiki-execution": WikiExecution, "wiki-switches": WikiSwitches, "wiki-glossary": WikiGlossary };
   const current = route in PAGES ? route : "";
   useEffect(() => {
     const item = NAV.find((n) => n.key === current);
     document.title = item && current ? `Nexus · ${item.label}` : "Nexus · XAUUSD War Room";
   }, [current]);
-  // N1-B: #/omega, /omega/ and #/gating render only for the confirmed owner (fail closed); otherwise OwnerOnly in their
+  // N1-B: #/omega, /omega/, #/gating and Athena's pages render only for the confirmed owner (fail closed); otherwise OwnerOnly in their
   // place, so none of their reads is ever sent.
   const role = useRole();
-  if (current in OWNER_PAGES && !ownerView(role)) return <AppShell current={current}><OwnerOnly role={role} page={OWNER_PAGES[current]} /></AppShell>;
+  if (current in OWNER_PAGES && !ownerView(role)) return <AppShell current={current}><OwnerOnly role={role} page={OWNER_PAGES[current]} group={ownerGroupOf(current)} /></AppShell>;
   const Page = PAGES[current] ?? WarRoom;
   return (
     <AppShell current={current}>

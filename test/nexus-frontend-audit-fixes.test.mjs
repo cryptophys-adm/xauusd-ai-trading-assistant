@@ -35,7 +35,7 @@ test("FA-1 App.tsx lazy-loads non-WarRoom routes and updates document.title per 
   const staticPages = [...app.matchAll(/^import\s+\w+\s+from\s+"\.\/pages\/([^"]+)";/gm)].map((m) => m[1]);
   assert.deepEqual(staticPages, ["WarRoom"]);
   const lazyCount = (app.match(/lazy\(\(\)\s*=>\s*import\("\.\/pages\//g) ?? []).length;
-  assert.equal(lazyCount, 30, "every secondary route is code-split via React.lazy (the Wiki's six pages share one lazy module, pages/Wiki.tsx)");
+  assert.equal(lazyCount, 31, "every secondary route is code-split via React.lazy (the Wiki's six pages share one lazy module, pages/Wiki.tsx; Athena's three share pages/Athena.tsx)");
   assert.match(app, /<Suspense fallback=/);
   assert.match(app, /document\.title\s*=\s*item && current \?/);
 });

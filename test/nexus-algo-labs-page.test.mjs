@@ -251,7 +251,7 @@ test("ALP9 the page reads GET /api/algo-labs and the algo-tick push only, posts 
 
 test("ALP10 the render check registers the Algo Labs views after the PM shadow views", () => {
   const entry = read("workers/xauusd-nexus-dashboard/ui/scripts/render-entry.tsx");
-  assert.match(entry, /\.\.\.PM_SHADOW_VIEWS,\n {2}\.\.\.ALGO_LABS_VIEWS,\n {2}\.\.\.WIKI_VIEWS\n\];/);
+  assert.match(entry, /\.\.\.PM_SHADOW_VIEWS,\n {2}\.\.\.ALGO_LABS_VIEWS,\n {2}\.\.\.WIKI_VIEWS,\n {2}\.\.\.ATHENA_VIEWS\n\];/);
   for (const name of ["AlgoLabsOverview", "AlgoLabsSupportOpen", "AlgoLabsTradeOpen", "AlgoLabsFew", "AlgoLabsEmpty", "AlgoLabsUnread", "AlgoCockpitOverview", "AlgoCockpitFew", "AlgoCockpitEmpty", "AlgoCockpitSwitchesLive"]) assert.match(entry, new RegExp(`name: "${name}"`));
 });
 
