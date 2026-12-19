@@ -46,7 +46,7 @@ test("AR-2 nothing calls Anthropic: no SDK, no key, no Claude module, route or s
   const pkg = JSON.parse(read("package.json"));
   assert.equal(JSON.stringify(pkg).includes("anthropic"), false, "the SDK left package.json");
   assert.equal(FEATURE_SWITCHES.some((e) => e.key === "CLAUDE_SHADOW" || e.key === "COUNCIL_SHADOW_MODELS"), false);
-  assert.deepEqual([...ROUTER_PROVIDERS], ["beam"]);
+  assert.deepEqual([...ROUTER_PROVIDERS], ["openrouter", "beam"], "no Claude step; OpenRouter (gpt-oss-120b) first since 2026-12-19");
   assert.equal(CODE.some((f) => /DROP TABLE[^;]*(claude_shadow_outputs|council_shadow_outputs|council_shadow_trades)/i.test(read(f))), false, "no DROP");
 });
 
@@ -62,9 +62,9 @@ test("AR-3 the TLDR and the plain-language rewrite are on gemma-4-26b (the text 
   for (const k of ["TEXT_MODEL", "TEXT_FALLBACK_MODEL"]) assert.equal(k in vars, false, `${k}: no new var (no text binding)`);
 });
 
-test("AR-4 GET /api/model-router: Beam → Workers AI, no Claude spend or breaker; claude_usd_per_day stays 0 for the deploy smoke check", async () => {
+test("AR-4 GET /api/model-router: OpenRouter → Beam → Workers AI, no Claude spend or breaker; claude_usd_per_day stays 0 for the deploy smoke check", async () => {
   const out = await readModelRouter({ ROUTER_DECISION: "off", ROUTER_TEXT: "on" }, { now: Date.parse("2026-12-14T02:00:00Z") });
-  assert.deepEqual(out.chain, ["beam", "workers_ai"]);
+  assert.deepEqual(out.chain, ["openrouter", "beam", "workers_ai"]);
   assert.equal(out.limits.claude_usd_per_day, 0);
   assert.equal(typeof out.limits.claude_usd_per_day, "number");
   assert.match(read(".github/workflows/deploy-nexus-dashboard.yml"), /limits\?\.claude_usd_per_day !== "number"/, "the smoke check still reads it (.github is untouched)");

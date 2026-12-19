@@ -295,7 +295,7 @@ export async function callBusModel(env, { messages, schemaName, schema, maxToken
     if (skipPrimary && runState.routedAnswer === true) skipPrimary = null;
     else if (!skipPrimary) {
       runState.routedAnswer = false;
-      const routed = await routeLiveCall(env, { source: routedSource, messages, schema, maxTokens, deadline, clock });
+      const routed = await routeLiveCall(env, { source: routedSource, messages, schema, maxTokens, effort, deadline, clock });
       if (routed) {
         runState.routedAnswer = true;
         const tokens = (routed.usage?.prompt || 0) + (routed.usage?.completion || 0);

@@ -60,10 +60,10 @@ test("MR1-1 the fixtures are the seed's answers over CL1 PR2's readModelRouter (
   for (const f of [...READY, "router-off.json", "empty.json"]) {
     assert.deepEqual(Object.keys(F[f]), TOP, `${f}: readModelRouter's keys, in order, after the route's status`);
     assert.equal(F[f].version, "provider-router-v1");
-    assert.deepEqual(F[f].chain, ["beam", "workers_ai"]);
+    assert.deepEqual(F[f].chain, ["openrouter", "beam", "workers_ai"], "OpenRouter first since 2026-12-19; the card shows Beam and Workers AI until its follow-up");
     assert.deepEqual(F[f].groups, { decision: ["decision_council", "war_room_conclusion", "tf_room_conclusion", "macro_room_conclusion"], text: ["news_daily_tldr", "plain_decision"] }, "AU1: two text roles");
     assert.ok(F[f].by_role.every((r) => r.provider === "beam"), "Beam rows only: no Workers AI row");
-    assert.ok(!("today" in F[f]) || Object.keys(F[f].today).every((k) => ["day", "resets_at", "beam"].includes(k)), "today: Beam's quota only");
+    assert.ok(!("today" in F[f]) || Object.keys(F[f].today).every((k) => ["day", "resets_at", "openrouter", "beam"].includes(k)), "today: OpenRouter's spend and Beam's quota");
   }
   assert.deepEqual(Object.keys(F["payload-error.json"]), ["status", "version", "switches", "groups", "chain", "limits", "rollback_rule", "days", "error"]);
   assert.equal(F["payload-error.json"].error, "unavailable");

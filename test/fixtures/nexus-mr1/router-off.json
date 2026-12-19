@@ -18,10 +18,17 @@
     ]
   },
   "chain": [
+    "openrouter",
     "beam",
     "workers_ai"
   ],
   "limits": {
+    "openrouter": {
+      "usd_day": 1,
+      "rpm": 60,
+      "model": "openai/gpt-oss-120b",
+      "has_key": false
+    },
     "beam": {
       "tokens_in_day": 6000000,
       "tokens_out_day": 600000,
@@ -29,6 +36,7 @@
     },
     "claude_usd_per_day": 0,
     "timeouts_ms": {
+      "openrouter": 25000,
       "beam": 20000
     },
     "workers_ai_reserve_ms": 35000
@@ -199,6 +207,11 @@
   "today": {
     "day": "2026-11-28",
     "resets_at": "2026-11-29T00:00:00.000Z",
+    "openrouter": {
+      "calls": 0,
+      "usd": 0,
+      "cap_usd": 1
+    },
     "beam": {
       "tokens_in": 2410000,
       "tokens_out": 296000,
