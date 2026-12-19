@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import {
   ROUTER_GROUPS, ROUTER_SWITCHES, ROUTER_OUTPUT_CAP, ROUTER_ROLLBACK, ROUTER_ROLLBACK_KEY, ROUTER_KEEP_MS, BEAM_LIVE_LIMITS, BEAM_METER_PREFIX,
-  ROUTER_PROVIDERS, WORKERS_AI_RESERVE_MS, routerGroupOf, routerDecisionMode, routerTextMode, schemaErrors, acceptAnswer,
+  ROUTER_PROVIDERS, WORKERS_AI_RESERVE_MS, OPENROUTER_DEFAULTS, OPENROUTER_LIVE_LIMITS, OPENROUTER_METER_PREFIX, openRouterConfig, routerGroupOf, routerDecisionMode, routerTextMode, schemaErrors, acceptAnswer,
   outboundBlock, outputCap, rollbackVerdicts, rollbackStands, routeLiveCall, evaluateRouterRollback, readModelRouter,
   resetProviderRouterForTests
 } from "../src/provider-router.mjs";
@@ -95,7 +95,7 @@ test("PR2-1 one constant for the routed roles; the FS1 switches are off by defau
   for (const raw of ["", "off", "true", "yes", "shadow"]) assert.equal(routerDecisionMode({ ROUTER_DECISION: raw }), "off", raw);
   assert.equal(routerTextMode({ ROUTER_TEXT: " ON " }), "on");
   assert.doesNotMatch(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /ROUTER_DECISION|ROUTER_TEXT/, "off until the owner turns it on in FS1");
-  assert.deepEqual([...ROUTER_PROVIDERS], ["beam"], "the Claude step is gone (2026-12-14)");
+  assert.deepEqual([...ROUTER_PROVIDERS], ["openrouter", "beam"], "the Claude step is gone (2026-12-14); OpenRouter first (2026-12-19)");
   assert.deepEqual([outputCap("decision_council", 6144), outputCap("plain_decision", 1000), outputCap("news_daily_tldr", 4096)], [6144, 1000, 2048]);
 });
 
@@ -361,7 +361,9 @@ test("PR2-12 GET /api/model-router: per role and provider (share, validity, fall
   flip(e, "ROUTER_DECISION", Date.parse("2026-11-30T00:00:00Z"));
   const out = await readModelRouter(e, { now: NOW, days: 7 });
   assert.deepEqual(out.switches, { ROUTER_DECISION: "on", ROUTER_TEXT: "on" });
-  assert.deepEqual(out.chain, ["beam", "workers_ai"]);
+  assert.deepEqual(out.chain, ["openrouter", "beam", "workers_ai"]);
+  assert.deepEqual([out.limits.openrouter.has_key, out.limits.openrouter.model, out.limits.openrouter.usd_day], [false, OPENROUTER_DEFAULTS.model, OPENROUTER_LIVE_LIMITS.usd_day]);
+  assert.equal(out.by_role.some((x) => x.provider === "openrouter"), false, "no OpenRouter key: no OpenRouter row");
   assert.equal(out.limits.claude_usd_per_day, 0, "kept as a number: .github/workflows/deploy-nexus-dashboard.yml reads it");
   const b = out.by_role.find((x) => x.role === "decision_council" && x.provider === "beam");
   assert.deepEqual([b.calls, b.ok, b.invalid, b.fallbacks, b.validity_rate, b.output_per_call], [4, 3, 1, 1, 0.75, 300]);
@@ -386,4 +388,92 @@ test("PR2-13 the schema check: required keys, types, enums, nested objects; nume
   assert.deepEqual(schemaErrors({ a: { b: "x" } }, { type: "object", properties: { a: { type: "object", required: ["c"], properties: { b: { type: "number" } } } } }), ["a.c:missing", "a.b:type"]);
   assert.deepEqual(acceptAnswer({ text: "```json\n" + JSON.stringify(ANSWER) + "\n```", schema: SCHEMA }).obj, ANSWER);
   assert.equal(acceptAnswer({ text: "", schema: null }).reason, "empty");
+});
+
+// ---------------------------------------------------------------- 14. OpenRouter (owner 2026-12-19: "Kembali ke gpt-oss-120b lewat OpenRouter")
+
+const OR_KEY = ["fake", "openrouter", "value", "x3"].join("-");
+const OR_METER = `${OPENROUTER_METER_PREFIX}${OPENROUTER_DEFAULTS.model}`;
+const orBody = (content = JSON.stringify(ANSWER), { finish = "stop", usage = { prompt_tokens: 1500, completion_tokens: 400, cost: 0.000123 } } = {}) => ({ choices: [{ message: { content }, finish_reason: finish }], usage });
+const orResponse = (body = orBody(), { status = 200 } = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+test("OR-1 config: gpt-oss-120b on OpenRouter by default; base and model overridable; the key is never returned", () => {
+  assert.deepEqual(openRouterConfig({}), { base: "https://openrouter.ai/api/v1", model: "openai/gpt-oss-120b", has_key: false });
+  assert.deepEqual(openRouterConfig({ OPENROUTER_BASE_URL: "https://or.example/v1//", OPENROUTER_MODEL: "m", OPENROUTER_API_KEY: OR_KEY }), { base: "https://or.example/v1", model: "m", has_key: true });
+  assert.equal(openRouterConfig({ OPENROUTER_API_KEY: "  " }).has_key, false);
+});
+
+test("OR-2 on with a key: OpenRouter answers first; gpt-oss-120b, the role's cap, the caller's effort, no training providers; metered with its USD; Beam not asked", async () => {
+  const e = env({ OPENROUTER_API_KEY: OR_KEY });
+  const f = beam((n, url) => (String(url).startsWith("https://openrouter.ai/") ? orResponse() : beamResponse()));
+  const r = await call(e, { fetcher: f, effort: "medium" });
+  assert.equal(r.provider, "openrouter");
+  assert.equal(r.model, OR_METER);
+  assert.deepEqual(r.obj, ANSWER);
+  assert.deepEqual(r.tried, []);
+  assert.equal(f.calls.length, 1, "Beam is not asked after an accepted answer");
+  const c = f.calls[0];
+  assert.equal(c.url, "https://openrouter.ai/api/v1/chat/completions");
+  assert.equal(c.headers.authorization, `Bearer ${OR_KEY}`);
+  assert.deepEqual(c.body, { model: "openai/gpt-oss-120b", messages: MESSAGES, max_tokens: 6144, reasoning: { effort: "medium" }, provider: { data_collection: "deny" } });
+  assert.deepEqual(routerRows(e), [{ role: "decision_council", provider: "openrouter", asked: 1, outcome: "ok", reason: null, tokens_in: 1500, tokens_out: 400, usd_micros: 123 }]);
+  const u = rows(e, "SELECT source, model, calls, prompt_tokens, completion_tokens, usd_micros FROM ai_usage_daily");
+  assert.deepEqual(u, [{ source: "decision_council", model: OR_METER, calls: 1, prompt_tokens: 1500, completion_tokens: 400, usd_micros: 123 }]);
+  assert.doesNotMatch(JSON.stringify(routerRows(e)), /Evidence: the bar|WAIT, bias/, "no prompt or answer is recorded");
+});
+
+test("OR-3 every OpenRouter failure goes on down the chain (Beam, then Workers AI): timeout, 429, 402, 5xx, error inside a 200, content filter, cut-off, invalid JSON or schema", async () => {
+  const cases = [
+    [() => Object.assign(new Error("t"), { name: "TimeoutError" }), "timeout", "timeout"],
+    [() => orResponse({ error: { message: "slow down" } }, { status: 429 }), "failed", "rate_limited"],
+    [() => orResponse({ error: { message: "credits" } }, { status: 402 }), "failed", "no_credit"],
+    [() => orResponse({ error: { message: "x" } }, { status: 502 }), "failed", "http_5xx"],
+    [() => orResponse({ error: { code: 502, message: "provider died" } }), "failed", "provider_error"],
+    [() => orResponse(orBody("", { finish: "content_filter" })), "invalid", "refusal"],
+    [() => orResponse(orBody(JSON.stringify(ANSWER), { finish: "length" })), "invalid", "cut_off"],
+    [() => orResponse(orBody("not json")), "invalid", "invalid_json"],
+    [() => orResponse(orBody(JSON.stringify({ stance: "MAYBE", confidence: 0.2, summary: "x" }))), "invalid", "schema:stance:enum"]
+  ];
+  for (const [respond, outcome, reason] of cases) {
+    const e = env({ OPENROUTER_API_KEY: OR_KEY });
+    const f = beam((n, url) => (String(url).startsWith("https://openrouter.ai/") ? respond() : beamResponse()));
+    const r = await call(e, { fetcher: f });
+    assert.equal(r.provider, "beam", reason);
+    assert.deepEqual(r.tried, [reason], reason);
+    const or = routerRows(e).find((x) => x.provider === "openrouter");
+    assert.deepEqual([or.outcome, or.reason], [outcome, reason], reason);
+  }
+});
+
+test("OR-4 limits: the daily USD cap and the per-minute limit skip OpenRouter; a call too close to its deadline skips it; no key means no row at all", async () => {
+  let e = env({ OPENROUTER_API_KEY: OR_KEY });
+  await call(e, { fetcher: beam((n, url) => (String(url).startsWith("https://openrouter.ai/") ? orResponse(orBody(JSON.stringify(ANSWER), { usage: { prompt_tokens: 1, completion_tokens: 1, cost: OPENROUTER_LIVE_LIMITS.usd_day } })) : beamResponse())) });
+  const f = beam((n, url) => (String(url).startsWith("https://openrouter.ai/") ? orResponse() : beamResponse()));
+  const r = await call(e, { fetcher: f });
+  assert.deepEqual([r.provider, r.tried], ["beam", ["limit_usd_day"]]);
+  assert.equal(f.calls.some((c) => c.url.startsWith("https://openrouter.ai/")), false);
+
+  e = env({ OPENROUTER_API_KEY: OR_KEY });
+  await call(e, { fetcher: beam(() => orResponse()) }); // makes the table
+  const ins = e.DB.raw.prepare("INSERT INTO router_calls (at_ms, day, role, grp, provider, model, asked, outcome) VALUES (?, '2026-11-30', 'decision_council', 'decision', 'openrouter', 'm', 1, 'ok')");
+  for (let i = 0; i < OPENROUTER_LIVE_LIMITS.rpm; i++) ins.run(NOW - 1000);
+  assert.deepEqual((await call(e, { fetcher: beam(() => beamResponse()) })).tried, ["limit_rpm"]);
+
+  e = env({ OPENROUTER_API_KEY: OR_KEY });
+  assert.equal(await call(e, { fetcher: beam(() => beamResponse()), deadline: NOW + WORKERS_AI_RESERVE_MS + 3_000 }), null, "no time for either step: Workers AI answers");
+  assert.equal(routerRows(e).find((x) => x.provider === "openrouter").reason, "no_time");
+
+  e = env();
+  const g = beam(() => beamResponse());
+  const s = await call(e, { fetcher: g });
+  assert.deepEqual([s.provider, s.tried], ["beam", []]);
+  assert.equal(routerRows(e).some((x) => x.provider === "openrouter"), false, "no key: no row, the chain is as before");
+});
+
+test("OR-5 the OpenRouter key never leaves in a prompt: a message carrying its value is blocked before any call", async () => {
+  const e = env({ OPENROUTER_API_KEY: OR_KEY });
+  const f = beam(() => orResponse());
+  const r = await call(e, { fetcher: f, messages: [{ role: "user", content: `leak ${OR_KEY}` }] });
+  assert.equal(r, null);
+  assert.equal(f.calls.length, 0);
 });

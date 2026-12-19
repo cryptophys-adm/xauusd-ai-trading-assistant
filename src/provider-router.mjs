@@ -2,8 +2,9 @@
 // provider chain for the gpt-oss-120b sources and the text roles. Behind two owner FS1 switches, ROUTER_DECISION and
 // ROUTER_TEXT (both "off" by default); off, nothing here runs and every call is today's Workers AI call.
 //
-// The chain per call: Reflection's Beam (the free model the shadow news comparison already uses) → the call's Workers AI
-// model as before. The Claude Haiku step was removed on 2026-12-14 (owner 2026-12-13: "anthropic akan dicancel"). Beam
+// The chain per call: OpenRouter's gpt-oss-120b (owner 2026-12-19: "Kembali ke gpt-oss-120b lewat OpenRouter"; a paid step
+// with its own daily USD cap, no row and no call without the OPENROUTER_API_KEY secret) → Reflection's Beam (the free model
+// the shadow news comparison already uses) → the call's Workers AI model as before. The Claude Haiku step was removed on 2026-12-14 (owner 2026-12-13: "anthropic akan dicancel"). Beam
 // falls through on a timeout, a 429, a 5xx, a refusal or cut-off answer, invalid JSON or schema, a paid sign, a cap or a
 // rollback; the last step is today's Workers AI path, so the decision is never empty. Every attempt is metered (ai_usage_daily, under the
 // role's source and the provider's model) and recorded (D1 router_calls, never a prompt or an answer).
@@ -19,7 +20,7 @@ export const ROUTER_GROUPS = Object.freeze({
   text: Object.freeze(["news_daily_tldr", "plain_decision"])
 });
 export const ROUTER_SWITCHES = Object.freeze({ decision: "ROUTER_DECISION", text: "ROUTER_TEXT" });
-export const ROUTER_PROVIDERS = Object.freeze(["beam"]);
+export const ROUTER_PROVIDERS = Object.freeze(["openrouter", "beam"]);
 /** The output cap of each routed role (max_completion_tokens; never above the caller's own budget). */
 export const ROUTER_OUTPUT_CAP = Object.freeze({
   decision_council: 8000, war_room_conclusion: 6000, tf_room_conclusion: 6000, macro_room_conclusion: 6000,
@@ -33,13 +34,29 @@ export const ROUTER_OUTPUT_CAP = Object.freeze({
 export const OUTBOUND_FORBIDDEN_KEYS = Object.freeze(["account_ref", "account_id", "account_number", "login", "broker_login", "password", "balance", "equity", "free_margin", "margin_level", "lots", "lot_size", "position_size", "owner_email", "email", "api_key", "token", "secret"]);
 const SECRET_NAME = /(KEY|TOKEN|SECRET|PASSWORD|PASS|CREDENTIAL)/i;
 /** Per-call timeouts; a step runs only while the Workers AI step keeps its reserve before the call's deadline. */
-export const ROUTER_TIMEOUT_MS = Object.freeze({ beam: 20_000 });
+export const ROUTER_TIMEOUT_MS = Object.freeze({ openrouter: 25_000, beam: 20_000 });
 export const WORKERS_AI_RESERVE_MS = 35_000;
 /** A call without a deadline of its own gets one this long. */
 export const ROUTER_TEXT_DEADLINE_MS = 120_000;
 /** Beam: xauusd's share of the org's free beta (10M in / 1M out a day, 60 rpm, shared with CTA). */
 export const BEAM_LIVE_LIMITS = Object.freeze({ tokens_in_day: 6_000_000, tokens_out_day: 600_000, rpm: 30 });
 export const BEAM_METER_PREFIX = "reflection:";
+/**
+ * OpenRouter (owner 2026-12-19): gpt-oss-120b through OpenRouter's OpenAI-compatible Chat Completions, the key in the
+ * Worker secret OPENROUTER_API_KEY (set by the owner; no key, no call and no row). Providers that keep prompts for
+ * training are refused (provider.data_collection "deny"). A daily USD cap from the step's own recorded spend (about
+ * $0.10 a day expected for these roles) and a per-minute limit; past either, the call goes on down the chain.
+ */
+export const OPENROUTER_DEFAULTS = Object.freeze({ base: "https://openrouter.ai/api/v1", model: "openai/gpt-oss-120b" });
+export const OPENROUTER_LIVE_LIMITS = Object.freeze({ usd_day: 1, rpm: 60 });
+export const OPENROUTER_METER_PREFIX = "openrouter:";
+export const OPENROUTER_EFFORTS = Object.freeze(["low", "medium", "high"]);
+/** Pure: the OpenRouter step's settings from the env (base and model overridable for a rollback; the key is never returned). */
+export function openRouterConfig(env) {
+  const base = String(env?.OPENROUTER_BASE_URL || OPENROUTER_DEFAULTS.base).trim().replace(/\/+$/, "");
+  const model = String(env?.OPENROUTER_MODEL || OPENROUTER_DEFAULTS.model).trim();
+  return { base, model, has_key: Boolean(String(env?.OPENROUTER_API_KEY ?? "").trim()) };
+}
 /** Auto-rollback per role and provider over a rolling day; back only by the owner's flip of the group switch. */
 export const ROUTER_ROLLBACK = Object.freeze({ window_ms: 86_400_000, min_calls: 20, min_validity: 0.95, max_timeout_share: 0.02 });
 export const ROUTER_ROLLBACK_KEY = "provider-router:rollback:v1";
@@ -181,6 +198,62 @@ async function rolledBack(env, role, provider, group, rollbacks) {
   return rollbackStands(rb, await lastSwitchOn(env?.DB, group));
 }
 
+async function openRouterAttempt(env, ctx) {
+  const { role, grp, messages, schema, check, deadline, clock, fetcher, rollbacks } = ctx;
+  const cfg = openRouterConfig(env);
+  if (!cfg.has_key) return { ok: false, asked: false, reason: "no_key" }; // no secret: no row, the chain goes on as before
+  const maxTokens = outputCap(role, ctx.maxTokens);
+  const effort = OPENROUTER_EFFORTS.includes(ctx.effort) ? ctx.effort : "low";
+  const model = `${OPENROUTER_METER_PREFIX}${cfg.model}`;
+  const db = env?.DB;
+  const now = clock();
+  const skip = async (reason) => { await record(db, { at: clock(), role, grp, provider: "openrouter", model, asked: false, outcome: "skipped", reason }); return { ok: false, asked: false, reason }; };
+  if (await rolledBack(env, role, "openrouter", grp, rollbacks)) return skip("rolled_back");
+  const today = await one(db, "SELECT COALESCE(SUM(usd_micros), 0) AS u FROM router_calls WHERE provider = 'openrouter' AND asked = 1 AND at_ms >= ?", dayStart(now));
+  if (!today) return skip("meter_unreadable");
+  if (int(today.u) >= OPENROUTER_LIVE_LIMITS.usd_day * 1e6) return skip("limit_usd_day");
+  const minute = await one(db, "SELECT COUNT(*) AS n FROM router_calls WHERE provider = 'openrouter' AND asked = 1 AND at_ms > ?", now - 60_000);
+  if (Number(minute?.n) >= OPENROUTER_LIVE_LIMITS.rpm) return skip("limit_rpm");
+  const timeout = Math.min(ROUTER_TIMEOUT_MS.openrouter, deadline - now - WORKERS_AI_RESERVE_MS);
+  if (timeout < 5_000) return skip("no_time");
+
+  const t0 = clock();
+  const meter = (outcome, usage = { prompt: 0, completion: 0, usdMicros: 0 }) => recordAiUsage(db, { source: role, model, outcome, prompt: usage.prompt, completion: usage.completion, usdMicros: usage.usdMicros, now: clock() });
+  const done = async (outcome, reason, extra = {}) => {
+    await record(db, { at: clock(), role, grp, provider: "openrouter", model, asked: true, outcome, reason, latency_ms: clock() - t0, ...extra });
+    return { ok: false, asked: true, reason, outcome };
+  };
+  let res, body = null;
+  try {
+    res = await fetcher(`${cfg.base}/chat/completions`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${env.OPENROUTER_API_KEY}`, "content-type": "application/json", "x-title": "xauusd-ai-trading-assistant" },
+      body: JSON.stringify({ model: cfg.model, messages, max_tokens: maxTokens, reasoning: { effort }, provider: { data_collection: "deny" } }),
+      signal: AbortSignal.timeout(timeout)
+    });
+    body = await res.json().catch(() => null);
+  } catch (e) {
+    const timedOut = e?.name === "TimeoutError" || e?.name === "AbortError";
+    await meter(timedOut ? "timeout" : "failed");
+    return done(timedOut ? "timeout" : "failed", timedOut ? "timeout" : "unreachable");
+  }
+  const cost = Number(body?.usage?.cost);
+  const usage = { prompt: int(body?.usage?.prompt_tokens), completion: int(body?.usage?.completion_tokens), usdMicros: Number.isFinite(cost) && cost > 0 ? Math.round(cost * 1e6) : 0 };
+  const tokens = { tokens_in: usage.prompt, tokens_out: usage.completion, usd_micros: usage.usdMicros };
+  // OpenRouter can answer 200 with an error object (a provider failed mid-call).
+  const failedInside = res.ok && body?.error && !body?.choices?.length;
+  await meter(res.ok && !failedInside ? "ok" : "failed", usage);
+  if (res.status === 429) return done("failed", "rate_limited", tokens);
+  if (res.status === 402) return done("failed", "no_credit", tokens);
+  if (!res.ok) return done("failed", res.status >= 500 ? "http_5xx" : "http_4xx", tokens);
+  if (failedInside) return done("failed", "provider_error", tokens);
+  const choice = body?.choices?.[0];
+  const a = acceptAnswer({ text: choice?.message?.content, schema, check, cutOff: choice?.finish_reason === "length", refused: choice?.finish_reason === "content_filter" });
+  if (!a.ok) return done("invalid", a.reason, tokens);
+  await record(db, { at: clock(), role, grp, provider: "openrouter", model, asked: true, outcome: "ok", latency_ms: clock() - t0, ...tokens });
+  return { ok: true, provider: "openrouter", model, text: a.text, obj: a.obj, usage: { prompt: usage.prompt, completion: usage.completion }, latency_ms: clock() - t0 };
+}
+
 async function beamAttempt(env, ctx) {
   const { role, grp, messages, schema, check, deadline, clock, fetcher, rollbacks } = ctx;
   const maxTokens = outputCap(role, ctx.maxTokens);
@@ -247,11 +320,11 @@ async function beamAttempt(env, ctx) {
 }
 
 /**
- * One routed live call: Beam; null when the source is not routed, its group is off, or Beam gave no accepted answer (the
- * caller then runs its Workers AI path as before). Never throws.
+ * One routed live call: OpenRouter (gpt-oss-120b), then Beam; null when the source is not routed, its group is off, or no
+ * step gave an accepted answer (the caller then runs its Workers AI path as before). Never throws.
  * Returns { provider, model, text, obj, usage: { prompt, completion }, latency_ms, tried }.
  */
-export async function routeLiveCall(env, { source, messages, schema = null, check = null, maxTokens = 4096, deadline = null, clock = () => Date.now(), fetcher = (...a) => fetch(...a) } = {}) {
+export async function routeLiveCall(env, { source, messages, schema = null, check = null, maxTokens = 4096, effort = "low", deadline = null, clock = () => Date.now(), fetcher = (...a) => fetch(...a) } = {}) {
   const grp = routerGroupOf(source);
   if (!grp || routerMode(env, grp) !== "on") return null;
   try {
@@ -262,12 +335,12 @@ export async function routeLiveCall(env, { source, messages, schema = null, chec
       console.warn("router_outbound_blocked", JSON.stringify({ role: word(source), reason: blocked }));
       return null;
     }
-    const ctx = { role: source, grp, messages, schema, check, maxTokens, deadline: Number.isFinite(deadline) ? deadline : start + ROUTER_TEXT_DEADLINE_MS, clock, fetcher, rollbacks: await readRollbacks(env) };
+    const ctx = { role: source, grp, messages, schema, check, maxTokens, effort, deadline: Number.isFinite(deadline) ? deadline : start + ROUTER_TEXT_DEADLINE_MS, clock, fetcher, rollbacks: await readRollbacks(env) };
     const tried = [];
-    for (const step of [beamAttempt]) {
+    for (const step of [openRouterAttempt, beamAttempt]) {
       const r = await step(env, ctx);
       if (r.ok) return { ...r, tried };
-      tried.push(r.reason);
+      if (!(step === openRouterAttempt && r.reason === "no_key")) tried.push(r.reason); // no OpenRouter key: as before it existed
     }
     console.log("router_fell_through", JSON.stringify({ role: word(source), tried }));
     return null;
@@ -368,9 +441,9 @@ const pct = (sorted, p) => (sorted.length ? sorted[Math.min(sorted.length - 1, M
 export async function readModelRouter(env, { days = 7, now = Date.now() } = {}) {
   const n = Math.min(Math.max(Math.round(Number(days) || 7), 1), 90);
   const out = {
-    version: ROUTER_VERSION, switches: { ROUTER_DECISION: routerDecisionMode(env), ROUTER_TEXT: routerTextMode(env) }, groups: ROUTER_GROUPS, chain: ["beam", "workers_ai"],
+    version: ROUTER_VERSION, switches: { ROUTER_DECISION: routerDecisionMode(env), ROUTER_TEXT: routerTextMode(env) }, groups: ROUTER_GROUPS, chain: ["openrouter", "beam", "workers_ai"],
     // claude_usd_per_day stays, at 0 (no Claude step since 2026-12-14): the Nexus deploy's smoke check reads it as a number.
-    limits: { beam: BEAM_LIVE_LIMITS, claude_usd_per_day: 0, timeouts_ms: ROUTER_TIMEOUT_MS, workers_ai_reserve_ms: WORKERS_AI_RESERVE_MS }, rollback_rule: ROUTER_ROLLBACK, days: n
+    limits: { openrouter: { ...OPENROUTER_LIVE_LIMITS, model: openRouterConfig(env).model, has_key: openRouterConfig(env).has_key }, beam: BEAM_LIVE_LIMITS, claude_usd_per_day: 0, timeouts_ms: ROUTER_TIMEOUT_MS, workers_ai_reserve_ms: WORKERS_AI_RESERVE_MS }, rollback_rule: ROUTER_ROLLBACK, days: n
   };
   if (!env?.DB) return { ...out, error: "unavailable" };
   try {
@@ -397,6 +470,7 @@ export async function readModelRouter(env, { days = 7, now = Date.now() } = {}) 
         fallbacks: a.calls - a.ok, p50_latency_ms: pct(s, 0.5), p95_latency_ms: pct(s, 0.95), usd: a.usd_micros / 1e6, output_per_call: a.ok ? Math.round(a.tokens_out / Math.max(1, a.calls)) : null };
     }).sort((x, y) => (x.role + x.provider).localeCompare(y.role + y.provider));
     const day0 = dayStart(now);
+    const orToday = await one(env.DB, "SELECT COALESCE(SUM(usd_micros), 0) AS u, COUNT(*) AS n FROM router_calls WHERE provider = 'openrouter' AND asked = 1 AND at_ms >= ?", day0);
     const beam = await one(env.DB, "SELECT COALESCE(SUM(tokens_in), 0) AS i, COALESCE(SUM(tokens_out), 0) AS o, MIN(CASE WHEN reason IN ('limit_tokens_in', 'limit_tokens_out') THEN at_ms END) AS out_at FROM router_calls WHERE provider = 'beam' AND at_ms >= ?", day0);
     const rollbacks = await readRollbacks(env);
     const switchAt = await lastSwitchOn(env.DB, "decision");
@@ -412,6 +486,7 @@ export async function readModelRouter(env, { days = 7, now = Date.now() } = {}) 
       ...out, by_role,
       today: {
         day: dayOf(now), resets_at: new Date(nextDay(now)).toISOString(),
+        openrouter: orToday ? { calls: int(orToday.n), usd: int(orToday.u) / 1e6, cap_usd: OPENROUTER_LIVE_LIMITS.usd_day } : null,
         beam: beam ? { tokens_in: int(beam.i), tokens_out: int(beam.o), limit_in: BEAM_LIVE_LIMITS.tokens_in_day, limit_out: BEAM_LIVE_LIMITS.tokens_out_day, exhausted_at: beam.out_at ? new Date(Number(beam.out_at)).toISOString() : null } : null
       },
       rollbacks: Object.entries(rollbacks).map(([k, v]) => ({ role: k.split("|")[0], provider: k.split("|")[1], rolled_back_at: new Date(Number(v.at)).toISOString(), validity: v.validity, timeout_share: v.timeout_share, calls: v.calls, telegram_sent_at: v.telegram_sent_at ?? null, cleared: !rollbackStands(v, lastOnOf[routerGroupOf(k.split("|")[0])] ?? null) })),
