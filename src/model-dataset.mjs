@@ -130,8 +130,13 @@ export function datasetFeatures(decision, { atr = null, bars = {} } = {}) {
   if (c.regime_1h) f[`regime_${slug(c.regime_1h)}`] = 1;
   put("news_weighted_lean", c.market?.sentiment?.weighted_lean);
   put("news_composite", c.market?.sentiment?.composite);
-  put("calendar_consensus_lean", c.market?.calendar?.consensus_lean);
-  put("calendar_surprise_lean", c.market?.calendar?.surprise_lean);
+  // Owner 2026-12-20 ("Kolom baru"): calendar_*_lean stay High-only (the context's `high` once it reads every impact; the
+  // context itself before); calendar_*_lean_all are the every-impact leans, absent on decisions from before.
+  const cal = c.market?.calendar;
+  const calHigh = cal?.impacts ? cal.high : cal;
+  put("calendar_consensus_lean", calHigh?.consensus_lean);
+  put("calendar_surprise_lean", calHigh?.surprise_lean);
+  if (cal?.impacts) { put("calendar_consensus_lean_all", cal.consensus_lean); put("calendar_surprise_lean_all", cal.surprise_lean); }
   put("events_active", Array.isArray(c.events?.active) ? c.events.active.length : undefined);
   const next = Array.isArray(c.events?.next) ? c.events.next.map((e) => toMs(e?.time)).filter(Number.isFinite).sort((a, b) => a - b)[0] : undefined;
   if (Number.isFinite(next) && Number.isFinite(closeMs)) put("events_next_hours", Math.max(0, Math.min(48, (next - closeMs) / 3_600_000)));

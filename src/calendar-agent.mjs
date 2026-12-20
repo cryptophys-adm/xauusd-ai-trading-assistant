@@ -198,9 +198,13 @@ export function consensusView(scope, scopeHours) {
 }
 
 /**
- * Pure: the outlook the Calendar Agent speaks from: the High-impact USD events from 6 hours back
+ * Pure: the outlook the Calendar Agent speaks from: the USD events of `impacts` (High by default) from 6 hours back
  * to 48 hours ahead with their projection, and the net consensus lean of the next 24 hours
  * (-1 bearish to +1 bullish for gold; 0 when nothing leans).
+ * Read with several impacts (owner 2026-12-20: "Semua ikut", "Bobot impact"), each event counts at its impact weight
+ * (CALENDAR_PART_IMPACT_WEIGHT: High 1, Medium 0.5, Low 0.25): consensus_lean = sum(lean x w) / sum(w) over the next
+ * 24 hours' events, surprise_lean likewise over the releases inside their horizon. High alone weighs 1 each, so the
+ * High outlook is the plain mean it always was.
  */
 export function calendarOutlook(events, now = Date.now(), { impacts = ["High"], intel = null } = {}) {
   const list = (events || [])
@@ -210,13 +214,16 @@ export function calendarOutlook(events, now = Date.now(), { impacts = ["High"], 
     .map((e) => projectEvent(e, now, { release: matchRelease(e, intel?.releases), stat: intel?.stats?.[ruleOf(e.title).kind] ?? null, pre: intel?.pre_stats?.[ruleOf(e.title).kind] ?? null, contrarian: intel?.contrarian === true })).filter(Boolean)
     .filter((p) => Date.parse(p.time) >= now - 6 * 3_600_000 || p.status === "released");
   const next24 = list.filter((p) => { const t = Date.parse(p.time); return t > now && t <= now + 24 * 3_600_000; });
+  const iw = (p) => CALENDAR_PART_IMPACT_WEIGHT[p.impact] ?? 1;
   const leaning = next24.filter((p) => p.consensus_lean);
-  const lean = leaning.length ? Math.round((leaning.reduce((s, p) => s + p.consensus_lean, 0) / next24.length) * 100) / 100 : 0;
+  const lean = leaning.length ? Math.round((leaning.reduce((s, p) => s + p.consensus_lean * iw(p), 0) / next24.reduce((s, p) => s + iw(p), 0)) * 100) / 100 : 0;
   const consensus = consensusView(next24.length ? next24 : list.filter((p) => Date.parse(p.time) > now), next24.length ? 24 : 48);
   // The surprise lean of the releases still inside their horizon (owner 2026-11-10): the rule's direction
   // weighted by the size of the surprise, -1 to +1.
   const live = list.filter((p) => p.status === "released" && p.release && p.release.gold_direction);
-  const surpriseLean = live.length ? Math.round(Math.max(-1, Math.min(1, live.reduce((s, p) => s + surprisePull(p.release), 0) / live.length)) * 100) / 100 : 0;
+  const surpriseLean = live.length ? Math.round(Math.max(-1, Math.min(1, live.reduce((s, p) => s + surprisePull(p.release) * iw(p), 0) / live.reduce((s, p) => s + iw(p), 0))) * 100) / 100 : 0;
+  const highOnly = impacts.length === 1 && impacts[0] === "High";
+  const byImpact = (ps) => CALENDAR_PART_IMPACTS.map((i) => [i, ps.filter((p) => p.impact === i).length]).filter(([, n]) => n).map(([i, n]) => `${n} ${i.toLowerCase()}`).join(", ");
   return {
     version: CALENDAR_AGENT_VERSION,
     surprise_lean: surpriseLean,
@@ -225,9 +232,14 @@ export function calendarOutlook(events, now = Date.now(), { impacts = ["High"], 
     next_24h: next24.length,
     consensus_lean: lean,
     consensus,
-    summary: !list.length ? "No high-impact USD event in the next 48 hours."
-      : next24.length ? `${next24.length} high-impact USD event${next24.length > 1 ? "s" : ""} in the next 24 hours; the consensus ${lean > 0 ? "leans gold up" : lean < 0 ? "leans gold down" : "does not lean either way"}. The surprise against the forecast decides the move.`
-      : `No high-impact USD event in the next 24 hours; ${list.length} within 48 hours or just released.`
+    ...(highOnly ? {} : { impacts: [...impacts] }),
+    summary: highOnly
+      ? (!list.length ? "No high-impact USD event in the next 48 hours."
+        : next24.length ? `${next24.length} high-impact USD event${next24.length > 1 ? "s" : ""} in the next 24 hours; the consensus ${lean > 0 ? "leans gold up" : lean < 0 ? "leans gold down" : "does not lean either way"}. The surprise against the forecast decides the move.`
+        : `No high-impact USD event in the next 24 hours; ${list.length} within 48 hours or just released.`)
+      : (!list.length ? `No USD event (${impacts.join(", ")} impact) in the next 48 hours.`
+        : next24.length ? `${next24.length} USD event${next24.length > 1 ? "s" : ""} in the next 24 hours (${byImpact(next24)} impact); the consensus, weighed by impact, ${lean > 0 ? "leans gold up" : lean < 0 ? "leans gold down" : "does not lean either way"}. The surprise against the forecast decides the move.`
+        : `No USD event (${impacts.join(", ")} impact) in the next 24 hours; ${list.length} within 48 hours or just released (${byImpact(list)} impact).`)
   };
 }
 

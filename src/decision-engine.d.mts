@@ -39,6 +39,7 @@ export function councilPromptAccounting(evidence: unknown, messages: { role: str
 // Z2: the council's sentence on the owner's demand and supply priority, and the record's zone_blocked.
 export const ZONE_PRIORITY_PROMPT: string;
 export const STRONG_QUORUM_PROMPT: string;
+export const CALENDAR_IMPACTS_PROMPT: string;
 export const STRONG_QUORUM_SHARE: number;
 export const STRONG_QUORUM_LEAN: number;
 export function strongQuorumSide(evidence: unknown): "BUY" | "SELL" | null;
@@ -87,7 +88,7 @@ export const MACRO_DRIVERS_MAX_AGE_MS: number;
 export function macroInputFresh(iso: unknown, now?: number): boolean;
 export function macroDriversLean(input?: { newsContext?: any; correlations?: any; now?: number }): { lean: number | null; stale: boolean; as_of?: string | null; summary: string } | null;
 export function independentWitnesses(loaded?: any, options?: { now?: number }): Record<string, { lean: number | null; stale?: boolean; summary: string } | null>;
-export function calendarContextOf(outlook: any): Record<string, any> | null;
+export function calendarContextOf(outlook: any, opts?: { high?: any }): Record<string, any> | null;
 export function pickStrategy(input: Record<string, any>): { mode: "auto" | "armed"; agent: string | null; trade: Record<string, any> | null; score: number | null; candidates: Array<Record<string, any>>; reason: string | null };
 export function selectionLine(selection: Record<string, any>): string;
 export function shadowModeDecisions(input: { loaded: any; assessment: any; council?: any; env?: any; now?: number; analytics?: any; witnessWeights?: any; agentRecords?: any; rooms?: Record<string, number> }): Array<{ mode: string; stance: string; agent: string | null; plans: Record<string, any> | null; trade: Record<string, any> | null; reason: string | null }>;

@@ -566,10 +566,11 @@ export function sentimentOf({ quorum = null, news = null, macro = null, macroLea
 
 /** Pure: the right panel's market context: sentiment, regime (15m and 1H), macro drivers and the session. */
 export function marketContextOf(loaded, quorum = null, now = Date.now(), { macroLean = null } = {}) {
-  const { inputs = {}, correlations = null, regime = null, macro = null, calendar = null } = loaded || {};
+  const { inputs = {}, correlations = null, regime = null, macro = null, calendar = null, calendar_all = null } = loaded || {};
   return {
     sentiment: sentimentOf({ quorum, news: inputs.news ?? null, macro, macroLean }),
-    calendar: calendarContextOf(calendar),
+    // Owner 2026-12-20 ("Semua ikut"): the council's calendar reads every impact; the High leans ride along as `high`.
+    calendar: calendar_all ? calendarContextOf(calendar_all, { high: calendar }) : calendarContextOf(calendar),
     regime: { m15: regimeOf(inputs.m15Snapshot ?? null), h1: regimeOf(inputs.h1Snapshot ?? null, typeof regime === "string" ? regime : null) },
     macro_drivers: macroDriversOf(inputs.news?.context ?? null, correlations, now),
     session: sessionAt(now)
@@ -580,12 +581,17 @@ export function marketContextOf(loaded, quorum = null, now = Date.now(), { macro
  * Pure: the Calendar Agent's view for the council (owner 2026-11-10): the releases still inside their
  * horizon with actual, forecast, surprise and the rule's effect on gold, the learned horizon, and the
  * next events with their scenario. Null without a calendar.
+ * Owner 2026-12-20 ("Semua ikut", "Bobot impact"): read from the every-impact outlook, the leans weigh each event by its
+ * impact (High 1, Medium 0.5, Low 0.25; src/calendar-agent.mjs calendarOutlook), each event names its impact, `impacts`
+ * lists the impacts read, and `high` keeps the High-only leans (the dataset's calendar_consensus_lean stays on them).
+ * The event gate, the session lean and the agents keep the High events (loaded.calendar).
  */
-export function calendarContextOf(outlook) {
+export function calendarContextOf(outlook, { high = null } = {}) {
   if (!outlook) return null;
-  const pick = (p) => ({ title: p.title, time: p.time, status: p.status, horizon_hours_before: p.horizon?.hours_before ?? null, horizon_hours_after: p.horizon?.hours_after ?? null, horizon_learned: p.horizon?.learned === true, ...(p.pre_release ? { pre_release: p.pre_release } : {}), ...(p.release ? { release: p.release } : {}), ...(p.history ? { history: p.history } : {}), scenario: p.text });
+  const pick = (p) => ({ title: p.title, time: p.time, ...(outlook.impacts ? { impact: p.impact ?? null } : {}), status: p.status, horizon_hours_before: p.horizon?.hours_before ?? null, horizon_hours_after: p.horizon?.hours_after ?? null, horizon_learned: p.horizon?.learned === true, ...(p.pre_release ? { pre_release: p.pre_release } : {}), ...(p.release ? { release: p.release } : {}), ...(p.history ? { history: p.history } : {}), scenario: p.text });
   return {
     summary: outlook.summary, consensus_lean: outlook.consensus_lean ?? 0, surprise_lean: outlook.surprise_lean ?? 0,
+    ...(outlook.impacts ? { impacts: outlook.impacts, high: high ? { consensus_lean: high.consensus_lean ?? 0, surprise_lean: high.surprise_lean ?? 0 } : null } : {}),
     released: (outlook.events || []).filter((p) => p.status === "released").map(pick),
     next: (outlook.events || []).filter((p) => p.status === "upcoming" || p.status === "imminent").slice(0, 3).map(pick)
   };
@@ -1149,6 +1155,12 @@ export function strongQuorumSide(evidence) {
 
 export const STRONG_QUORUM_PROMPT = "A strong quorum is a decision, not a reason to wait for more: when one side's share of the witnesses' weight (quorum.bullish_share or quorum.bearish_share) is at least 0.75, quorum.weighted_lean is at least 0.2 toward that side and that side's allowed is true, return that side as the stance unless you name in reasons a concrete reason to wait: evidence that conflicts with it (a higher-timeframe room or the Macro witness leaning the other way, a calendar surprise against it), a caution on that side (a high-impact release inside its horizon, a chaotic regime), thin liquidity or no active session (context.market.session) or news. A confirmation candle that has not fired yet is not such a reason: return the side with a 'limit' entry at the key level. This holds for BUY and SELL alike.";
 
+/**
+ * Owner 2026-12-20 ("Semua ikut", "Bobot impact"): the council's sentence for a calendar context read over every impact
+ * (calendarContextOf with `impacts`). Added only then, like the other evidence-led sentences.
+ */
+export const CALENDAR_IMPACTS_PROMPT = "context.market.calendar reads the USD events of every impact listed in its impacts, and each event names its impact: its consensus_lean and surprise_lean weigh each event by impact (High 1, Medium 0.5, Low 0.25), and its high holds the same two leans over High-impact events only. A Medium or Low release weighs less than a High one; the event window (context.events) still reads High-impact events only.";
+
 /** The learned notes' consumer id of the council (Aether items address it in `audience.agents`). */
 export const COUNCIL_AGENT = "council";
 
@@ -1164,6 +1176,8 @@ export function councilMessages(evidence, { learned = null, antiBias = false } =
     "Decide the stance: BUY, SELL or WAIT. A BUY is possible only when long.allowed is true, a SELL only when short.allowed is true; otherwise the guardrails turn it into WAIT, so choose WAIT yourself and say which check is missing. WAIT is always allowed.",
     `The quorum guardrail is already evaluated in long.checks and short.checks: it compares quorum.bullish_share or quorum.bearish_share (the share of the witnesses' weight leaning that way) with quorum.share_needed_above, or passes a side whose quorum.weighted_lean reaches quorum.or_lean_at_least toward it while its share is above the other side's. quorum.weighted_lean is the strength of the lean from -1 to +1, not the quorum; never compare it with quorum.share_needed_above.`,
     "context.market.calendar is the Calendar Agent: each release still inside its horizon with its actual against the forecast, the surprise in standard deviations, the rule's effect on gold (gold_direction +1 up, -1 down) and, when enough past releases are measured, the learned horizon and how often gold followed the rule. A large surprise inside its horizon outweighs a weak technical lean; a release gold has not followed reliably weighs less. Before a release (owner 2026-11-12), pre_release says how often gold drifted the consensus way in the hours before past releases of the kind and the consensus lean's strength from it (contrarian: gold drifted against it significantly, so the lean is the other way); horizon_hours_before is the learned window. The Macro witness's calendar part reads every USD release of the last and next 24 hours, every impact, always (the surprises decayed with age, the consensus before).",
+    // Owner 2026-12-20 ("Semua ikut"): only when the calendar context reads every impact (it carries `impacts`).
+    ...(evidence?.context?.market?.calendar?.impacts ? [CALENDAR_IMPACTS_PROMPT] : []),
     "context.market holds the right panel's cards: the market sentiment (the witnesses' weighted lean, the news and macro composite, the 24-hour headlines), the regime of the 15m and 1H charts (trending or mean-reverting, chaos, stretch), the macro drivers (gold, the dollar, oil and the USDT market cap over 24 hours, the gold-dollar link, cross-asset correlations) and the session (day, date, market open or closed, the active sessions and their liquidity, the next close or open). Weigh them: they confirm or weaken the witnesses and explain the cautions.",
     "Weigh the witnesses by their weight and by how well their reasoning holds up; the higher timeframes carry the trend, the 15m and 1H rooms carry the setup, the strategy engine carries location and trigger. Cautions (an event, conflicts, chaotic regime) lower your confidence.",
     "The confirmation candle (a verified 5m or a 15m Prophet confirmation, in long.entry_trigger and short.entry_trigger) is the entry trigger, not a condition of your stance: decide the side from the witnesses inside the guardrails. A market entry waits for that candle before it is executed; a limit entry at the key level waits only for price, so prefer 'limit' while entry_trigger has not fired.",
@@ -1472,7 +1486,8 @@ export async function loadDecisionInputs(env, { now = Date.now() } = {}) {
   const { D1: d1, H4: h4, H1: h1, M15: m15 } = inputs.rooms;
   const global = buildGlobalConclusion({ d1, h4, h1, m15, news: inputs.news, macro, h1Decision: inputs.h1Chain, strategy, now });
   const calendar = await safe(async () => calendarOutlook(cal.events, now, { intel: cal.intel }));
-  // SW2: the Macro card's calendar part reads every impact (CALENDAR_PART_IMPACTS); the gate and the council's calendar stay High.
+  // SW2: the Macro card's calendar part reads every impact (CALENDAR_PART_IMPACTS); since 2026-12-20 the council's calendar too
+  // (marketContextOf). The gate and the session lean keep the High outlook.
   const calendar_all = await safe(async () => calendarOutlook(cal.events, now, { intel: cal.intel, impacts: CALENDAR_PART_IMPACTS }));
   return { inputs, strategy, macro, global, correlations, regime, calendar, calendar_all, analytics };
 }
